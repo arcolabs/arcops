@@ -1,6 +1,6 @@
 {
   "name": "@arcolab/arcops",
-  "version": "0.9.6",
+  "version": "0.9.7",
   "type": "module",
   "description": "Agent-native GTM control plane CLI for founder-led PLG products.",
   "bin": {
@@ -29,7 +29,12 @@
     "stripe",
     "analytics",
     "inbox",
-    "agent"
+    "agent",
+    "mcp",
+    "a2a",
+    "seo",
+    "geo",
+    "product-operations"
   ],
   "license": "MIT",
   "author": "arcolab",
@@ -37,7 +42,7 @@
     "type": "git",
     "url": "git+ssh://git@github.com/arcolabs/arcops.git"
   },
-  "homepage": "https://github.com/arcolabs/arcops#readme",
+  "homepage": "https://arcops.cc",
   "bugs": {
     "url": "https://github.com/arcolabs/arcops/issues"
   },

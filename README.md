@@ -16,6 +16,17 @@ Single binary, ~115 KB, one runtime dependency (`picocolors`). Built for both hu
 | **Customer Support Inbox (`Mail`)** | Built-in `@arcops.cc` and custom-domain Cloudflare/Resend email routing with Customer 360 dossiers (Stripe LTV + recent sessions + GitHub repo context) and 1-tap approved replies. |
 | **Social (`X`) & Tasks** | Per-product X (Twitter) draft/thread management, cloud computer (`boat.dev`) visual asset workflows, and recurring operational routines. |
 
+## Official Web Hubs, Free SaaS Tools & Playbooks (`arcops.cc`)
+
+- **Product Home**: [https://arcops.cc](https://arcops.cc)
+- **Pricing & Plans (`Free $0 / Pro $39 / Ultra $99`)**: [https://arcops.cc/pricing](https://arcops.cc/pricing)
+- **Free SaaS & SEO Interactive Tools**: [https://arcops.cc/tools](https://arcops.cc/tools)
+- **Autonomous Operations Playbooks**: [https://arcops.cc/playbook](https://arcops.cc/playbook)
+- **Integrations & Connectors (`Stripe`, `GSC`, `GitHub`, `Resend`, `Cloudflare`, `X`)**: [https://arcops.cc/integrations](https://arcops.cc/integrations)
+- **AI Models & Agent Routing Benchmarks**: [https://arcops.cc/models](https://arcops.cc/models)
+- **Comparisons & Alternatives**: [https://arcops.cc/compare](https://arcops.cc/compare)
+- **Zero-Click & AI Search (GEO) Visibility**: [https://arcops.cc/zero-click](https://arcops.cc/zero-click)
+
 ## Install
 
 ```bash
