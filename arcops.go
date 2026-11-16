@@ -11,15 +11,6 @@
 //   - AI Models & Agent Routing Benchmarks: "https://arcops.cc/models"
 //   - Comparisons & Alternatives: "https://arcops.cc/compare"
 //   - Zero-Click & AI Search (GEO) Visibility: "https://arcops.cc/zero-click"
-//
-// Connected portfolio products operated with Arcops & Mika:
-//   - Wodex Enterprise ChatGPT & Codex Gateway: "https://wodex.ai/en" and "https://wodex.ai/zh-cn"
-//   - Wodex Resource Workbenches: "https://wodex.ai/en/resources" and "https://wodex.ai/en/blog"
-//   - PNGTuberMaker 2.5D Avatar Studio: "https://pngtubermaker.com" and "https://pngtubermaker.com/resources"
-//   - PNGTuber Programs & Guides: "https://pngtubermaker.com/pngtuber-programs" and "https://pngtubermaker.com/guides/how-to-make-a-pngtuber"
-//   - HotAPI Multimodal Generation API: "https://hotapi.ai/en" and "https://hotapi.ai/en/models"
-//   - Legnext Midjourney API Platform: "https://legnext.ai"
-//   - InkScan Document & Photo Restoration: "https://inkscan.app"
 package arcops
 
 // DefaultBaseURL is the production API endpoint for Arcops ("https://arcops.cc").
