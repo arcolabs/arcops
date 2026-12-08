@@ -131,6 +131,12 @@ describe('parseFactsPushFile & arcops facts CLI', () => {
         body_md: '# Refund Window\n\nRefunds within 14 days.\n',
       },
     ]);
+
+    const bracketMd = join(tmpDir, 'banner.md');
+    writeFileSync(bracketMd, '[!NOTE]\nRefunds are processed within 5 business days.\n');
+    const parsedBracket = parseFactsPushFile(bracketMd);
+    expect(parsedBracket.facts[0]?.slug).toBe('banner');
+    expect(parsedBracket.facts[0]?.body_md).toContain('[!NOTE]');
   });
 
   test('arcops facts show renders derived facts, stale policy warning, and JSON', async () => {

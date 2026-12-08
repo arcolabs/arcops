@@ -1,5 +1,7 @@
 import { describe, expect, test } from 'bun:test';
-import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import {
   ALLOWED_JOB_KINDS,
   assertAllowedJobKind,
@@ -7,6 +9,8 @@ import {
   buildUntrustedDraftPrompt,
   buildValidatedDiagArgs,
   createDaemonSandboxDir,
+  findExecutableOnPath,
+  resolveSandboxExtraBinds,
   sanitizeDaemonEnv,
   sanitizeLogTail,
 } from './daemon-sandbox';
@@ -126,5 +130,42 @@ describe('daemon-sandbox security controls', () => {
     expect(cleaned).toContain('[REDACTED_PATH]');
     expect(cleaned).toContain('[REDACTED_SECRET]');
     expect(cleaned).toContain('[REDACTED_PRIVATE_KEY]');
+  });
+
+  test('control 2c: findExecutableOnPath and resolveSandboxExtraBinds support non-system home/tool dirs inside bwrap', () => {
+    const toolRoot = mkdtempSync(join(tmpdir(), 'arcops-tool-prefix-'));
+    try {
+      const binDir = join(toolRoot, 'bin');
+      mkdirSync(binDir, { recursive: true });
+      const fakeClaude = join(binDir, 'claude');
+      writeFileSync(fakeClaude, '#!/bin/sh\necho ok\n');
+      chmodSync(fakeClaude, 0o755);
+
+      const found = findExecutableOnPath('claude', `${binDir}:/usr/bin`);
+      expect(found).toBe(fakeClaude);
+
+      const extraBinds = resolveSandboxExtraBinds([fakeClaude]);
+      expect(extraBinds).toContain(toolRoot);
+
+      const handle = createDaemonSandboxDir({ factSheet: {}, threadContext: {} });
+      try {
+        const bwrapCmd = buildDriverCommand({
+          driver: 'claude',
+          driverPath: fakeClaude,
+          extraRoBinds: extraBinds,
+          sandboxDir: handle.sandboxDir,
+          settingsPath: handle.settingsPath,
+          prompt: 'Hi',
+          useBwrap: true,
+        });
+        expect(bwrapCmd.cmd[0]).toBe('bwrap');
+        expect(bwrapCmd.cmd).toContain(toolRoot);
+        expect(bwrapCmd.cmd).toContain(fakeClaude);
+      } finally {
+        handle.cleanup();
+      }
+    } finally {
+      rmSync(toolRoot, { recursive: true, force: true });
+    }
   });
 });

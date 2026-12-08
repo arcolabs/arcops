@@ -1,6 +1,17 @@
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  accessSync,
+  chmodSync,
+  constants,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  realpathSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { delimiter, dirname, isAbsolute, join, resolve } from 'node:path';
 
 export const ALLOWED_JOB_KINDS = ['draft_reply'] as const;
 export type AllowedJobKind = (typeof ALLOWED_JOB_KINDS)[number];
@@ -10,6 +21,83 @@ export type DaemonSandboxMode = 'auto' | 'none' | 'bwrap';
 
 const ALLOWLISTED_ENV_KEYS = ['PATH', 'HOME', 'TERM', 'LANG', 'USER'] as const;
 const STRICT_EMAIL_RE = /^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$/;
+const BASE_BWRAP_RO_DIRS = ['/usr', '/bin', '/lib', '/lib64', '/etc'] as const;
+
+export function findExecutableOnPath(
+  binName: string,
+  pathEnv: string | undefined = process.env.PATH,
+): string | null {
+  if (!binName) return null;
+  if (isAbsolute(binName) || binName.includes('/')) {
+    try {
+      accessSync(binName, constants.X_OK);
+      if (statSync(binName).isFile()) return resolve(binName);
+    } catch {
+      return null;
+    }
+    return null;
+  }
+  const entries = (pathEnv ?? '').split(delimiter).filter(Boolean);
+  for (const dir of entries) {
+    const candidate = join(dir, binName);
+    try {
+      accessSync(candidate, constants.X_OK);
+      if (statSync(candidate).isFile()) return candidate;
+    } catch {
+      // continue scanning PATH
+    }
+  }
+  return null;
+}
+
+function isUnderBaseRoDir(dirPath: string): boolean {
+  return BASE_BWRAP_RO_DIRS.some(
+    (base) => dirPath === base || dirPath.startsWith(`${base}/`),
+  );
+}
+
+function safeResolvePackageRoot(exePath: string): string {
+  const dir = dirname(exePath);
+  if (dir.endsWith('/bin') && dir !== '/bin' && dir !== '/usr/bin') {
+    const parent = dirname(dir);
+    // Avoid exposing broad user directories like $HOME or $HOME/.local; bind $dir only.
+    const home = process.env.HOME ? resolve(process.env.HOME) : null;
+    if (parent !== '/' && parent !== home && parent !== join(home ?? '', '.local')) {
+      return parent;
+    }
+  }
+  return dir;
+}
+
+export function resolveSandboxExtraBinds(
+  executablePaths: readonly string[],
+): string[] {
+  const binds = new Set<string>();
+  const home = process.env.HOME ? resolve(process.env.HOME) : null;
+
+  for (const rawPath of executablePaths) {
+    if (!rawPath) continue;
+    const candidates = [resolve(rawPath)];
+    try {
+      candidates.push(realpathSync(rawPath));
+    } catch {
+      // ignore dangling path in tests/probes
+    }
+    for (const candidate of candidates) {
+      const bindDir = safeResolvePackageRoot(candidate);
+      if (!bindDir || bindDir === '/' || bindDir === home) continue;
+      if (isUnderBaseRoDir(bindDir)) continue;
+      if (existsSync(bindDir)) {
+        binds.add(bindDir);
+      }
+      const exeDir = dirname(candidate);
+      if (exeDir !== bindDir && exeDir !== '/' && exeDir !== home && !isUnderBaseRoDir(exeDir) && existsSync(exeDir)) {
+        binds.add(exeDir);
+      }
+    }
+  }
+  return [...binds];
+}
 
 export function assertAllowedJobKind(kind: unknown): AllowedJobKind {
   if (typeof kind === 'string' && (ALLOWED_JOB_KINDS as readonly string[]).includes(kind)) {
@@ -57,9 +145,15 @@ export function sanitizeDaemonEnv(
 
 export function sanitizeLogTail(raw: string, maxLen = 4000): string {
   let out = raw;
-  out = out.replace(/-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----[\s\S]*?-----END [A-Z0-9 ]*PRIVATE KEY-----/g, '[REDACTED_PRIVATE_KEY]');
+  out = out.replace(
+    /-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----[\s\S]*?-----END [A-Z0-9 ]*PRIVATE KEY-----/g,
+    '[REDACTED_PRIVATE_KEY]',
+  );
   out = out.replace(/\b(Bearer\s+)[A-Za-z0-9._\-+=]+/gi, '$1[REDACTED_TOKEN]');
-  out = out.replace(/\b(ts_[A-Za-z0-9_\-]{6,}|whsec_[A-Za-z0-9_\-]{6,}|sk_(?:live|test)_[A-Za-z0-9]{6,}|rk_(?:live|test)_[A-Za-z0-9]{6,}|ghp_[A-Za-z0-9]{10,}|xox[baprs]-[A-Za-z0-9-]{8,}|AIza[0-9A-Za-z\-_]{16,})\b/g, '[REDACTED_SECRET]');
+  out = out.replace(
+    /\b(ts_[A-Za-z0-9_\-]{6,}|whsec_[A-Za-z0-9_\-]{6,}|sk_(?:live|test)_[A-Za-z0-9]{6,}|rk_(?:live|test)_[A-Za-z0-9]{6,}|ghp_[A-Za-z0-9]{10,}|xox[baprs]-[A-Za-z0-9-]{8,}|AIza[0-9A-Za-z\-_]{16,})\b/g,
+    '[REDACTED_SECRET]',
+  );
   out = out.replace(/\/home\/[^\s'"`)\]}]+/g, '[REDACTED_PATH]');
   out = out.replace(/\/Users\/[^\s'"`)\]}]+/g, '[REDACTED_PATH]');
   out = out.replace(/~\/[^\s'"`)\]}]+/g, '[REDACTED_PATH]');
@@ -71,7 +165,9 @@ export function sanitizeLogTail(raw: string, maxLen = 4000): string {
 }
 
 export function escapeUntrustedTagContent(value: string): string {
-  return value.replace(/<\/?UNTRUSTED_CUSTOMER_DATA>/gi, (m) => m.replace('<', '&lt;').replace('>', '&gt;'));
+  return value.replace(/<\/?UNTRUSTED_CUSTOMER_DATA>/gi, (m) =>
+    m.replace('<', '&lt;').replace('>', '&gt;'),
+  );
 }
 
 export function buildUntrustedDraftPrompt(input: {
@@ -142,7 +238,9 @@ export function createDaemonSandboxDir(data: {
   const settingsPath = join(sandboxDir, 'claude-settings.json');
 
   writeFileSync(factSheetPath, JSON.stringify(data.factSheet, null, 2) + '\n', { mode: 0o600 });
-  writeFileSync(threadContextPath, JSON.stringify(data.threadContext, null, 2) + '\n', { mode: 0o600 });
+  writeFileSync(threadContextPath, JSON.stringify(data.threadContext, null, 2) + '\n', {
+    mode: 0o600,
+  });
   writeFileSync(
     settingsPath,
     JSON.stringify(
@@ -176,13 +274,19 @@ export function createDaemonSandboxDir(data: {
 export function buildBwrapArgs(opts: {
   sandboxDir: string;
   command: string[];
+  extraRoBinds?: readonly string[];
 }): string[] {
-  const roDirs = ['/usr', '/bin', '/lib', '/lib64', '/etc'];
   const bindArgs: string[] = [];
-  for (const dir of roDirs) {
+  for (const dir of BASE_BWRAP_RO_DIRS) {
     if (existsSync(dir)) {
       bindArgs.push('--ro-bind', dir, dir);
     }
+  }
+  const seenExtra = new Set<string>();
+  for (const dir of opts.extraRoBinds ?? []) {
+    if (!dir || seenExtra.has(dir) || isUnderBaseRoDir(dir)) continue;
+    seenExtra.add(dir);
+    bindArgs.push('--ro-bind', dir, dir);
   }
   return [
     'bwrap',
@@ -208,15 +312,18 @@ export function buildBwrapArgs(opts: {
 
 export function buildDriverCommand(opts: {
   driver: Exclude<DaemonDriver, 'auto'>;
+  driverPath?: string;
+  extraRoBinds?: readonly string[];
   sandboxDir: string;
   settingsPath: string;
   prompt: string;
   useBwrap: boolean;
 }): { cmd: string[]; cwd: string } {
+  const executable = opts.driverPath ?? opts.driver;
   const innerCmd =
     opts.driver === 'claude'
       ? [
-          'claude',
+          executable,
           '-p',
           '--tools',
           'Read,Grep,Glob',
@@ -227,10 +334,16 @@ export function buildDriverCommand(opts: {
           opts.settingsPath,
           opts.prompt,
         ]
-      : ['codex', 'exec', '--sandbox', 'read-only', '--skip-git-repo-check', opts.prompt];
+      : [executable, 'exec', '--sandbox', 'read-only', '--skip-git-repo-check', opts.prompt];
 
   return {
-    cmd: opts.useBwrap ? buildBwrapArgs({ sandboxDir: opts.sandboxDir, command: innerCmd }) : innerCmd,
+    cmd: opts.useBwrap
+      ? buildBwrapArgs({
+          sandboxDir: opts.sandboxDir,
+          command: innerCmd,
+          extraRoBinds: opts.extraRoBinds,
+        })
+      : innerCmd,
     cwd: opts.sandboxDir,
   };
 }

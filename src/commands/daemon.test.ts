@@ -1,6 +1,11 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test';
 import { existsSync, readdirSync } from 'node:fs';
-import { runDaemonLoop, verifyRuntimeTokenScope } from './daemon';
+import {
+  defaultExecCommand,
+  resolveSandboxConfig,
+  runDaemonLoop,
+  verifyRuntimeTokenScope,
+} from './daemon';
 
 interface RecordedApiCall {
   method: string;
@@ -259,5 +264,33 @@ describe('arcops daemon command & all 5 threat-model controls', () => {
     expect(uploadedLog).not.toContain('/home/kai');
     expect(uploadedLog).not.toContain('ts_secret_token_999');
     expect(uploadedLog).toContain('[REDACTED_PATH]');
+  });
+
+  test('Node-compatible defaultExecCommand and bwrap auto-fallback work cleanly', async () => {
+    const res = await defaultExecCommand({
+      cmd: [process.execPath, '-e', 'console.log("node-compat-ok")'],
+      cwd: process.cwd(),
+      env: { PATH: process.env.PATH ?? '' },
+    });
+    expect(res.code).toBe(0);
+    expect(res.stdout.trim()).toBe('node-compat-ok');
+
+    // Auto mode falls back gracefully if bwrap probe fails; strict bwrap throws.
+    const autoCfg = await resolveSandboxConfig({
+      mode: 'auto',
+      driverPath: '/usr/bin/claude',
+      whichFn: (bin) => `/usr/bin/${bin}`,
+      execFn: async () => ({ code: 1, stdout: '', stderr: 'userns disabled' }),
+    });
+    expect(autoCfg.useBwrap).toBe(false);
+
+    await expect(
+      resolveSandboxConfig({
+        mode: 'bwrap',
+        driverPath: '/usr/bin/claude',
+        whichFn: (bin) => `/usr/bin/${bin}`,
+        execFn: async () => ({ code: 1, stdout: '', stderr: 'userns disabled' }),
+      }),
+    ).rejects.toThrow(/cannot execute \/usr\/bin\/claude inside sandbox/);
   });
 });

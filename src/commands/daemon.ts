@@ -1,14 +1,18 @@
-import { hostname } from 'node:os';
+import { spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
+import { hostname } from 'node:os';
 import { apiGet, apiPost, ApiError } from '../api';
 import { resolveAuth } from '../config';
 import { detectOutputFormat, error, info, printJson, warn } from '../output';
 import {
   assertAllowedJobKind,
+  buildBwrapArgs,
   buildDriverCommand,
   buildUntrustedDraftPrompt,
   buildValidatedDiagArgs,
   createDaemonSandboxDir,
+  findExecutableOnPath,
+  resolveSandboxExtraBinds,
   sanitizeDaemonEnv,
   sanitizeLogTail,
   type DaemonDriver,
@@ -66,37 +70,56 @@ export type CommandExecFn = (opts: {
   signal?: AbortSignal;
 }) => Promise<CommandExecResult>;
 
-async function defaultExecCommand(opts: {
+// Node 20+ compatible subprocess runner (never relies on Bun.spawn so the
+// published Node CLI bundle runs identically under both Node and Bun).
+export function defaultExecCommand(opts: {
   cmd: string[];
   cwd: string;
   env: Record<string, string>;
   signal?: AbortSignal;
 }): Promise<CommandExecResult> {
-  const proc = Bun.spawn(opts.cmd, {
-    cwd: opts.cwd,
-    env: opts.env,
-    stdin: 'ignore',
-    stdout: 'pipe',
-    stderr: 'pipe',
-  });
-  const onAbort = () => {
-    try {
-      proc.kill('SIGTERM');
-    } catch {
-      // ignore if already exited
+  return new Promise((resolve) => {
+    const [bin, ...args] = opts.cmd;
+    if (!bin) {
+      resolve({ code: 1, stdout: '', stderr: 'Missing command executable.' });
+      return;
     }
-  };
-  opts.signal?.addEventListener('abort', onAbort, { once: true });
-  try {
-    const [stdout, stderr, code] = await Promise.all([
-      new Response(proc.stdout).text(),
-      new Response(proc.stderr).text(),
-      proc.exited,
-    ]);
-    return { code, stdout, stderr };
-  } finally {
-    opts.signal?.removeEventListener('abort', onAbort);
-  }
+
+    const child = spawn(bin, args, {
+      cwd: opts.cwd,
+      env: opts.env,
+      stdio: ['ignore', 'pipe', 'pipe'],
+    });
+
+    const stdoutChunks: Buffer[] = [];
+    const stderrChunks: Buffer[] = [];
+    let settled = false;
+
+    const finish = (code: number, extraErr?: string) => {
+      if (settled) return;
+      settled = true;
+      opts.signal?.removeEventListener('abort', onAbort);
+      const stdout = Buffer.concat(stdoutChunks).toString('utf8');
+      const stderr = extraErr
+        ? `${Buffer.concat(stderrChunks).toString('utf8')}${extraErr}`.trim()
+        : Buffer.concat(stderrChunks).toString('utf8');
+      resolve({ code, stdout, stderr });
+    };
+
+    const onAbort = () => {
+      try {
+        child.kill('SIGTERM');
+      } catch {
+        // ignore if already exited
+      }
+    };
+    opts.signal?.addEventListener('abort', onAbort, { once: true });
+
+    child.stdout?.on('data', (chunk: Buffer) => stdoutChunks.push(chunk));
+    child.stderr?.on('data', (chunk: Buffer) => stderrChunks.push(chunk));
+    child.on('error', (err) => finish(127, err.message));
+    child.on('close', (code) => finish(code ?? 1));
+  });
 }
 
 export function defaultRuntimeUid(): string {
@@ -104,7 +127,10 @@ export function defaultRuntimeUid(): string {
     .toLowerCase()
     .replace(/[^a-z0-9._-]+/g, '-')
     .replace(/^-+|-+$/g, '');
-  const hash = createHash('sha256').update(`${hostname()}:${process.env.USER ?? 'arcops'}`).digest('hex').slice(0, 8);
+  const hash = createHash('sha256')
+    .update(`${hostname()}:${process.env.USER ?? 'arcops'}`)
+    .digest('hex')
+    .slice(0, 8);
   return `daemon-${host || 'host'}-${hash}`;
 }
 
@@ -138,28 +164,79 @@ export async function verifyRuntimeTokenScope(opts: {
 
 export function resolveDriverSelection(
   requested: DaemonDriver,
-  whichFn: (bin: string) => string | null = (bin) => Bun.which(bin),
-): Exclude<DaemonDriver, 'auto'> {
+  whichFn: (bin: string) => string | null = (bin) => findExecutableOnPath(bin),
+): { driver: Exclude<DaemonDriver, 'auto'>; driverPath: string } {
   if (requested === 'claude' || requested === 'codex') {
-    return requested;
+    const resolved = whichFn(requested);
+    if (!resolved) {
+      throw new Error(`Requested driver \`${requested}\` was not found on PATH.`);
+    }
+    return { driver: requested, driverPath: resolved };
   }
-  if (whichFn('claude')) return 'claude';
-  if (whichFn('codex')) return 'codex';
+  const claudePath = whichFn('claude');
+  if (claudePath) return { driver: 'claude', driverPath: claudePath };
+  const codexPath = whichFn('codex');
+  if (codexPath) return { driver: 'codex', driverPath: codexPath };
   throw new Error('No supported local agent driver found on PATH (`claude` or `codex`).');
 }
 
-export function resolveSandboxUse(
-  mode: DaemonSandboxMode,
-  whichFn: (bin: string) => string | null = (bin) => Bun.which(bin),
-): boolean {
-  if (mode === 'none') return false;
-  if (mode === 'bwrap') {
-    if (!whichFn('bwrap')) {
+export async function resolveSandboxConfig(opts: {
+  mode: DaemonSandboxMode;
+  driverPath: string;
+  whichFn?: (bin: string) => string | null;
+  execFn?: CommandExecFn;
+}): Promise<{ useBwrap: boolean; extraRoBinds: string[] }> {
+  const whichFn = opts.whichFn ?? ((bin) => findExecutableOnPath(bin));
+  if (opts.mode === 'none') {
+    return { useBwrap: false, extraRoBinds: [] };
+  }
+
+  const bwrapPath = whichFn('bwrap');
+  if (!bwrapPath) {
+    if (opts.mode === 'bwrap') {
       throw new Error('--sandbox bwrap requested, but `bwrap` was not found on PATH.');
     }
-    return true;
+    return { useBwrap: false, extraRoBinds: [] };
   }
-  return Boolean(whichFn('bwrap'));
+
+  const nodePath = whichFn('node');
+  const extraRoBinds = resolveSandboxExtraBinds([
+    opts.driverPath,
+    ...(nodePath ? [nodePath] : []),
+  ]);
+
+  // Verify the selected driver can actually execute inside bwrap before claiming jobs.
+  if (opts.execFn) {
+    const sandbox = createDaemonSandboxDir({ factSheet: {}, threadContext: {} });
+    try {
+      const probeCmd = buildBwrapArgs({
+        sandboxDir: sandbox.sandboxDir,
+        command: [opts.driverPath, '--version'],
+        extraRoBinds,
+      });
+      probeCmd[0] = bwrapPath;
+      const probe = await opts.execFn({
+        cmd: probeCmd,
+        cwd: sandbox.sandboxDir,
+        env: sanitizeDaemonEnv(process.env),
+      });
+      if (probe.code !== 0) {
+        if (opts.mode === 'bwrap') {
+          throw new Error(
+            `--sandbox bwrap cannot execute ${opts.driverPath} inside sandbox (exit ${probe.code}): ${probe.stderr.trim() || probe.stdout.trim()}`,
+          );
+        }
+        warn(
+          `bwrap sandbox probe failed for ${opts.driverPath} (exit ${probe.code}); falling back to host read-only driver sandbox.`,
+        );
+        return { useBwrap: false, extraRoBinds: [] };
+      }
+    } finally {
+      sandbox.cleanup();
+    }
+  }
+
+  return { useBwrap: true, extraRoBinds };
 }
 
 export interface DaemonLoopOptions {
@@ -179,6 +256,7 @@ export interface DaemonLoopOptions {
 export interface DaemonLoopDeps {
   execFn?: CommandExecFn;
   whichFn?: (bin: string) => string | null;
+  skipSandboxProbe?: boolean;
 }
 
 export interface DaemonRunSummary {
@@ -211,7 +289,7 @@ export async function runDaemonLoop(
   deps: DaemonLoopDeps = {},
 ): Promise<DaemonRunSummary> {
   const execFn = deps.execFn ?? defaultExecCommand;
-  const whichFn = deps.whichFn ?? ((bin: string) => Bun.which(bin));
+  const whichFn = deps.whichFn ?? ((bin: string) => findExecutableOnPath(bin));
 
   const scopeCheck = await verifyRuntimeTokenScope({
     api: opts.api,
@@ -219,8 +297,14 @@ export async function runDaemonLoop(
     allowNonRuntimeKey: opts.allowNonRuntimeKey,
   });
 
-  const driver = resolveDriverSelection(opts.driver, whichFn);
-  const useBwrap = resolveSandboxUse(opts.sandbox, whichFn);
+  const { driver, driverPath } = resolveDriverSelection(opts.driver, whichFn);
+  const { useBwrap, extraRoBinds } = await resolveSandboxConfig({
+    mode: opts.sandbox,
+    driverPath,
+    whichFn,
+    execFn: deps.skipSandboxProbe ? undefined : execFn,
+  });
+
   const runtimeUid = opts.runtimeUid ?? defaultRuntimeUid();
   const machineName = opts.machineName ?? hostname();
 
@@ -245,11 +329,14 @@ export async function runDaemonLoop(
 
   try {
     while (!opts.signal?.aborted) {
-      const claimRes = await apiPost<{ claimed: ClaimedJobEnvelope | null }>('/api/agent/jobs/claim', {
-        api: opts.api,
-        token: opts.token,
-        body: { runtime_uid: runtimeUid, lease_seconds: 300 },
-      });
+      const claimRes = await apiPost<{ claimed: ClaimedJobEnvelope | null }>(
+        '/api/agent/jobs/claim',
+        {
+          api: opts.api,
+          token: opts.token,
+          body: { runtime_uid: runtimeUid, lease_seconds: 300 },
+        },
+      );
 
       if (!claimRes.claimed) {
         if (opts.once) break;
@@ -332,6 +419,8 @@ export async function runDaemonLoop(
 
         const invocation = buildDriverCommand({
           driver,
+          driverPath,
+          extraRoBinds,
           sandboxDir: sandbox.sandboxDir,
           settingsPath: sandbox.settingsPath,
           prompt,
@@ -358,7 +447,8 @@ export async function runDaemonLoop(
 
         if (driverRes.code !== 0 || !driverRes.stdout.trim()) {
           const errMsg = sanitizeLogTail(
-            driverRes.stderr.trim() || `Driver ${driver} exited with code ${driverRes.code} without draft output.`,
+            driverRes.stderr.trim() ||
+              `Driver ${driver} exited with code ${driverRes.code} without draft output.`,
             480,
           );
           await apiPost(`/api/agent/jobs/${encodeURIComponent(claimed.job.job_uid)}/complete`, {
@@ -387,6 +477,20 @@ export async function runDaemonLoop(
           });
           jobsCompleted += 1;
         }
+      } catch (jobErr) {
+        const errMsg = sanitizeLogTail((jobErr as Error).message || 'Local daemon execution error', 480);
+        await apiPost(`/api/agent/jobs/${encodeURIComponent(claimed.job.job_uid)}/complete`, {
+          api: opts.api,
+          token: opts.token,
+          body: {
+            runtime_uid: runtimeUid,
+            lease_token: claimed.lease_token,
+            status: 'failed',
+            error_message: errMsg,
+            log_tail: sanitizeLogTail(`${combinedLog}\n${errMsg}`),
+          },
+        }).catch(() => {});
+        jobsFailed += 1;
       } finally {
         sandbox.cleanup();
       }
@@ -455,10 +559,16 @@ export async function run(args: {
     });
 
     const fmt = detectOutputFormat(args.output);
-    if (fmt === 'json') return printJson(summary);
-    info(
-      `Daemon stopped (${summary.runtime_uid}): processed=${summary.jobs_processed}, completed=${summary.jobs_completed}, failed=${summary.jobs_failed}`,
-    );
+    if (fmt === 'json') {
+      printJson(summary);
+    } else {
+      info(
+        `Daemon stopped (${summary.runtime_uid}): processed=${summary.jobs_processed}, completed=${summary.jobs_completed}, failed=${summary.jobs_failed}`,
+      );
+    }
+    if (args.once === 'true' && summary.jobs_failed > 0) {
+      process.exit(1);
+    }
   } finally {
     process.off('SIGINT', handleSignal);
     process.off('SIGTERM', handleSignal);

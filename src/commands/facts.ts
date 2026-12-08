@@ -63,7 +63,10 @@ export function parseFactsPushFile(filePath: string, commitOverride?: string): {
   const trimmed = raw.trim();
   const ext = extname(filePath).toLowerCase();
 
-  if (ext === '.json' || trimmed.startsWith('{') || trimmed.startsWith('[')) {
+  if (
+    ext === '.json' ||
+    (ext !== '.md' && ext !== '.markdown' && (trimmed.startsWith('{') || trimmed.startsWith('[')))
+  ) {
     const parsed = JSON.parse(raw) as unknown;
     if (Array.isArray(parsed)) {
       return {
