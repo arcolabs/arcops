@@ -6,9 +6,9 @@ cross-channel facts and bounded actions
 across acquisition, activation, revenue, retention, Search Console, Stripe, and
 the customer inbox. Published to npm as `@arcolab/arcops`.
 
-**Naming history**: previously `traffic-source-cli` (binary `ts`, backend `traffic-source/`) -> `quay` (binary `quay`, package `@tritonix/quay`) -> `arcops` (binary `arcops`, package `@arcolab/arcops`). The current repositories are `arcolabs/arcops` and `arcolabs/arcops-server`. The `ts_` prefix identifies legacy compatibility tokens only. Zeabur project / CF Access app names may still reference old slugs - that's a separate, costly rename and stays deferred.
+**Naming history**: previously `traffic-source-cli` (binary `ts`, backend `traffic-source/`) -> `quay` (binary `quay`, package `@tritonix/quay`) -> `arcops` (binary `arcops`, package `@arcolab/arcops`). The current repositories are `arcolabs/arcops` and `arcolabs/arcops-server`. The `ts_` prefix identifies legacy compatibility tokens only.
 
-Machine-local harness policy supplies generic safety and execution guardrails. This `AGENTS.md` owns CLI engineering rules, including output layering, catalog-as-data, fetch timeouts, lockfile behavior, and ANSI discipline. Arcops product truth is owned by [`arcolabs/arco/docs/context/arcops/`](https://github.com/arcolabs/arco/tree/main/docs/context/arcops). Cross-session task state belongs in this repository's GitHub Issues, PRs, and CI—not in personal context or Buzz transcripts.
+Machine-local harness policy supplies generic safety and execution guardrails. This `AGENTS.md` owns CLI engineering rules, including output layering, catalog-as-data, fetch timeouts, lockfile behavior, and ANSI discipline. Arcops product truth is owned by [`arcolabs/arcops-server/docs/context/arcops/`](https://github.com/arcolabs/arcops-server/tree/main/docs/context/arcops). Cross-session task state belongs in this repository's GitHub Issues, PRs, and CI—not in personal context or Buzz transcripts.
 
 ## Stack
 - TypeScript, target ES2022, module ESNext, strict mode
@@ -26,9 +26,9 @@ bun link             # symlinks dist/arcops.mjs to ~/.bun/bin/arcops for local u
 ```
 
 ## Two-repo workflow
-- Server repo: `arcolabs/arcops-server` (TanStack Start, Zeabur). Endpoints, auth middleware, schema, and key verification live there. Production: `https://arcops.cc` (Tencent Tokyo; `tritonix.cn` is a legacy alias until external pointers migrate, `ops.arco.video` was unbound 2026-07-16).
+- Server repo: `arcolabs/arcops-server` (TanStack Start, Kamal 2 on Hetzner `app-fsn1-1`). Endpoints, auth middleware, schema, and key verification live there. Production: `https://arcops.cc` (`tritonix.cn` is a legacy alias until external pointers migrate, `ops.arco.video` was unbound 2026-07-16).
 - CLI repo: this one, `arcolabs/arcops`. Distributed via npm (`@arcolab/arcops`); `bun link` for local dev.
-- Cross-repo work: split commits via `git -C <path>`. A server change is live only after its reviewed commit reaches `main` and the Zeabur deployment is verified; pushing a review branch does not deploy it.
+- Cross-repo work: split commits via `git -C <path>`. A server change is live only after its reviewed PR reaches `main` and the Kamal 2 deployment (via `kamal-ship`) is verified; pushing a review branch does not deploy it.
 - New endpoint or scope change in server -> after deploy: re-test affected `arcops` command end-to-end against `https://arcops.cc`.
 
 ## Directory map
@@ -81,5 +81,5 @@ The dispatcher consumes `path` tokens, then binds positionals by name. **Never `
 - **CF Access intercepts (legacy domains only)**: `arcops.cc` is a plain proxied zone with NO CF Access app - Bearer tokens always reach the server. Only `tritonix.cn` still sits behind CF Access (Bypass + Everyone on `/api/*`). If `apiCall` ever throws "Cloudflare Access intercepted the request to /api/...", the request went to a legacy domain whose bypass policy is missing/misconfigured, or a custom `--api` pointed somewhere gated.
 - **`apiCall` does not follow redirects**: `redirect: 'manual'` is intentional. CF Access redirects to its OAuth page silently broke the CLI before this was added - fetch followed the redirect, got HTML 200, JSON.parse fell back to a string, destructuring `{ sites }` returned `undefined`, commands silently printed `"undefined"` to stdout. Don't change to `'follow'`. (Contract item 5 now turns this into an explicit intercept error.)
 - **`bun link` vs `npm link`**: both create global symlinks but in different prefixes. If `which arcops` shows a path under `.nvm/versions/node/.../bin/`, an old `npm link` is winning over our `bun link`. Run `npm unlink -g @arcolab/arcops` (or legacy `@tritonix/quay` / `@traffic-source/cli` / stale `ts`/`quay` binaries) to clean up.
-- **Server changes are not live until pushed**: see the server repo's `CLAUDE.md` Deployment section. Local-only `bun run db:migrate` against prod also needed for new tables.
+- **Server changes are not live until deployed**: see `apps/server/AGENTS.md` and `docs/runbooks/server-deploy-and-migrations.md` in `arcolabs/arcops-server`. Production migrations run through the running container's own `DATABASE_URL` before dependent code deploys.
 - **Drafts response casing**: the server's drafts endpoint returns Drizzle rows without a row mapper, so draft fields are camelCase (`bodyText`, `createdAt`, `authorUserId`) - unlike threads/messages which `rowToThread`/`rowToMessage` remap to snake_case. `draft.create` POSTs `body_text` (snake_case input) because the server reads `req.body.body_text`.
