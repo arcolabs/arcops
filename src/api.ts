@@ -225,8 +225,12 @@ export async function apiCall<T = unknown>(path: string, opts: Opts): Promise<T>
           if (ee.detail) {
             const upstream = ee.detail.upstream;
             const raw = ee.detail.error;
+            const safetyFlags = Array.isArray(ee.detail.safety_flags)
+              ? ee.detail.safety_flags.filter((f): f is string => typeof f === 'string')
+              : [];
             if (typeof upstream === 'string') errMsg += ` (upstream: ${upstream})`;
             else if (typeof raw === 'string') errMsg += ` (${raw.slice(0, 160)})`;
+            if (safetyFlags.length > 0) errMsg += ` (safety_flags: ${safetyFlags.join(', ')})`;
           }
         } else if (typeof j.error === 'string') {
           errMsg = j.error;

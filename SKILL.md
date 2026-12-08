@@ -301,6 +301,8 @@ The table below is generated from `src/verbs/registry.ts` - the same source `arc
 | `arcops inbox draft ls` | `read` | remote | List pending drafts on a thread |
 | `arcops inbox draft show` | `read` | remote | Print a draft body |
 | `arcops inbox draft send` | `send` | remote | Queue a draft as an outbound reply (send scope) |
+| `arcops inbox draft approve` | `send` | remote | Approve (and optionally send) a draft with safety checks (send scope) |
+| `arcops inbox draft reject` | `write` | remote | Reject a pending draft |
 | `arcops inbox draft rm` | `write` | remote | Discard a draft |
 
 ### Templates (local)

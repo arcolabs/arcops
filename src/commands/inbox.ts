@@ -401,7 +401,7 @@ function printDryRun(opts: {
 
 export async function ls(args: {
   site?: string;
-  unread?: string; status?: string; assignee?: string; unassigned?: string;
+  unread?: string; status?: string; channel?: string; assignee?: string; unassigned?: string;
   from?: string; search?: string; limit?: string; cursor?: string;
   token?: string; api?: string; output?: string;
 }) {
@@ -410,6 +410,13 @@ export async function ls(args: {
   const query: Record<string, string | number | undefined> = {};
   if (args.unread === 'true') query.unread = 'true';
   if (args.status) query.status = args.status;
+  if (args.channel) {
+    if (!['all', 'email', 'telegram'].includes(args.channel)) {
+      error(`Invalid --channel "${args.channel}" (expected all, email, or telegram).`);
+      process.exit(2);
+    }
+    query.channel = args.channel;
+  }
   if (args.unassigned === 'true') query.assignee = 'unassigned';
   else if (args.assignee) query.assignee = args.assignee;
   if (args.from) query.from = args.from;
@@ -431,9 +438,17 @@ export async function ls(args: {
     const c = data.counts;
     info(`open=${c.open ?? 0}  waiting=${c.waiting ?? 0}  snoozed=${c.snoozed ?? 0}  closed=${c.closed ?? 0}`);
   }
+  const tableRows = data.threads.map((t) => ({
+    ...t,
+    channel: t.channel ?? 'email',
+    visibility: t.visibility ?? 'private',
+    tg_username: t.tg_username
+      ? `@${String(t.tg_username).replace(/^@/, '')}`
+      : t.contact_handle ?? '',
+  }));
   printTable(
-    data.threads,
-    ['id', 'subject', 'last_message_at', 'unread_for_ops', 'assignee_email', 'status'],
+    tableRows,
+    ['id', 'channel', 'visibility', 'tg_username', 'subject', 'last_message_at', 'unread_for_ops', 'assignee_email', 'status'],
   );
   // Surface the next-page cursor so an agent (or human) can page through a
   // large inbox without parsing JSON. Absent => last page.
@@ -507,6 +522,7 @@ export async function show(args: {
   const data = await apiGet<{
     thread: Record<string, unknown>;
     messages: Record<string, unknown>[];
+    drafts?: Record<string, unknown>[];
   }>(`/api/sites/${site.id}/inbox/threads/${threadId}`, { api: auth.api, token: auth.token });
 
   // --full (KEH-277): fan out to the message body endpoint and merge the
@@ -533,18 +549,63 @@ export async function show(args: {
 
   const fmt = detectOutputFormat(args.output);
   if (fmt === 'json') return printJson(data);
+  const channel = String(data.thread.channel ?? 'email');
+  const visibility = String(data.thread.visibility ?? 'private');
+  const tgUsername = data.thread.tg_username
+    ? `@${String(data.thread.tg_username).replace(/^@/, '')}`
+    : null;
+  const takeover = data.thread.human_takeover_until
+    ? String(data.thread.human_takeover_until)
+    : null;
   process.stderr.write(`Thread: ${data.thread.subject}\n`);
   process.stderr.write(
     `Status: ${data.thread.status}  Unread: ${data.thread.unread_for_ops}  Assignee: ${data.thread.assignee_email ?? '—'}\n`,
   );
+  process.stderr.write(
+    `Channel: ${channel} (${visibility})${tgUsername ? `  TG: ${tgUsername}` : ''}${takeover ? `  Human takeover until: ${takeover}` : ''}\n`,
+  );
+  if (Array.isArray(data.drafts) && data.drafts.length > 0) {
+    for (const d of data.drafts) {
+      const flags = Array.isArray(d.safety_flags)
+        ? d.safety_flags.filter((f): f is string => typeof f === 'string')
+        : [];
+      process.stderr.write(
+        `Draft #${d.id}: status=${d.approval_status ?? 'draft'}` +
+          (d.source ? `  source=${d.source}` : '') +
+          (flags.length > 0 ? `  safety_flags=${flags.join(',')}` : '') +
+          '\n',
+      );
+    }
+  }
   if (args.full !== 'true') {
-    printTable(data.messages, ['id', 'from_email', 'subject', 'direction', 'received_at']);
+    const tableMessages = data.messages.map((m) => ({
+      ...m,
+      sender: m.from_email ?? m.sender_handle ?? '—',
+    }));
+    printTable(tableMessages, ['id', 'sender', 'subject', 'direction', 'received_at']);
     return;
   }
   // --full text mode: the bodies ARE the data -> stdout. Truncation and
   // html-only cases render as explicit bracketed markers, never as silence.
   for (const m of data.messages) {
-    info(`── message #${m.id} · ${m.direction} · from ${m.from_email} · ${m.received_at}`);
+    const sender = (m.from_email as string | null) ?? (m.sender_handle as string | null) ?? 'unknown';
+    info(`── message #${m.id} · ${m.direction} · from ${sender} · ${m.received_at}`);
+    const channelMeta = m.channel_meta as {
+      quoted_context?: {
+        messageId?: number;
+        senderId?: number | null;
+        senderUsername?: string | null;
+        senderName?: string | null;
+        text?: string | null;
+      } | null;
+    } | null | undefined;
+    const quoted = channelMeta?.quoted_context;
+    if (quoted) {
+      const qWho = quoted.senderUsername
+        ? `@${String(quoted.senderUsername).replace(/^@/, '')}`
+        : quoted.senderName || (quoted.senderId ? `tg:${quoted.senderId}` : `#${quoted.messageId ?? '?'}`);
+      process.stdout.write(`[Replying to ${qWho}${quoted.text ? `: ${quoted.text}` : ''}]\n`);
+    }
     const text = m.body_text as string | null;
     if (m.body_truncated === true) {
       process.stdout.write(`${text ?? ''}\n[TRUNCATED: server holds only the ≤500-char snippet for this message (legacy row, body never backfilled)]\n\n`);
@@ -654,12 +715,21 @@ export async function unarchive(args: {
 
 type ThreadShowResult = {
   thread: {
+    channel?: string;
+    visibility?: string;
+    tg_username?: string | null;
     subject: string | null;
     participant_emails: string[];
     status: string;
     assignee_email: string | null;
   };
-  messages: Array<{ id: number; from_email: string; received_at: string; direction: string }>;
+  messages: Array<{
+    id: number;
+    from_email: string | null;
+    sender_handle?: string | null;
+    received_at: string;
+    direction: string;
+  }>;
 };
 
 export async function reply(args: {
@@ -679,8 +749,13 @@ export async function reply(args: {
     { api: auth.api, token: auth.token },
   );
 
-  const lastInboundFrom = [...data.messages].reverse().find((m) => m.direction === 'inbound')?.from_email;
-  const vars = templateVarsFromThread(data.thread, site.domain, lastInboundFrom);
+  const isTelegram = data.thread.channel === 'telegram';
+  const lastInboundMsg = [...data.messages].reverse().find((m) => m.direction === 'inbound');
+  const lastInboundFrom = lastInboundMsg?.from_email ?? undefined;
+  const lastInboundHandle =
+    lastInboundMsg?.sender_handle ??
+    (data.thread.tg_username ? `@${data.thread.tg_username.replace(/^@/, '')}` : undefined);
+  const vars = templateVarsFromThread(data.thread, site.domain, lastInboundFrom ?? lastInboundHandle);
 
   let { body, source } = await resolveBody(args, {
     editorSeed: `Reply to thread #${threadId} (${data.thread.subject}) on ${site.domain}.`,
@@ -688,34 +763,40 @@ export async function reply(args: {
   });
 
   if (args.quote === 'true') {
-    body = await buildQuotedReply(body, auth, site.id, threadId, data);
+    body = await buildQuotedReply(
+      body,
+      auth,
+      site.id,
+      threadId,
+      {
+        messages: data.messages.map((m) => ({
+          id: m.id,
+          from_email: m.from_email ?? m.sender_handle ?? 'sender',
+          received_at: m.received_at,
+          direction: m.direction,
+        })),
+      },
+    );
   }
 
   // KEH-274: HTML part rendered from the final (post-quote) markdown body.
-  const bodyHtml = renderBodyHtml(body);
+  const bodyHtml = isTelegram ? undefined : renderBodyHtml(body);
 
   const attachPaths = parseAttachPaths(args.attach);
   const subject = data.thread.subject || 'Re: (no subject)';
 
-  // Recipient contract (mirrors the server's sendReply rules):
-  //   - To = the last inbound sender (never our own address/domain).
-  //   - Cc = the other thread participants ONLY under --reply-all (the server
-  //     computes the authoritative CC from the last inbound message's to/cc;
-  //     this preview is the participant-set approximation).
-  //   - The old preview listed every participant_emails (including our own
-  //     support address) - a reply-all-looking lie: the wire request never
-  //     set replyAll, so the server only replied to the sender. Preview and
-  //     reality now agree.
-  const replyAll = args['reply-all'] === 'true';
+  const replyAll = !isTelegram && args['reply-all'] === 'true';
   const ownDomain = `@${site.domain}`;
   const fromAddress = `support@${site.domain}`;
-  const toList = (
-    lastInboundFrom
-    && lastInboundFrom.toLowerCase() !== fromAddress.toLowerCase()
-    && !lastInboundFrom.toLowerCase().endsWith(ownDomain)
-  )
-    ? [lastInboundFrom]
-    : data.thread.participant_emails.filter((e) => e && !e.toLowerCase().endsWith(ownDomain));
+  const toList = isTelegram
+    ? [lastInboundHandle || 'telegram']
+    : (
+      lastInboundFrom
+      && lastInboundFrom.toLowerCase() !== fromAddress.toLowerCase()
+      && !lastInboundFrom.toLowerCase().endsWith(ownDomain)
+    )
+      ? [lastInboundFrom]
+      : data.thread.participant_emails.filter((e) => e && !e.toLowerCase().endsWith(ownDomain));
   const ccList = replyAll
     ? data.thread.participant_emails.filter((e) => {
       const n = (e ?? '').toLowerCase();
@@ -724,7 +805,11 @@ export async function reply(args: {
     : [];
   const toRecipients = toList.join(', ');
   const ccRecipients = ccList.join(', ');
-  const recipients = ccRecipients ? `${toRecipients} (cc: ${ccRecipients})` : toRecipients;
+  const recipients = isTelegram
+    ? `${toRecipients} (${data.thread.visibility === 'public_group' ? 'TG · Public Group' : 'TG · DM'})`
+    : ccRecipients
+      ? `${toRecipients} (cc: ${ccRecipients})`
+      : toRecipients;
 
   // KEH-278 C: dry-run renders the would-be reply and stops - no send, no
   // idempotency key, no draft, no confirm. bodyHtml above is the same render
@@ -1069,7 +1154,11 @@ export const draft = {
       `/api/sites/${site.id}/inbox/threads/${threadId}`,
       { api: auth.api, token: auth.token },
     );
-    const lastInboundFrom = [...data.messages].reverse().find((m) => m.direction === 'inbound')?.from_email;
+    const lastInboundMsg = [...data.messages].reverse().find((m) => m.direction === 'inbound');
+    const lastInboundFrom =
+      lastInboundMsg?.from_email ??
+      lastInboundMsg?.sender_handle ??
+      (data.thread.tg_username ? `@${data.thread.tg_username.replace(/^@/, '')}` : undefined);
     const vars = templateVarsFromThread(data.thread, site.domain, lastInboundFrom);
 
     let { body, source } = await resolveBody(args, {
@@ -1077,22 +1166,39 @@ export const draft = {
       templateVars: vars,
     });
     if (args.quote === 'true') {
-      body = await buildQuotedReply(body, auth, site.id, threadId, data);
+      body = await buildQuotedReply(
+        body,
+        auth,
+        site.id,
+        threadId,
+        {
+          messages: data.messages.map((m) => ({
+            id: m.id,
+            from_email: m.from_email ?? m.sender_handle ?? 'sender',
+            received_at: m.received_at,
+            direction: m.direction,
+          })),
+        },
+      );
     }
 
     // KEH-276: HTML part rendered from the final (post-quote) markdown body,
     // same as reply/send (KEH-274). The server stores it on the draft and
     // draft send ships it as the text/html part; no markdown -> undefined ->
     // text-only draft, byte-identical to pre-KEH-276.
-    const bodyHtml = renderBodyHtml(body);
+    const bodyHtml = data.thread.channel === 'telegram' ? undefined : renderBodyHtml(body);
 
-    const result = await apiPost<{ draft: { id: number } }>(
+    const result = await apiPost<{ draft: { id: number; approval_status?: string; safety_flags?: string[] } }>(
       `/api/sites/${site.id}/inbox/threads/${threadId}/drafts`,
-      { api: auth.api, token: auth.token, body: { body_text: body, ...(bodyHtml ? { bodyHtml } : {}) } },
+      { api: auth.api, token: auth.token, body: { body_text: body, ...(bodyHtml ? { bodyHtml } : {}), source: 'cli' } },
     );
     const fmt = detectOutputFormat(args.output);
     if (fmt === 'json') return printJson(result);
-    success(`Draft #${result.draft.id} saved (${source}). Send with: arcops inbox draft send ${site.domain} ${result.draft.id}`);
+    const flags = result.draft.safety_flags ?? [];
+    if (flags.length > 0) {
+      warn(`Draft #${result.draft.id} carries safety_flags: ${flags.join(', ')}`);
+    }
+    success(`Draft #${result.draft.id} saved (${source}). Send with: arcops inbox draft send ${site.domain} ${threadId} ${result.draft.id}`);
   },
 
   async ls(args: {
@@ -1112,7 +1218,17 @@ export const draft = {
       info(`No pending drafts on thread ${threadId}.`);
       return;
     }
-    printTable(data.drafts, ['id', 'createdAt', 'authorUserId']);
+    const tableRows = data.drafts.map((d) => ({
+      ...d,
+      approval_status: d.approval_status ?? d.approvalStatus ?? 'draft',
+      source: d.source ?? 'human',
+      safety_flags: Array.isArray(d.safety_flags)
+        ? d.safety_flags.join(', ')
+        : Array.isArray(d.safetyFlagsJson)
+          ? (d.safetyFlagsJson as unknown[]).join(', ')
+          : '',
+    }));
+    printTable(tableRows, ['id', 'approval_status', 'source', 'safety_flags', 'createdAt']);
   },
 
   async show(args: {
@@ -1123,15 +1239,151 @@ export const draft = {
     const site = await resolveSiteOrExit(args.site ?? '', auth);
     const threadId = requireThreadId(args);
     const draftId = requireDraftId(args);
-    const data = await apiGet<{ draft: { id: number; bodyText: string; createdAt: string } }>(
+    const data = await apiGet<{
+      draft: {
+        id: number;
+        bodyText: string;
+        createdAt: string;
+        approval_status?: string;
+        source?: string;
+        safety_flags?: string[];
+      };
+    }>(
       `/api/sites/${site.id}/inbox/threads/${threadId}/drafts/${draftId}`,
       { api: auth.api, token: auth.token },
     );
     const fmt = detectOutputFormat(args.output);
     if (fmt === 'json') return printJson(data.draft);
-    process.stderr.write(`Draft #${data.draft.id}  •  created ${data.draft.createdAt}\n`);
+    const approval = data.draft.approval_status ?? 'draft';
+    const src = data.draft.source ?? 'human';
+    const flags = data.draft.safety_flags ?? [];
+    process.stderr.write(
+      `Draft #${data.draft.id}  •  status ${approval}  •  source ${src}  •  created ${data.draft.createdAt}\n`,
+    );
+    if (flags.length > 0) {
+      warn(`safety_flags: ${flags.join(', ')}`);
+    }
     process.stdout.write(data.draft.bodyText);
     if (!data.draft.bodyText.endsWith('\n')) process.stdout.write('\n');
+  },
+
+  async approve(args: {
+    site?: string; 'thread-id'?: string; 'draft-id'?: string;
+    body?: string; 'body-file'?: string; 'no-send'?: string; yes?: string;
+    'idempotency-key'?: string;
+    token?: string; api?: string; output?: string;
+  }) {
+    const auth = resolveAuth(args);
+    const site = await resolveSiteOrExit(args.site ?? '', auth);
+    const threadId = requireThreadId(args);
+    const draftId = requireDraftId(args);
+    const sendNow = args['no-send'] !== 'true';
+
+    let customBody: string | undefined;
+    if (args.body || args['body-file']) {
+      const resolved = await resolveBody(args, {
+        editorSeed: `Approve draft #${draftId} on thread #${threadId}`,
+      });
+      customBody = resolved.body;
+    }
+
+    if (sendNow && args.yes !== 'true') {
+      const { draft } = await apiGet<{
+        draft: { id: number; bodyText: string; createdAt: string; safety_flags?: string[] };
+      }>(
+        `/api/sites/${site.id}/inbox/threads/${threadId}/drafts/${draftId}`,
+        { api: auth.api, token: auth.token },
+      );
+      const previewBody = customBody ?? draft.bodyText;
+      process.stderr.write(`\n─ Draft approve & send preview ──────────────────────\n`);
+      process.stderr.write(`Site:     ${site.domain}\n`);
+      process.stderr.write(`Draft:    #${draft.id} (${draft.createdAt})\n`);
+      if ((draft.safety_flags?.length ?? 0) > 0) {
+        warn(`safety_flags: ${draft.safety_flags!.join(', ')}`);
+      }
+      process.stderr.write(`Body:     [${previewBody.length} chars]\n`);
+      process.stderr.write(previewBody.split('\n').map((l) => '          ' + l).join('\n') + '\n');
+      process.stderr.write(`─────────────────────────────────────────────────────\n`);
+
+      const ok = await confirmByTyping(site.domain, `Type the site domain (${site.domain}) to approve and send: `);
+      if (!ok) { error('Approval aborted.'); process.exit(1); }
+    }
+
+    const idempotencyKey = sendNow
+      ? (args['idempotency-key'] ?? deriveDraftSendKey(site.id, draftId))
+      : undefined;
+
+    const start = Date.now();
+    const doApprove = () =>
+      apiPost<{ ok: boolean; messageId?: number; delivery?: DeliveryAcceptance; draft?: Record<string, unknown> }>(
+        `/api/sites/${site.id}/inbox/threads/${threadId}/drafts/${draftId}/approve`,
+        {
+          api: auth.api,
+          token: auth.token,
+          idempotencyKey,
+          body: {
+            ...(customBody !== undefined ? { body_text: customBody } : {}),
+            send: sendNow,
+          },
+        },
+      );
+
+    let result: { ok: boolean; messageId?: number; delivery?: DeliveryAcceptance; draft?: Record<string, unknown> };
+    if (!sendNow) {
+      result = await doApprove();
+      if (detectOutputFormat(args.output) === 'json') return printJson(result);
+      success(`Draft #${draftId} approved (not sent).`);
+      return;
+    }
+
+    try {
+      result = await withSpinner(`Approving & sending draft #${draftId}…`, doApprove);
+    } catch (e) {
+      if (!(e instanceof ApiError && (e.kind === 'network' || e.kind === 'timeout'))) throw e;
+      warn(`Approve/send response was not confirmed (${e.kind}): ${e.message}`);
+      info('Retrying with the same Idempotency-Key to recover the authoritative acceptance result…');
+      result = await resendWithSameKey({
+        send: doApprove,
+        networkError: e,
+        manualCheck: `arcops inbox show ${site.domain} ${threadId}`,
+      });
+    }
+    if (result.messageId !== undefined) {
+      await verifyOutboundLanded(auth, site.id, threadId, { expectedMessageId: result.messageId });
+      printSendSuccess({
+        fmt: detectOutputFormat(args.output),
+        noun: 'Draft',
+        messageId: result.messageId,
+        delivery: result.delivery,
+        result,
+        elapsedMs: Date.now() - start,
+      });
+      return;
+    }
+    if (detectOutputFormat(args.output) === 'json') return printJson(result);
+    success(`Draft #${draftId} approved.`);
+  },
+
+  async reject(args: {
+    site?: string; 'thread-id'?: string; 'draft-id'?: string; reason?: string;
+    token?: string; api?: string; output?: string;
+  }) {
+    const auth = resolveAuth(args);
+    const site = await resolveSiteOrExit(args.site ?? '', auth);
+    const threadId = requireThreadId(args);
+    const draftId = requireDraftId(args);
+    const result = await apiPost<{ ok: boolean; draft: Record<string, unknown> }>(
+      `/api/sites/${site.id}/inbox/threads/${threadId}/drafts/${draftId}/reject`,
+      {
+        api: auth.api,
+        token: auth.token,
+        body: {
+          ...(args.reason ? { reason: args.reason } : {}),
+        },
+      },
+    );
+    if (detectOutputFormat(args.output) === 'json') return printJson(result);
+    success(`Draft #${draftId} rejected.`);
   },
 
   async send(args: {
