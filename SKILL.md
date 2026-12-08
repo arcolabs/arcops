@@ -256,6 +256,7 @@ The table below is generated from `src/verbs/registry.ts` - the same source `arc
 | `arcops gsc query` | `read` | remote | GSC top queries (use --page to verify cannibalization) |
 | `arcops gsc page` | `read` | remote | GSC top pages |
 | `arcops gsc country` | `read` | remote | GSC top countries |
+| `arcops gsc anomalies` | `read` | remote | Check deterministic 7d-vs-28d GSC drops and URL indexability anomalies |
 
 ### Integrations
 
@@ -301,6 +302,8 @@ The table below is generated from `src/verbs/registry.ts` - the same source `arc
 | `arcops inbox draft ls` | `read` | remote | List pending drafts on a thread |
 | `arcops inbox draft show` | `read` | remote | Print a draft body |
 | `arcops inbox draft send` | `send` | remote | Queue a draft as an outbound reply (send scope) |
+| `arcops inbox draft approve` | `send` | remote | Approve (and optionally send) a draft with safety checks (send scope) |
+| `arcops inbox draft reject` | `write` | remote | Reject a pending draft |
 | `arcops inbox draft rm` | `write` | remote | Discard a draft |
 
 ### Templates (local)
@@ -351,6 +354,14 @@ The table below is generated from `src/verbs/registry.ts` - the same source `arc
 | `arcops growth identity upsert` | `write` | remote | Upsert product user/account identity and trusted Stripe link |
 
 **`arcops growth identity upsert`**: Creates or updates stable product users/accounts, optional account membership, anonymous visitor linkage, and an authenticated Stripe customer link.
+
+### Product facts & daemon
+
+| Command | Scope | Kind | Summary |
+| --- | --- | --- | --- |
+| `arcops facts show` | `read` | remote | Show Product Fact Sheet (derived facts and policy cards) |
+| `arcops facts push` | `write` | remote | Push auto-derived facts from a JSON or Markdown file |
+| `arcops daemon` | `write` | local | Run sandboxed local agent daemon for draft_reply jobs |
 
 <!-- END VERB REFERENCE -->
 

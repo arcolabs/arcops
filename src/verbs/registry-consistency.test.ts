@@ -127,6 +127,7 @@ describe('verb registry consistency (design §6.3)', () => {
       'inbox:send',
       'inbox:reply',
       'inbox:draft:send',
+      'inbox:draft:approve',
       'growth:identity:upsert',
     ]);
     for (const v of VERBS) {

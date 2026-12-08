@@ -14,7 +14,9 @@ import * as audit from './audit';
 import * as auth from './auth';
 import * as campaign from './campaign';
 import * as customer from './customer';
+import * as daemon from './daemon';
 import * as directory from './directory';
+import * as facts from './facts';
 import * as funnel from './funnel';
 import * as gsc from './gsc';
 import * as growth from './growth';
@@ -172,6 +174,17 @@ export const COMMANDS: CommandDef[] = [
     positional: ['site'], flags: [{ name: '--days', type: 'number' }, { name: '--limit', type: 'number' }, '--output'],
     examples: ['gsc country acme.com --days 28'],
     handler: (a) => gsc.country({ site: a.site, days: a.days, limit: a.limit, token: a.token, api: a.api, output: a.output }) },
+  { path: ['gsc', 'anomalies'], summary: 'Check deterministic 7d-vs-28d GSC drops and URL indexability anomalies',
+    positional: ['site'],
+    flags: [
+      { name: '--drop-pct', type: 'number' },
+      { name: '--min-clicks', type: 'number' },
+      { name: '--min-impressions', type: 'number' },
+      { name: '--no-url-check', type: 'bool' },
+      '--output',
+    ],
+    examples: ['gsc anomalies acme.com', 'gsc anomalies acme.com --drop-pct 30 --output json'],
+    handler: (a) => gsc.anomalies(a) },
   { path: ['integration', 'ls'], summary: 'List integration grants, bindings, and effective routes',
     flags: ['--site', '--output'],
     examples: ['integration ls', 'integration ls --site acme.com'],
@@ -196,8 +209,8 @@ export const COMMANDS: CommandDef[] = [
   // ── Inbox lifecycle (read / snooze / assign / archive / draft / reply) ──
   { path: ['inbox', 'ls'], summary: 'List inbox threads (cursor-paginated via --cursor)',
     positional: ['site'],
-    flags: [{ name: '--unread', type: 'bool' }, '--status', '--assignee', { name: '--unassigned', type: 'bool' }, '--from', '--search', { name: '--limit', type: 'number' }, '--cursor', '--output'],
-    examples: ['inbox ls acme.com --unread --limit 50', 'inbox ls acme.com --cursor <next_cursor>'],
+    flags: [{ name: '--unread', type: 'bool' }, '--status', '--channel', '--assignee', { name: '--unassigned', type: 'bool' }, '--from', '--search', { name: '--limit', type: 'number' }, '--cursor', '--output'],
+    examples: ['inbox ls acme.com --unread --limit 50', 'inbox ls acme.com --channel telegram', 'inbox ls acme.com --cursor <next_cursor>'],
     handler: (a) => inbox.ls(a) },
   { path: ['inbox', 'search'], summary: 'Search thread subjects across all sites (subject match)',
     positional: ['term'],
@@ -205,8 +218,9 @@ export const COMMANDS: CommandDef[] = [
     examples: ['inbox search legnext', 'inbox search pricing --unread --limit 20'],
     handler: (a) => inbox.search(a) },
   { path: ['inbox', 'show'], summary: 'Show thread + messages (does not mark read; use `inbox read`)',
-    positional: ['site', { name: 'thread-id', type: 'number' }], flags: [{ name: '--full', type: 'bool' }, '--output'],
-    examples: ['inbox show acme.com 123', 'inbox show acme.com 123 --full --output json'],
+    positional: ['site', { name: 'thread-id', type: 'number' }],
+    flags: [{ name: '--full', type: 'bool' }, { name: '--with-context', type: 'bool' }, '--output'],
+    examples: ['inbox show acme.com 123', 'inbox show acme.com 123 --full --with-context --output json'],
     handler: (a) => inbox.show(a) },
   { path: ['inbox', 'read'], summary: 'Mark thread as read (clears unread_for_ops)',
     positional: ['site', { name: 'thread-id', type: 'number' }],
@@ -267,6 +281,16 @@ export const COMMANDS: CommandDef[] = [
     positional: ['site', { name: 'thread-id', type: 'number' }, { name: 'draft-id', type: 'number' }], flags: [{ name: '--yes', type: 'bool' }, '--idempotency-key'],
     examples: ['inbox draft send acme.com 123 5 --yes'],
     handler: (a) => inbox.draft.send(a) },
+  { path: ['inbox', 'draft', 'approve'], summary: 'Approve (and optionally send) a draft with safety checks (send scope)',
+    positional: ['site', { name: 'thread-id', type: 'number' }, { name: 'draft-id', type: 'number' }],
+    flags: ['--body', '--body-file', { name: '--no-send', type: 'bool' }, { name: '--yes', type: 'bool' }, '--idempotency-key', '--output'],
+    examples: ['inbox draft approve acme.com 123 5 --yes', 'inbox draft approve acme.com 123 5 --no-send'],
+    handler: (a) => inbox.draft.approve(a) },
+  { path: ['inbox', 'draft', 'reject'], summary: 'Reject a pending draft',
+    positional: ['site', { name: 'thread-id', type: 'number' }, { name: 'draft-id', type: 'number' }],
+    flags: ['--reason', '--output'],
+    examples: ['inbox draft reject acme.com 123 5 --reason "Exposes internal details"'],
+    handler: (a) => inbox.draft.reject(a) },
   { path: ['inbox', 'draft', 'rm'], summary: 'Discard a draft',
     positional: ['site', { name: 'thread-id', type: 'number' }, { name: 'draft-id', type: 'number' }],
     examples: ['inbox draft rm acme.com 123 5'],
@@ -332,6 +356,28 @@ export const COMMANDS: CommandDef[] = [
     flags: ['--name', '--slug', '--output'],
     examples: ['org create --name "Acme Inc"', 'org create --name "Acme Inc" --slug acme'],
     handler: (a) => org.create({ name: a.name, slug: a.slug, token: a.token, api: a.api, output: a.output }) },
+  { path: ['facts', 'show'], summary: 'Show Product Fact Sheet (derived facts and policy cards)',
+    positional: ['site'],
+    flags: ['--output'],
+    examples: ['facts show acme.com', 'facts show acme.com --output json'],
+    handler: (a) => facts.show(a) },
+  { path: ['facts', 'push'], summary: 'Push auto-derived facts from a JSON or Markdown file',
+    positional: ['site'],
+    flags: ['--file', '--commit', '--output'],
+    examples: ['facts push acme.com --file facts.json --commit abc1234'],
+    handler: (a) => facts.push(a) },
+  { path: ['daemon'], summary: 'Run sandboxed local agent daemon for draft_reply jobs',
+    flags: [
+      { name: '--once', type: 'bool' },
+      '--driver',
+      { name: '--poll-ms', type: 'number' },
+      '--diag-cmd',
+      '--sandbox',
+      { name: '--allow-non-runtime-key', type: 'bool' },
+      '--output',
+    ],
+    examples: ['daemon --once --driver auto', 'daemon --driver claude --poll-ms 5000 --sandbox auto'],
+    handler: (a) => daemon.run(a) },
 ];
 
 // ── C2/KEH-150 Phase 2 coexistence (design §6.2) ──────────────────────
