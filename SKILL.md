@@ -256,6 +256,7 @@ The table below is generated from `src/verbs/registry.ts` - the same source `arc
 | `arcops gsc query` | `read` | remote | GSC top queries (use --page to verify cannibalization) |
 | `arcops gsc page` | `read` | remote | GSC top pages |
 | `arcops gsc country` | `read` | remote | GSC top countries |
+| `arcops gsc anomalies` | `read` | remote | Check deterministic 7d-vs-28d GSC drops and URL indexability anomalies |
 
 ### Integrations
 

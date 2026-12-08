@@ -425,6 +425,24 @@ export const VERBS: VerbDef[] = [
     http: { method: 'GET', path: '/api/sites/:siteId/gsc', query: ['dim', 'days', 'limit'] },
     outputShape: 'unknown',
   },
+  {
+    id: 'gsc:anomalies',
+    name: 'GSC anomalies',
+    summary: 'Check deterministic 7d-vs-28d GSC drops and URL indexability anomalies',
+    scope: 'read',
+    idempotent: true,
+    args: [
+      { name: 'site', type: 'string', required: true, positional: true, description: 'Site id or domain.' },
+      { name: 'drop_pct', cliName: 'drop-pct', type: 'number', description: 'Minimum weekly-normalized drop percentage to flag (default 40).' },
+      { name: 'min_clicks', cliName: 'min-clicks', type: 'number', description: 'Minimum baseline weekly clicks floor (default 50).' },
+      { name: 'min_impressions', cliName: 'min-impressions', type: 'number', description: 'Minimum baseline weekly impressions floor (default 500).' },
+      { name: 'no_url_check', cliName: 'no-url-check', type: 'boolean', description: 'Skip live HTTP/canonical/noindex URL probes.' },
+      { name: 'output', type: 'string', cliOnly: true, description: 'Output format: text or json.' },
+    ],
+    examples: ['gsc anomalies acme.com', 'gsc anomalies acme.com --drop-pct 30 --output json'],
+    http: { method: 'GET', path: '/api/sites/:siteId/gsc/anomalies', query: ['drop_pct', 'min_clicks', 'min_impressions', 'check_urls'] },
+    outputShape: 'unknown',
+  },
 
   // ── Integration Control Plane v2 (read-only agent surface) ─────────
   {
@@ -559,9 +577,10 @@ export const VERBS: VerbDef[] = [
       { name: 'site', type: 'string', required: true, positional: true, description: 'Site id or domain.' },
       { name: 'thread_id', cliName: 'thread-id', type: 'number', required: true, positional: true, description: 'Thread id.' },
       { name: 'full', type: 'boolean', cliOnly: true, description: 'Fetch the full body (body_text/body_html) of every message via the message body endpoint; default output keeps the 500-char snippet. Messages whose body was never backfilled carry body_truncated=true - never silently shortened.' },
+      { name: 'with_context', cliName: 'with-context', type: 'boolean', cliOnly: true, description: 'Include verified customer revenue, attribution, and prior-thread context (unverified Telegram users return no customer billing data).' },
       { name: 'output', type: 'string', cliOnly: true, description: 'Output format: text or json.' },
     ],
-    examples: ['inbox show acme.com 123', 'inbox show acme.com 123 --full --output json'],
+    examples: ['inbox show acme.com 123', 'inbox show acme.com 123 --full --with-context --output json'],
     http: { method: 'GET', path: '/api/sites/:siteId/inbox/threads/:threadId' },
     outputShape: 'unknown',
   },

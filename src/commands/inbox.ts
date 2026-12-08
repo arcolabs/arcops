@@ -512,7 +512,7 @@ export async function search(args: {
 }
 
 export async function show(args: {
-  site?: string; 'thread-id'?: string; full?: string;
+  site?: string; 'thread-id'?: string; full?: string; 'with-context'?: string;
   token?: string; api?: string; output?: string;
 }) {
   const auth = resolveAuth(args);
@@ -524,6 +524,42 @@ export async function show(args: {
     messages: Record<string, unknown>[];
     drafts?: Record<string, unknown>[];
   }>(`/api/sites/${site.id}/inbox/threads/${threadId}`, { api: auth.api, token: auth.token });
+
+  type ThreadContextResponse = {
+    channel?: string;
+    visibility?: string;
+    tg_verified?: boolean | null;
+    tg_user_id?: number | null;
+    tg_username?: string | null;
+    customer_matched?: boolean;
+    product_user_id?: number | null;
+    counterparty_email?: string | null;
+    stripe?: {
+      matched?: boolean;
+      lifetime_gross_cents?: number;
+      lifetime_refund_cents?: number;
+      lifetime_net_cents?: number;
+      refund_count?: number;
+      subscription?: {
+        status?: string | null;
+        mrr_cents?: number | null;
+        plan_interval?: string | null;
+      } | null;
+    };
+    attribution?: {
+      first?: { source?: string | null; referrer?: string | null; landing?: string | null };
+      last?: { source?: string | null; referrer?: string | null; landing?: string | null };
+    } | null;
+    other_threads?: Array<{ id: number; channel?: string; site_domain?: string; status?: string }>;
+  };
+
+  let contextData: ThreadContextResponse | null = null;
+  if (args['with-context'] === 'true') {
+    contextData = await apiGet<ThreadContextResponse>(
+      `/api/sites/${site.id}/inbox/threads/${threadId}/context`,
+      { api: auth.api, token: auth.token },
+    );
+  }
 
   // --full (KEH-277): fan out to the message body endpoint and merge the
   // complete body into each message. Default stays snippet-only so
@@ -548,9 +584,11 @@ export async function show(args: {
   }
 
   const fmt = detectOutputFormat(args.output);
-  if (fmt === 'json') return printJson(data);
-  const channel = String(data.thread.channel ?? 'email');
-  const visibility = String(data.thread.visibility ?? 'private');
+  if (fmt === 'json') {
+    return printJson(contextData ? { ...data, context: contextData } : data);
+  }
+  const channel = String(contextData?.channel ?? data.thread.channel ?? 'email');
+  const visibility = String(contextData?.visibility ?? data.thread.visibility ?? 'private');
   const tgUsername = data.thread.tg_username
     ? `@${String(data.thread.tg_username).replace(/^@/, '')}`
     : null;
@@ -564,6 +602,43 @@ export async function show(args: {
   process.stderr.write(
     `Channel: ${channel} (${visibility})${tgUsername ? `  TG: ${tgUsername}` : ''}${takeover ? `  Human takeover until: ${takeover}` : ''}\n`,
   );
+  if (contextData) {
+    if (channel === 'telegram' && contextData.tg_verified === false) {
+      process.stderr.write(
+        'Context: TG unverified (customer billing & history hidden)\n',
+      );
+    } else if (contextData.customer_matched || contextData.stripe?.matched) {
+      const who =
+        contextData.counterparty_email ??
+        (contextData.product_user_id != null ? `user #${contextData.product_user_id}` : 'matched');
+      const net = ((contextData.stripe?.lifetime_net_cents ?? 0) / 100).toFixed(2);
+      const gross = ((contextData.stripe?.lifetime_gross_cents ?? 0) / 100).toFixed(2);
+      const refund = ((contextData.stripe?.lifetime_refund_cents ?? 0) / 100).toFixed(2);
+      const sub = contextData.stripe?.subscription;
+      const subSummary = sub
+        ? `  sub=${sub.status ?? 'unknown'}${sub.mrr_cents != null ? ` ($${(sub.mrr_cents / 100).toFixed(2)}/mo)` : ''}`
+        : '';
+      process.stderr.write(
+        `Context: ${contextData.tg_verified ? 'TG verified · ' : ''}${who} · LTV $${net} (gross $${gross}, refunded $${refund})${subSummary}\n`,
+      );
+      if (contextData.attribution) {
+        const firstSrc =
+          contextData.attribution.first?.source ?? contextData.attribution.first?.referrer ?? '—';
+        const lastSrc =
+          contextData.attribution.last?.source ?? contextData.attribution.last?.referrer ?? '—';
+        process.stderr.write(
+          `Attribution: first=${firstSrc} (${contextData.attribution.first?.landing ?? '—'})  last=${lastSrc} (${contextData.attribution.last?.landing ?? '—'})\n`,
+        );
+      }
+      if (Array.isArray(contextData.other_threads) && contextData.other_threads.length > 0) {
+        process.stderr.write(
+          `Prior threads: ${contextData.other_threads.map((t) => `${t.channel === 'telegram' ? 'TG' : 'Mail'} #${t.id} (${t.site_domain ?? ''})`).join(', ')}\n`,
+        );
+      }
+    } else {
+      process.stderr.write('Context: No matching customer billing profile\n');
+    }
+  }
   if (Array.isArray(data.drafts) && data.drafts.length > 0) {
     for (const d of data.drafts) {
       const flags = Array.isArray(d.safety_flags)
