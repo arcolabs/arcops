@@ -14,7 +14,9 @@ import * as audit from './audit';
 import * as auth from './auth';
 import * as campaign from './campaign';
 import * as customer from './customer';
+import * as daemon from './daemon';
 import * as directory from './directory';
+import * as facts from './facts';
 import * as funnel from './funnel';
 import * as gsc from './gsc';
 import * as growth from './growth';
@@ -354,6 +356,28 @@ export const COMMANDS: CommandDef[] = [
     flags: ['--name', '--slug', '--output'],
     examples: ['org create --name "Acme Inc"', 'org create --name "Acme Inc" --slug acme'],
     handler: (a) => org.create({ name: a.name, slug: a.slug, token: a.token, api: a.api, output: a.output }) },
+  { path: ['facts', 'show'], summary: 'Show Product Fact Sheet (derived facts and policy cards)',
+    positional: ['site'],
+    flags: ['--output'],
+    examples: ['facts show acme.com', 'facts show acme.com --output json'],
+    handler: (a) => facts.show(a) },
+  { path: ['facts', 'push'], summary: 'Push auto-derived facts from a JSON or Markdown file',
+    positional: ['site'],
+    flags: ['--file', '--commit', '--output'],
+    examples: ['facts push acme.com --file facts.json --commit abc1234'],
+    handler: (a) => facts.push(a) },
+  { path: ['daemon'], summary: 'Run sandboxed local agent daemon for draft_reply jobs',
+    flags: [
+      { name: '--once', type: 'bool' },
+      '--driver',
+      { name: '--poll-ms', type: 'number' },
+      '--diag-cmd',
+      '--sandbox',
+      { name: '--allow-non-runtime-key', type: 'bool' },
+      '--output',
+    ],
+    examples: ['daemon --once --driver auto', 'daemon --driver claude --poll-ms 5000 --sandbox auto'],
+    handler: (a) => daemon.run(a) },
 ];
 
 // ── C2/KEH-150 Phase 2 coexistence (design §6.2) ──────────────────────

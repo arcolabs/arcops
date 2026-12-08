@@ -1107,6 +1107,57 @@ export const VERBS: VerbDef[] = [
     outputShape: 'unknown',
   },
 
+  // ── Product facts & local agent daemon ─────────────────────────────
+  {
+    id: 'facts:show',
+    name: 'Show product fact sheet',
+    summary: 'Show Product Fact Sheet (derived facts and policy cards)',
+    scope: 'read',
+    idempotent: true,
+    args: [
+      { name: 'site', type: 'string', required: true, positional: true, description: 'Site id or domain.' },
+      { name: 'output', type: 'string', cliOnly: true, description: 'Output format: text or json.' },
+    ],
+    examples: ['facts show acme.com', 'facts show acme.com --output json'],
+    http: { method: 'GET', path: '/api/sites/:siteId/facts' },
+    outputShape: 'unknown',
+  },
+  {
+    id: 'facts:push',
+    name: 'Push derived facts',
+    summary: 'Push auto-derived facts from a JSON or Markdown file',
+    scope: 'write',
+    idempotent: true,
+    args: [
+      { name: 'site', type: 'string', required: true, positional: true, description: 'Site id or domain.' },
+      { name: 'file', type: 'string', description: 'Path to JSON bundle or Markdown file.' },
+      { name: 'commit', type: 'string', description: 'Source commit SHA to attach to derived facts.' },
+      { name: 'output', type: 'string', cliOnly: true, description: 'Output format: text or json.' },
+    ],
+    examples: ['facts push acme.com --file facts.json --commit abc1234'],
+    http: { method: 'POST', path: '/api/sites/:siteId/facts/push', body: ['source_commit_sha', 'facts'] },
+    outputShape: 'unknown',
+  },
+  {
+    id: 'daemon',
+    name: 'Run sandboxed local agent daemon',
+    summary: 'Run sandboxed local agent daemon for draft_reply jobs',
+    scope: 'write',
+    idempotent: false,
+    local: true,
+    args: [
+      { name: 'once', type: 'boolean', description: 'Claim at most one job (or exit 0 immediately if queue is empty).' },
+      { name: 'driver', type: 'string', description: 'Local CLI driver: auto, claude, or codex.' },
+      { name: 'poll_ms', cliName: 'poll-ms', type: 'number', description: 'Poll interval in milliseconds when queue is empty (default 5000).' },
+      { name: 'diag_cmd', cliName: 'diag-cmd', type: 'string', description: 'Optional local read-only diagnostic executable receiving validated --user-id/--email args.' },
+      { name: 'sandbox', type: 'string', description: 'Sandbox wrapper: auto, none, or bwrap.' },
+      { name: 'allow_non_runtime_key', cliName: 'allow-non-runtime-key', type: 'boolean', description: 'Allow starting with a broader API key instead of an agent_runtime key.' },
+      { name: 'output', type: 'string', cliOnly: true, description: 'Output format: text or json.' },
+    ],
+    examples: ['daemon --once --driver auto', 'daemon --driver claude --poll-ms 5000 --sandbox auto'],
+    outputShape: 'unknown',
+  },
+
   // ── Capability discovery (local; prints this registry) ──────────────
   {
     id: 'verbs',

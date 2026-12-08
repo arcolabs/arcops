@@ -355,6 +355,14 @@ The table below is generated from `src/verbs/registry.ts` - the same source `arc
 
 **`arcops growth identity upsert`**: Creates or updates stable product users/accounts, optional account membership, anonymous visitor linkage, and an authenticated Stripe customer link.
 
+### Product facts & daemon
+
+| Command | Scope | Kind | Summary |
+| --- | --- | --- | --- |
+| `arcops facts show` | `read` | remote | Show Product Fact Sheet (derived facts and policy cards) |
+| `arcops facts push` | `write` | remote | Push auto-derived facts from a JSON or Markdown file |
+| `arcops daemon` | `write` | local | Run sandboxed local agent daemon for draft_reply jobs |
+
 <!-- END VERB REFERENCE -->
 
 ## Capability discovery
