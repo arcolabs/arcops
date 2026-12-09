@@ -340,6 +340,8 @@ describe('arcops daemon command & all 5 threat-model controls', () => {
 
     let diagCmdArgs: string[] = [];
     let diagContextHasTx = false;
+    let claudePrompt = '';
+    const longDiag = `DIAG_START_${'x'.repeat(3500)}_DIAG_END`;
     await runDaemonLoop(
       {
         api: baseUrl,
@@ -361,8 +363,9 @@ describe('arcops daemon command & all 5 threat-model controls', () => {
             if (ctxPath && existsSync(ctxPath)) {
               diagContextHasTx = readFileSync(ctxPath, 'utf8').includes('0xabc123def456');
             }
-            return { code: 0, stdout: 'tx_status=confirming', stderr: '' };
+            return { code: 0, stdout: longDiag, stderr: '' };
           }
+          claudePrompt = execOpts.cmd.at(-1) ?? '';
           return { code: 0, stdout: 'We are checking your deposit transaction.', stderr: '' };
         },
       },
@@ -370,6 +373,8 @@ describe('arcops daemon command & all 5 threat-model controls', () => {
 
     expect(diagCmdArgs).toEqual(['/usr/local/bin/site-diag-adapter']);
     expect(diagContextHasTx).toBe(true);
+    expect(claudePrompt).toContain('DIAG_START_');
+    expect(claudePrompt).toContain('_DIAG_END');
   });
 
   test('Node-compatible defaultExecCommand and bwrap auto-fallback work cleanly', async () => {

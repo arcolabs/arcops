@@ -228,7 +228,7 @@ export function buildUntrustedDraftPrompt(input: {
 
   const safeSubject = escapeUntrustedTagContent(input.subject ?? '(no subject)');
   const diagSection = input.diagOutput
-    ? `\nDiagnostic output (trusted local read-only helper):\n${input.diagOutput.slice(0, 2000)}\n`
+    ? `\nDiagnostic output (trusted local read-only helper):\n${input.diagOutput.slice(0, 4000)}\n`
     : '';
   const emailNoiseRule =
     input.channel === 'email'
