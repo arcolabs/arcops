@@ -675,9 +675,9 @@ export const VERBS: VerbDef[] = [
     name: 'Mark thread as spam',
     summary: 'Mark an inbox thread as spam (undo: inbox unarchive)',
     description:
-      'Sets the thread status to spam, clears unread and snooze, and retires unsent drafts. ' +
-      'Affects only this thread; to block the sender for future mail use `inbox block` (workspace admin). ' +
-      'Reversible: `inbox unarchive <site> <thread-id>` reopens it.',
+      'Sets the thread status to spam, clears unread and snooze, and retires unsent drafts (retired drafts stay retired). ' +
+      'Affects only this thread; a later message on it reopens it. To block the sender for future mail use `inbox block` (workspace admin). ' +
+      '`inbox unarchive <site> <thread-id>` reopens a spam thread.',
     scope: 'write',
     idempotent: true,
     args: [
@@ -695,7 +695,7 @@ export const VERBS: VerbDef[] = [
     description:
       'Adds the pattern to the site inbox blocklist: future mail from it lands as spam. ' +
       'By default existing threads from the sender are marked spam too; --keep-existing leaves them. ' +
-      'Requires a workspace owner/admin credential; scoped API keys get workspace_admin_required.',
+      'Requires an identified workspace owner/admin (browser session or a legacy ts_ token mapped to one); org-scoped API keys always get workspace_admin_required.',
     scope: 'write',
     idempotent: true,
     args: [
@@ -714,7 +714,7 @@ export const VERBS: VerbDef[] = [
     summary: 'Remove a sender email or @domain from the blocklist (workspace admin)',
     description:
       'Removes the pattern from the site inbox blocklist. Threads already marked spam stay spam; reopen them with `inbox unarchive`. ' +
-      'Requires a workspace owner/admin credential; scoped API keys get workspace_admin_required.',
+      'Requires an identified workspace owner/admin (browser session or a legacy ts_ token mapped to one); org-scoped API keys always get workspace_admin_required.',
     scope: 'write',
     idempotent: true,
     args: [

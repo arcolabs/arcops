@@ -798,7 +798,7 @@ export async function spam(args: {
   await apiPost(`/api/sites/${site.id}/inbox/threads/${threadId}/spam`, {
     api: auth.api, token: auth.token,
   });
-  success(`Thread ${threadId} marked as spam. Undo: arcops inbox unarchive ${site.domain} ${threadId}`);
+  success(`Thread ${threadId} marked as spam. Reopen with: arcops inbox unarchive ${site.domain} ${threadId}`);
 }
 
 // ─── Sender blocklist (workspace admin) ──────────────────────────────
@@ -811,9 +811,10 @@ function requirePattern(args: { pattern?: string }): string {
   return pattern;
 }
 
-// The blocklist write is admin-only on the server. A scoped API key (the
-// usual worker credential) gets 403 workspace_admin_required; restate it as
-// an actionable message while keeping the server code for JSON consumers.
+// The blocklist write needs an identified human owner/admin on the server
+// (requireCurrentOrgAdminActor): org-scoped API keys, the usual worker
+// credential, always get 403 workspace_admin_required. Restate it as an
+// actionable message while keeping the server code for JSON consumers.
 async function postBlocklist(
   verb: 'block' | 'unblock',
   siteId: number,
@@ -828,9 +829,10 @@ async function postBlocklist(
     if (e instanceof ApiError && e.code === 'workspace_admin_required') {
       throw new ApiError(
         e.status,
-        `inbox ${verb} needs a workspace owner/admin credential; this API key is not one ` +
-          '(server: workspace_admin_required). Use an admin key or the Arcops inbox UI. ' +
-          'To mark a single thread, use `arcops inbox spam <site> <thread-id>` instead.',
+        `inbox ${verb} needs an identified workspace owner/admin (server: workspace_admin_required). ` +
+          'Org-scoped API keys are always refused here; use the Arcops inbox UI as an owner/admin, ' +
+          'or a legacy ts_ token mapped to one. To mark a single thread, use ' +
+          '`arcops inbox spam <site> <thread-id>` instead.',
         { kind: e.kind, code: e.code, detail: e.detail, body: e.body },
       );
     }

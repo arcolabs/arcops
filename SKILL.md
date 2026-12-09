@@ -298,9 +298,9 @@ The table below is generated from `src/verbs/registry.ts` - the same source `arc
 | `arcops inbox delivery show` | `read` | remote | Show durable outbound delivery state |
 | `arcops inbox delivery retry` | `send` | remote | Retry a failed delivery or explicitly retry an uncertain delivery (send scope) |
 
-**`arcops inbox spam`**: Sets the thread status to spam, clears unread and snooze, and retires unsent drafts. Affects only this thread; to block the sender for future mail use `inbox block` (workspace admin). Reversible: `inbox unarchive <site> <thread-id>` reopens it.
-**`arcops inbox block`**: Adds the pattern to the site inbox blocklist: future mail from it lands as spam. By default existing threads from the sender are marked spam too; --keep-existing leaves them. Requires a workspace owner/admin credential; scoped API keys get workspace_admin_required.
-**`arcops inbox unblock`**: Removes the pattern from the site inbox blocklist. Threads already marked spam stay spam; reopen them with `inbox unarchive`. Requires a workspace owner/admin credential; scoped API keys get workspace_admin_required.
+**`arcops inbox spam`**: Sets the thread status to spam, clears unread and snooze, and retires unsent drafts (retired drafts stay retired). Affects only this thread; a later message on it reopens it. To block the sender for future mail use `inbox block` (workspace admin). `inbox unarchive <site> <thread-id>` reopens a spam thread.
+**`arcops inbox block`**: Adds the pattern to the site inbox blocklist: future mail from it lands as spam. By default existing threads from the sender are marked spam too; --keep-existing leaves them. Requires an identified workspace owner/admin (browser session or a legacy ts_ token mapped to one); org-scoped API keys always get workspace_admin_required.
+**`arcops inbox unblock`**: Removes the pattern from the site inbox blocklist. Threads already marked spam stay spam; reopen them with `inbox unarchive`. Requires an identified workspace owner/admin (browser session or a legacy ts_ token mapped to one); org-scoped API keys always get workspace_admin_required.
 
 ### Inbox drafts
 

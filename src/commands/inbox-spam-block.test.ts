@@ -145,13 +145,14 @@ describe('inbox block / unblock / blocklist', () => {
     const jsonRes = await runCli(['inbox', 'unblock', 'hotapi.ai', '@evil.example', '--api', base, '--token', 'dummy', '--output', 'json']);
     await stop();
     expect(text.code).toBe(1);
-    expect(text.stderr).toContain('inbox block needs a workspace owner/admin credential');
+    expect(text.stderr).toContain('inbox block needs an identified workspace owner/admin');
+    expect(text.stderr).toContain('Org-scoped API keys are always refused');
     expect(text.stderr).toContain('arcops inbox spam');
     expect(jsonRes.code).toBe(1);
     const err = JSON.parse(jsonRes.stderr.trim().split('\n').pop()!).error;
     expect(err.code).toBe('workspace_admin_required');
     expect(err.status).toBe(403);
-    expect(err.message).toContain('inbox unblock needs a workspace owner/admin credential');
+    expect(err.message).toContain('inbox unblock needs an identified workspace owner/admin');
   });
 
   test('missing pattern exits 2', async () => {
