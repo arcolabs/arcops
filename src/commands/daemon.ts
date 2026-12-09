@@ -7,6 +7,7 @@ import { detectOutputFormat, error, info, printJson, warn } from '../output';
 import {
   assertAllowedJobKind,
   buildBwrapArgs,
+  buildDiagCommandEnv,
   buildDriverCommand,
   buildUntrustedDraftPrompt,
   buildValidatedDiagArgs,
@@ -375,6 +376,7 @@ export async function runDaemonLoop(
         threadContext: {
           site: claimed.site,
           thread: claimed.thread,
+          messages: claimed.messages,
           context: claimed.context,
           visibility_redlines: claimed.visibility_redlines,
         },
@@ -391,10 +393,16 @@ export async function runDaemonLoop(
             productUserId: ctxObj.productUserId ?? ctxObj.product_user_id,
             email: ctxObj.email ?? ctxObj.counterparty_email,
           });
+          const diagEnv = buildDiagCommandEnv(cleanEnv, {
+            contextFilePath: sandbox.threadContextPath,
+            siteDomain: claimed.site.domain,
+            channel: claimed.thread.channel,
+            visibility: claimed.thread.visibility,
+          });
           const diagRes = await execFn({
             cmd: [opts.diagCmd, ...diagArgs],
             cwd: sandbox.sandboxDir,
-            env: cleanEnv,
+            env: diagEnv,
             signal: opts.signal,
           });
           diagOutput = sanitizeLogTail(`${diagRes.stdout}\n${diagRes.stderr}`.trim(), 2000);

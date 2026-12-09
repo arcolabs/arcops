@@ -130,6 +130,24 @@ export function buildValidatedDiagArgs(opts: {
   return args;
 }
 
+export function buildDiagCommandEnv(
+  cleanEnv: Record<string, string>,
+  meta: {
+    contextFilePath: string;
+    siteDomain: string;
+    channel: string;
+    visibility: string;
+  },
+): Record<string, string> {
+  return {
+    ...cleanEnv,
+    ARCOPS_DIAG_CONTEXT_FILE: meta.contextFilePath,
+    ARCOPS_DIAG_SITE_DOMAIN: meta.siteDomain,
+    ARCOPS_DIAG_CHANNEL: meta.channel,
+    ARCOPS_DIAG_VISIBILITY: meta.visibility,
+  };
+}
+
 export function sanitizeDaemonEnv(
   sourceEnv: Record<string, string | undefined> = process.env,
 ): Record<string, string> {
@@ -223,6 +241,7 @@ export function buildUntrustedDraftPrompt(input: {
 
 export interface DaemonSandboxHandle {
   sandboxDir: string;
+  threadContextPath: string;
   settingsPath: string;
   cleanup: () => void;
 }
@@ -264,6 +283,7 @@ export function createDaemonSandboxDir(data: {
 
   return {
     sandboxDir,
+    threadContextPath,
     settingsPath,
     cleanup: () => {
       rmSync(sandboxDir, { recursive: true, force: true });
