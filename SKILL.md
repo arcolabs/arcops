@@ -103,12 +103,12 @@ When a founder asks you to onboard a new product repository into Arcops, follow 
 
 - **Core (required for every product)**
   1. **Site row**: `arcops site create <domain> --output json`
-  2. **First-party tracking (`/t.js`)**: Install the returned `embed_snippet` (`<script src="https://arcops.cc/t.js" data-site="<id>" defer></script>`) in the app's `<head>`, deploy or verify locally, and confirm pageviews arrive (`arcops traffic <domain> --days 7`).
+  2. **First-party tracking (`/t.js`)**: Install the returned `embed_snippet` (`<script src="https://arcops.cc/t.js" data-site="<id>" defer></script>`) in the app's `<head>`, deploy to production, and confirm pageviews arrive (`arcops traffic <domain> --days 7`).
   3. **Product Fact Sheet**: Inspect verified product code/docs/pricing (never guess unverified specs), author `docs/arcops-facts.json` (plus optional `.github/workflows/sync-arcops-facts.yml`), and push via `arcops facts push <domain> --file docs/arcops-facts.json`.
 - **Recommended (recommend based on repo inspection)**
   - **Support Email (Cloudflare Email Routing + Resend)**: Inbound address (e.g. `support@<domain>`) + verified outbound sender.
   - **Google Search Console (GSC)**: Confirm domain verification in GSC, complete Google OAuth in the browser, and link the property.
-  - **Stripe Revenue & Billing** (only if the repo uses Stripe): Have the user create a read-only **Restricted API Key** (`rk_live_...` with read access to Customers, Subscriptions, Invoices, Charges, Prices, Products, Balance Transactions) in Stripe Dashboard and enter it in the Arcops Web UI. Optionally offer the attribution snippet from `GET /api/sites/:id/snippet` (`ts_visitor_id`, `ts_session_id`, `arcops_user_id`, `arcops_account_id`).
+  - **Stripe Revenue & Billing** (only if the repo uses Stripe): Have the user create a **Restricted API Key** (`rk_live_...`) via the Arcops Stripe setup page (read access for Charges, Refunds, Customers, Subscriptions, Invoices, Disputes, Credit Notes, Payment Intents, plus Webhook Endpoints write) and enter it directly in the Arcops Web UI. Optionally offer the attribution snippet from `GET /api/sites/:id/snippet` (`ts_visitor_id`, `ts_session_id`, `arcops_user_id`, `arcops_account_id`).
 - **Optional (suggest only when relevant)**
   - **Bing Webmaster Tools** (SEO coverage).
   - **Telegram Support Bot** (bot created via `@BotFather`, configured in the browser).

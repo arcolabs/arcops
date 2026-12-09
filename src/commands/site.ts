@@ -1,7 +1,7 @@
 import { resolveAuth } from '../config';
 import { apiGet, apiPost } from '../api';
 import { detectOutputFormat, error, info, success, warn, printJson, printTable } from '../output';
-import { resolveSiteOrExit } from '../lib/site-resolve';
+import { parsePositiveSiteId, resolveSiteOrExit } from '../lib/site-resolve';
 import { confirmByTyping } from '../lib/confirm';
 import { embedSnippet } from '../lib/embed';
 
@@ -226,7 +226,7 @@ export async function onboard(args: { site?: string; token?: string; api?: strin
     error('site argument required (numeric id or domain)');
     process.exit(2);
   }
-  const { id: siteId } = await resolveSiteOrExit(args.site, auth);
+  const siteId = parsePositiveSiteId(args.site) ?? (await resolveSiteOrExit(args.site, auth)).id;
   const result = await apiGet<SiteOnboardingResponse>(`/api/sites/${siteId}/onboarding`, auth);
   const fmt = detectOutputFormat(args.output);
   if (fmt === 'json') return printJson(result);

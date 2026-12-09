@@ -723,8 +723,11 @@ test('site onboard returns JSON checklist and renders text summary with human li
   };
 
   const { base, stop } = await mockServer([
-    (_req, url) => (url.pathname === '/api/sites' ? json(SITES_LIST) : undefined),
-    (req, url) => (req.method === 'GET' && url.pathname === '/api/sites/42/onboarding' ? json(checklist) : undefined),
+    (req, url) => {
+      if (url.pathname === '/api/sites') return json(SITES_LIST);
+      if (req.method === 'GET' && url.pathname === '/api/sites/42/onboarding') return json(checklist);
+      return undefined;
+    },
   ]);
 
   try {
@@ -734,6 +737,13 @@ test('site onboard returns JSON checklist and renders text summary with human li
     );
     expect(jsonRes.code, jsonRes.stderr).toBe(0);
     expect(JSON.parse(jsonRes.stdout)).toEqual(checklist);
+
+    const idRes = await runCli(
+      ['site', 'onboard', '42', '--output', 'json', '--api', base, '--token', 'ts_test'],
+      { HOME: home },
+    );
+    expect(idRes.code, idRes.stderr).toBe(0);
+    expect(JSON.parse(idRes.stdout)).toEqual(checklist);
 
     const textRes = await runCli(
       ['site', 'onboard', 'acme.com', '--output', 'text', '--api', base, '--token', 'ts_test'],
