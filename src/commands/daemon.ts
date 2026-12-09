@@ -416,7 +416,7 @@ export async function runDaemonLoop(
               env: diagEnv,
               signal: opts.signal,
             });
-            diagOutput = sanitizeLogTail(`${diagRes.stdout}\n${diagRes.stderr}`.trim(), 2000);
+            diagOutput = sanitizeLogTail(`${diagRes.stdout}\n${diagRes.stderr}`.trim(), 4000);
             combinedLog += `[diag exit=${diagRes.code}]\n${diagOutput}\n`;
           } finally {
             // Remove untrusted message copy before launching the drafting model.
