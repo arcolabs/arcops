@@ -21,6 +21,7 @@ let baseUrl: string;
 let calls: RecordedApiCall[] = [];
 let sitesStatus = 403;
 let queuedClaims: Array<Record<string, unknown>> = [];
+let completeHandler: ((body: Record<string, unknown> | null, pathname: string) => Response | null) | null = null;
 
 beforeAll(() => {
   server = Bun.serve({
@@ -58,6 +59,10 @@ beforeAll(() => {
       }
 
       if (url.pathname.endsWith('/complete') && req.method === 'POST') {
+        if (completeHandler) {
+          const custom = completeHandler(body, url.pathname);
+          if (custom) return custom;
+        }
         return Response.json({ job: { status: body?.status ?? 'completed' }, draft: { id: 77 }, safety: { ok: true } });
       }
 
@@ -75,6 +80,7 @@ beforeEach(() => {
   calls = [];
   sitesStatus = 403;
   queuedClaims = [];
+  completeHandler = null;
 });
 
 describe('arcops daemon command & all 5 threat-model controls', () => {
@@ -423,5 +429,205 @@ describe('arcops daemon command & all 5 threat-model controls', () => {
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
+  });
+
+  test('phase 2: runDaemonLoop posts classify_noise verdict when driver emits ARCOPS_VERDICT for email', async () => {
+    queuedClaims.push({
+      job: { id: 10, job_uid: 'job_noise_1', site_id: 1, thread_id: 21, kind: 'draft_reply' },
+      lease_token: 'lease_noise_1',
+      site: { id: 1, name: 'Acme', domain: 'acme.com' },
+      thread: {
+        id: 21,
+        site_id: 1,
+        channel: 'email',
+        visibility: 'private',
+        subject: 'Partnership opportunity to boost your MRR',
+        status: 'open',
+        tg_user_id: null,
+        tg_username: null,
+        tg_verified: null,
+        participant_emails: ['sales@coldpitch.example'],
+      },
+      messages: [
+        {
+          id: 701,
+          direction: 'inbound',
+          from_email: 'sales@coldpitch.example',
+          subject: 'Partnership opportunity to boost your MRR',
+          body_text: 'Quick question - can we schedule 15 mins to pitch our lead-gen agency?',
+          received_at: '2026-12-08T14:00:00Z',
+        },
+      ],
+      context: { counterparty_email: 'sales@coldpitch.example' },
+      fact_sheet: { derived: [], policies: [], has_stale_policies: false },
+      visibility_redlines: [],
+    });
+
+    const summary = await runDaemonLoop(
+      {
+        api: baseUrl,
+        token: 'ts_agent_runtime_token',
+        once: true,
+        driver: 'claude',
+        pollMs: 200,
+        sandbox: 'none',
+        allowNonRuntimeKey: false,
+        runtimeUid: 'daemon-test-noise',
+      },
+      {
+        whichFn: () => '/usr/bin/claude',
+        execFn: async () => ({
+          code: 0,
+          stdout: 'ARCOPS_VERDICT:{"action":"classify_noise","classification":"marketing","reason":"Unsolicited B2B agency cold outreach"}',
+          stderr: '',
+        }),
+      },
+    );
+
+    expect(summary.jobs_processed).toBe(1);
+    expect(summary.jobs_completed).toBe(1);
+    expect(summary.jobs_failed).toBe(0);
+
+    const completeCall = calls.find((c) => c.pathname === '/api/agent/jobs/job_noise_1/complete');
+    expect(completeCall?.body).toMatchObject({
+      runtime_uid: 'daemon-test-noise',
+      lease_token: 'lease_noise_1',
+      status: 'completed',
+      verdict: 'classify_noise',
+      classification: 'marketing',
+      classification_reason: 'Unsolicited B2B agency cold outreach',
+    });
+    expect(completeCall?.body?.body_text).toBeUndefined();
+  });
+
+  test('phase 2: runDaemonLoop handles server 422 rejection on classify_noise gracefully without crashing loop', async () => {
+    const controller = new AbortController();
+    queuedClaims.push(
+      {
+        job: { id: 11, job_uid: 'job_noise_422', site_id: 1, thread_id: 22, kind: 'draft_reply' },
+        lease_token: 'lease_noise_422',
+        site: { id: 1, name: 'Acme', domain: 'acme.com' },
+        thread: {
+          id: 22,
+          site_id: 1,
+          channel: 'email',
+          visibility: 'private',
+          subject: 'Invoice question',
+          status: 'open',
+          tg_user_id: null,
+          tg_username: null,
+          tg_verified: null,
+          participant_emails: ['vip@customer.example'],
+        },
+        messages: [
+          {
+            id: 702,
+            direction: 'inbound',
+            from_email: 'vip@customer.example',
+            subject: 'Invoice question',
+            body_text: 'Checking on my invoice.',
+            received_at: '2026-12-08T14:05:00Z',
+          },
+        ],
+        context: { counterparty_email: 'vip@customer.example' },
+        fact_sheet: { derived: [], policies: [], has_stale_policies: false },
+        visibility_redlines: [],
+      },
+      {
+        job: { id: 12, job_uid: 'job_after_422', site_id: 1, thread_id: 23, kind: 'draft_reply' },
+        lease_token: 'lease_after_422',
+        site: { id: 1, name: 'Acme', domain: 'acme.com' },
+        thread: {
+          id: 23,
+          site_id: 1,
+          channel: 'email',
+          visibility: 'private',
+          subject: 'API help',
+          status: 'open',
+          tg_user_id: null,
+          tg_username: null,
+          tg_verified: null,
+          participant_emails: ['dev@customer.example'],
+        },
+        messages: [
+          {
+            id: 703,
+            direction: 'inbound',
+            from_email: 'dev@customer.example',
+            subject: 'API help',
+            body_text: 'How do I rotate my API key?',
+            received_at: '2026-12-08T14:06:00Z',
+          },
+        ],
+        context: { counterparty_email: 'dev@customer.example' },
+        fact_sheet: { derived: [], policies: [], has_stale_policies: false },
+        visibility_redlines: [],
+      },
+    );
+
+    completeHandler = (body, pathname) => {
+      if (pathname === '/api/agent/jobs/job_noise_422/complete' && body?.verdict === 'classify_noise') {
+        return Response.json(
+          {
+            error: {
+              code: 'noise_classification_not_allowed',
+              message: 'Cannot classify a known customer or active thread as noise.',
+            },
+          },
+          { status: 422 },
+        );
+      }
+      if (pathname === '/api/agent/jobs/job_after_422/complete') {
+        controller.abort();
+      }
+      return null;
+    };
+
+    let callIdx = 0;
+    const summary = await runDaemonLoop(
+      {
+        api: baseUrl,
+        token: 'ts_agent_runtime_token',
+        once: false,
+        driver: 'claude',
+        pollMs: 200,
+        sandbox: 'none',
+        allowNonRuntimeKey: false,
+        runtimeUid: 'daemon-test-422',
+        signal: controller.signal,
+      },
+      {
+        whichFn: () => '/usr/bin/claude',
+        execFn: async () => {
+          callIdx += 1;
+          if (callIdx === 1) {
+            return {
+              code: 0,
+              stdout: 'ARCOPS_VERDICT:{"action":"classify_noise","classification":"spam","reason":"Misclassified customer email"}',
+              stderr: '',
+            };
+          }
+          return {
+            code: 0,
+            stdout: 'You can rotate your API key in Settings -> API Keys.',
+            stderr: '',
+          };
+        },
+      },
+    );
+
+    expect(summary.jobs_processed).toBe(2);
+    expect(summary.jobs_failed).toBe(1);
+    expect(summary.jobs_completed).toBe(1);
+
+    const completeCalls422 = calls.filter((c) => c.pathname === '/api/agent/jobs/job_noise_422/complete');
+    expect(completeCalls422).toHaveLength(2);
+    expect(completeCalls422[0]?.body?.verdict).toBe('classify_noise');
+    expect(completeCalls422[1]?.body?.status).toBe('failed');
+    expect(String(completeCalls422[1]?.body?.error_message)).toContain('rejected by server (HTTP 422)');
+
+    const completeAfter = calls.find((c) => c.pathname === '/api/agent/jobs/job_after_422/complete');
+    expect(completeAfter?.body?.status).toBe('completed');
+    expect(completeAfter?.body?.body_text).toBe('You can rotate your API key in Settings -> API Keys.');
   });
 });
