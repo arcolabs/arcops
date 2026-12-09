@@ -671,6 +671,76 @@ export const VERBS: VerbDef[] = [
     outputShape: 'void',
   },
   {
+    id: 'inbox:spam',
+    name: 'Mark thread as spam',
+    summary: 'Mark an inbox thread as spam (undo: inbox unarchive)',
+    description:
+      'Sets the thread status to spam, clears unread and snooze, and retires unsent drafts. ' +
+      'Affects only this thread; to block the sender for future mail use `inbox block` (workspace admin). ' +
+      'Reversible: `inbox unarchive <site> <thread-id>` reopens it.',
+    scope: 'write',
+    idempotent: true,
+    args: [
+      { name: 'site', type: 'string', required: true, positional: true, description: 'Site id or domain.' },
+      { name: 'thread_id', cliName: 'thread-id', type: 'number', required: true, positional: true, description: 'Thread id.' },
+    ],
+    examples: ['inbox spam acme.com 123'],
+    http: { method: 'POST', path: '/api/sites/:siteId/inbox/threads/:threadId/spam' },
+    outputShape: 'void',
+  },
+  {
+    id: 'inbox:block',
+    name: 'Block sender',
+    summary: 'Block a sender email or @domain and mark its threads spam (workspace admin)',
+    description:
+      'Adds the pattern to the site inbox blocklist: future mail from it lands as spam. ' +
+      'By default existing threads from the sender are marked spam too; --keep-existing leaves them. ' +
+      'Requires a workspace owner/admin credential; scoped API keys get workspace_admin_required.',
+    scope: 'write',
+    idempotent: true,
+    args: [
+      { name: 'site', type: 'string', required: true, positional: true, description: 'Site id or domain.' },
+      { name: 'pattern', type: 'string', required: true, positional: true, description: 'Sender email (a@b.com) or domain (@b.com).' },
+      { name: 'keep_existing', cliName: 'keep-existing', type: 'boolean', description: 'Do not mark existing threads from this sender as spam.' },
+      { name: 'output', type: 'string', cliOnly: true, description: 'Output format: text or json.' },
+    ],
+    examples: ['inbox block acme.com phisher@evil.example', 'inbox block acme.com @evil.example --keep-existing'],
+    http: { method: 'POST', path: '/api/sites/:siteId/inbox/blocklist', body: ['action', 'pattern', 'markExistingSpam'], bodyAdapter: 'inbox.block' },
+    outputShape: 'unknown',
+  },
+  {
+    id: 'inbox:unblock',
+    name: 'Unblock sender',
+    summary: 'Remove a sender email or @domain from the blocklist (workspace admin)',
+    description:
+      'Removes the pattern from the site inbox blocklist. Threads already marked spam stay spam; reopen them with `inbox unarchive`. ' +
+      'Requires a workspace owner/admin credential; scoped API keys get workspace_admin_required.',
+    scope: 'write',
+    idempotent: true,
+    args: [
+      { name: 'site', type: 'string', required: true, positional: true, description: 'Site id or domain.' },
+      { name: 'pattern', type: 'string', required: true, positional: true, description: 'Sender email (a@b.com) or domain (@b.com).' },
+      { name: 'output', type: 'string', cliOnly: true, description: 'Output format: text or json.' },
+    ],
+    examples: ['inbox unblock acme.com @evil.example'],
+    http: { method: 'POST', path: '/api/sites/:siteId/inbox/blocklist', body: ['action', 'pattern'], bodyAdapter: 'inbox.unblock' },
+    outputShape: 'unknown',
+  },
+  {
+    id: 'inbox:blocklist',
+    name: 'List blocked senders',
+    summary: 'List blocked sender patterns for a site',
+    scope: 'read',
+    idempotent: true,
+    args: [
+      { name: 'site', type: 'string', required: true, positional: true, description: 'Site id or domain.' },
+      { name: 'output', type: 'string', cliOnly: true, description: 'Output format: text or json.' },
+    ],
+    examples: ['inbox blocklist acme.com'],
+    http: { method: 'GET', path: '/api/sites/:siteId/inbox/blocklist' },
+    outputShape: 'unknown',
+  },
+  {
     id: 'inbox:reply',
     name: 'Reply to thread',
     summary: 'Queue reply (send scope; preview + typed-confirm unless --yes)',

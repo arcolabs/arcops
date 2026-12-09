@@ -31,7 +31,7 @@ Three scope tiers (`read` < `write` < `send`):
 | Scope | Allows | Typical use |
 | --- | --- | --- |
 | `read` | All `read` verbs (`site ls`, `revenue`, `gsc query`, `inbox show`, …) | Dashboards, monitoring agents |
-| `write` | `read` + state mutations (`campaign create`, `inbox archive/assign/snooze`, `attribution backfill`, …) | Ops automation |
+| `write` | `read` + state mutations (`campaign create`, `inbox archive/spam/assign/snooze`, `attribution backfill`, …) | Ops automation |
 | `send` | `read` + `write` + outbound email (`inbox send`, `inbox reply`, `inbox draft send`) | Full postmaster automation |
 
 A higher scope implies every lower scope. The server enforces; the CLI does not pre-filter - a `403 Insufficient scope` comes back as a structured error (see [Output contract](#output-contract)).
@@ -289,10 +289,18 @@ The table below is generated from `src/verbs/registry.ts` - the same source `arc
 | `arcops inbox unassign` | `write` | remote | Clear thread assignee |
 | `arcops inbox archive` | `write` | remote | Archive (close) an inbox thread |
 | `arcops inbox unarchive` | `write` | remote | Reopen a closed thread |
+| `arcops inbox spam` | `write` | remote | Mark an inbox thread as spam (undo: inbox unarchive) |
+| `arcops inbox block` | `write` | remote | Block a sender email or @domain and mark its threads spam (workspace admin) |
+| `arcops inbox unblock` | `write` | remote | Remove a sender email or @domain from the blocklist (workspace admin) |
+| `arcops inbox blocklist` | `read` | remote | List blocked sender patterns for a site |
 | `arcops inbox reply` | `send` | remote | Queue reply (send scope; preview + typed-confirm unless --yes) |
 | `arcops inbox send` | `send` | remote | Queue a new email - creates a fresh thread (send scope) |
 | `arcops inbox delivery show` | `read` | remote | Show durable outbound delivery state |
 | `arcops inbox delivery retry` | `send` | remote | Retry a failed delivery or explicitly retry an uncertain delivery (send scope) |
+
+**`arcops inbox spam`**: Sets the thread status to spam, clears unread and snooze, and retires unsent drafts. Affects only this thread; to block the sender for future mail use `inbox block` (workspace admin). Reversible: `inbox unarchive <site> <thread-id>` reopens it.
+**`arcops inbox block`**: Adds the pattern to the site inbox blocklist: future mail from it lands as spam. By default existing threads from the sender are marked spam too; --keep-existing leaves them. Requires a workspace owner/admin credential; scoped API keys get workspace_admin_required.
+**`arcops inbox unblock`**: Removes the pattern from the site inbox blocklist. Threads already marked spam stay spam; reopen them with `inbox unarchive`. Requires a workspace owner/admin credential; scoped API keys get workspace_admin_required.
 
 ### Inbox drafts
 

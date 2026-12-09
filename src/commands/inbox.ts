@@ -1,6 +1,8 @@
 // Inbox handlers — full lifecycle (read, snooze, assign, archive, reply, draft).
 // Server contract is in `~/projects/saas/quay/src/lib/inbox.ts`. State machine:
 //   open ⇄ snoozed ⇄ closed (via mark-read / snooze / archive / unarchive)
+//   open → spam (via spam; unarchive reopens). block/unblock edit the
+//   site sender blocklist (workspace admin only).
 //   assign / unassign updates assigneeEmail (independent axis from status).
 
 import { resolveAuth } from '../config';
@@ -784,6 +786,99 @@ export async function unarchive(args: {
     api: auth.api, token: auth.token,
   });
   success(`Thread ${threadId} reopened.`);
+}
+
+export async function spam(args: {
+  site?: string; 'thread-id'?: string;
+  token?: string; api?: string; output?: string;
+}) {
+  const auth = resolveAuth(args);
+  const site = await resolveSiteOrExit(args.site ?? '', auth);
+  const threadId = requireThreadId(args);
+  await apiPost(`/api/sites/${site.id}/inbox/threads/${threadId}/spam`, {
+    api: auth.api, token: auth.token,
+  });
+  success(`Thread ${threadId} marked as spam. Undo: arcops inbox unarchive ${site.domain} ${threadId}`);
+}
+
+// ─── Sender blocklist (workspace admin) ──────────────────────────────
+
+type BlocklistResult = { blocklist: string[]; markedSpamCount: number };
+
+function requirePattern(args: { pattern?: string }): string {
+  const pattern = (args.pattern ?? '').trim();
+  if (!pattern) { error('pattern required: a sender email (a@b.com) or @domain'); process.exit(2); }
+  return pattern;
+}
+
+// The blocklist write is admin-only on the server. A scoped API key (the
+// usual worker credential) gets 403 workspace_admin_required; restate it as
+// an actionable message while keeping the server code for JSON consumers.
+async function postBlocklist(
+  verb: 'block' | 'unblock',
+  siteId: number,
+  body: Record<string, unknown>,
+  auth: { api: string; token: string },
+): Promise<BlocklistResult> {
+  try {
+    return await apiPost<BlocklistResult>(`/api/sites/${siteId}/inbox/blocklist`, {
+      api: auth.api, token: auth.token, body,
+    });
+  } catch (e) {
+    if (e instanceof ApiError && e.code === 'workspace_admin_required') {
+      throw new ApiError(
+        e.status,
+        `inbox ${verb} needs a workspace owner/admin credential; this API key is not one ` +
+          '(server: workspace_admin_required). Use an admin key or the Arcops inbox UI. ' +
+          'To mark a single thread, use `arcops inbox spam <site> <thread-id>` instead.',
+        { kind: e.kind, code: e.code, detail: e.detail, body: e.body },
+      );
+    }
+    throw e;
+  }
+}
+
+export async function block(args: {
+  site?: string; pattern?: string; 'keep-existing'?: string;
+  token?: string; api?: string; output?: string;
+}) {
+  const auth = resolveAuth(args);
+  const pattern = requirePattern(args);
+  const site = await resolveSiteOrExit(args.site ?? '', auth);
+  const markExistingSpam = args['keep-existing'] !== 'true';
+  const result = await postBlocklist('block', site.id, { action: 'block', pattern, markExistingSpam }, auth);
+  if (detectOutputFormat(args.output) === 'json') return printJson(result);
+  success(
+    `Blocked ${pattern} on ${site.domain}` +
+      (markExistingSpam ? `; ${result.markedSpamCount} existing thread(s) marked spam.` : '; existing threads left as they are.'),
+  );
+}
+
+export async function unblock(args: {
+  site?: string; pattern?: string;
+  token?: string; api?: string; output?: string;
+}) {
+  const auth = resolveAuth(args);
+  const pattern = requirePattern(args);
+  const site = await resolveSiteOrExit(args.site ?? '', auth);
+  const result = await postBlocklist('unblock', site.id, { action: 'unblock', pattern }, auth);
+  if (detectOutputFormat(args.output) === 'json') return printJson(result);
+  success(`Unblocked ${pattern} on ${site.domain}. Threads already marked spam stay spam (reopen with inbox unarchive).`);
+}
+
+export async function blocklist(args: {
+  site?: string;
+  token?: string; api?: string; output?: string;
+}) {
+  const auth = resolveAuth(args);
+  const site = await resolveSiteOrExit(args.site ?? '', auth);
+  const data = await apiGet<{ blocklist: string[] }>(`/api/sites/${site.id}/inbox/blocklist`, auth);
+  if (detectOutputFormat(args.output) === 'json') return printJson({ blocklist: data.blocklist });
+  if (data.blocklist.length === 0) {
+    info(`No blocked senders on ${site.domain}.`);
+    return;
+  }
+  printTable(data.blocklist.map((pattern) => ({ pattern })), ['pattern']);
 }
 
 // ─── Reply (with templates / attachments / quote) ─────────────────────
