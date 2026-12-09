@@ -1222,6 +1222,7 @@ export const VERBS: VerbDef[] = [
       { name: 'diag_cmd', cliName: 'diag-cmd', type: 'string', description: 'Optional local read-only diagnostic executable receiving validated --user-id/--email args.' },
       { name: 'sandbox', type: 'string', description: 'Sandbox wrapper: auto, none, or bwrap.' },
       { name: 'allow_non_runtime_key', cliName: 'allow-non-runtime-key', type: 'boolean', description: 'Allow starting with a broader API key instead of an agent_runtime key.' },
+      { name: 'token_file', cliName: 'token-file', type: 'string', cliOnly: true, description: 'Read agent_runtime token (raw or JSON {token, api?}) from a chmod-600 file instead of --token.' },
       { name: 'output', type: 'string', cliOnly: true, description: 'Output format: text or json.' },
     ],
     examples: ['daemon --once --driver auto', 'daemon --driver claude --poll-ms 5000 --sandbox auto'],

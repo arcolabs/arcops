@@ -393,6 +393,7 @@ export const COMMANDS: CommandDef[] = [
       '--diag-cmd',
       '--sandbox',
       { name: '--allow-non-runtime-key', type: 'bool' },
+      '--token-file',
       '--output',
     ],
     examples: ['daemon --once --driver auto', 'daemon --driver claude --poll-ms 5000 --sandbox auto'],
