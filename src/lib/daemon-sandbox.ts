@@ -130,6 +130,24 @@ export function buildValidatedDiagArgs(opts: {
   return args;
 }
 
+export function buildDiagCommandEnv(
+  cleanEnv: Record<string, string>,
+  meta: {
+    contextFilePath: string;
+    siteDomain: string;
+    channel: string;
+    visibility: string;
+  },
+): Record<string, string> {
+  return {
+    ...cleanEnv,
+    ARCOPS_DIAG_CONTEXT_FILE: meta.contextFilePath,
+    ARCOPS_DIAG_SITE_DOMAIN: meta.siteDomain,
+    ARCOPS_DIAG_CHANNEL: meta.channel,
+    ARCOPS_DIAG_VISIBILITY: meta.visibility,
+  };
+}
+
 export function sanitizeDaemonEnv(
   sourceEnv: Record<string, string | undefined> = process.env,
 ): Record<string, string> {
@@ -223,24 +241,35 @@ export function buildUntrustedDraftPrompt(input: {
 
 export interface DaemonSandboxHandle {
   sandboxDir: string;
+  threadContextPath: string;
+  diagContextPath: string | null;
   settingsPath: string;
+  removeDiagContext: () => void;
   cleanup: () => void;
 }
 
 export function createDaemonSandboxDir(data: {
   factSheet: unknown;
   threadContext: unknown;
+  diagContext?: unknown;
 }): DaemonSandboxHandle {
-  const sandboxDir = mkdtempSync(join(tmpdir(), 'arcops-daemon-'));
+  const sandboxDir = resolve(mkdtempSync(join(tmpdir(), 'arcops-daemon-')));
   chmodSync(sandboxDir, 0o700);
   const factSheetPath = join(sandboxDir, 'fact-sheet.json');
   const threadContextPath = join(sandboxDir, 'thread-context.json');
   const settingsPath = join(sandboxDir, 'claude-settings.json');
+  const diagContextPath =
+    data.diagContext !== undefined ? join(sandboxDir, 'diag-context.json') : null;
 
   writeFileSync(factSheetPath, JSON.stringify(data.factSheet, null, 2) + '\n', { mode: 0o600 });
   writeFileSync(threadContextPath, JSON.stringify(data.threadContext, null, 2) + '\n', {
     mode: 0o600,
   });
+  if (diagContextPath) {
+    writeFileSync(diagContextPath, JSON.stringify(data.diagContext, null, 2) + '\n', {
+      mode: 0o600,
+    });
+  }
   writeFileSync(
     settingsPath,
     JSON.stringify(
@@ -264,7 +293,12 @@ export function createDaemonSandboxDir(data: {
 
   return {
     sandboxDir,
+    threadContextPath,
+    diagContextPath,
     settingsPath,
+    removeDiagContext: () => {
+      if (diagContextPath) rmSync(diagContextPath, { force: true });
+    },
     cleanup: () => {
       rmSync(sandboxDir, { recursive: true, force: true });
     },

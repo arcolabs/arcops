@@ -7,6 +7,7 @@ import { detectOutputFormat, error, info, printJson, warn } from '../output';
 import {
   assertAllowedJobKind,
   buildBwrapArgs,
+  buildDiagCommandEnv,
   buildDriverCommand,
   buildUntrustedDraftPrompt,
   buildValidatedDiagArgs,
@@ -378,6 +379,15 @@ export async function runDaemonLoop(
           context: claimed.context,
           visibility_redlines: claimed.visibility_redlines,
         },
+        diagContext: opts.diagCmd
+          ? {
+              site: claimed.site,
+              thread: claimed.thread,
+              messages: claimed.messages,
+              context: claimed.context,
+              visibility_redlines: claimed.visibility_redlines,
+            }
+          : undefined,
       });
 
       const cleanEnv = sanitizeDaemonEnv(process.env);
@@ -386,19 +396,30 @@ export async function runDaemonLoop(
       try {
         let diagOutput: string | null = null;
         if (opts.diagCmd) {
-          const ctxObj = (claimed.context ?? {}) as Record<string, unknown>;
-          const diagArgs = buildValidatedDiagArgs({
-            productUserId: ctxObj.productUserId ?? ctxObj.product_user_id,
-            email: ctxObj.email ?? ctxObj.counterparty_email,
-          });
-          const diagRes = await execFn({
-            cmd: [opts.diagCmd, ...diagArgs],
-            cwd: sandbox.sandboxDir,
-            env: cleanEnv,
-            signal: opts.signal,
-          });
-          diagOutput = sanitizeLogTail(`${diagRes.stdout}\n${diagRes.stderr}`.trim(), 2000);
-          combinedLog += `[diag exit=${diagRes.code}]\n${diagOutput}\n`;
+          try {
+            const ctxObj = (claimed.context ?? {}) as Record<string, unknown>;
+            const diagArgs = buildValidatedDiagArgs({
+              productUserId: ctxObj.productUserId ?? ctxObj.product_user_id,
+              email: ctxObj.email ?? ctxObj.counterparty_email,
+            });
+            const diagEnv = buildDiagCommandEnv(cleanEnv, {
+              contextFilePath: sandbox.diagContextPath ?? sandbox.threadContextPath,
+              siteDomain: claimed.site.domain,
+              channel: claimed.thread.channel,
+              visibility: claimed.thread.visibility,
+            });
+            const diagRes = await execFn({
+              cmd: [opts.diagCmd, ...diagArgs],
+              cwd: sandbox.sandboxDir,
+              env: diagEnv,
+              signal: opts.signal,
+            });
+            diagOutput = sanitizeLogTail(`${diagRes.stdout}\n${diagRes.stderr}`.trim(), 2000);
+            combinedLog += `[diag exit=${diagRes.code}]\n${diagOutput}\n`;
+          } finally {
+            // Remove untrusted message copy before launching the drafting model.
+            sandbox.removeDiagContext();
+          }
         }
 
         const prompt = buildUntrustedDraftPrompt({

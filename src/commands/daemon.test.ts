@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test';
-import { existsSync, readdirSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import {
   defaultExecCommand,
   resolveSandboxConfig,
@@ -205,7 +205,14 @@ describe('arcops daemon command & all 5 threat-model controls', () => {
       visibility_redlines: ['Public Telegram group: never reveal emails or billing figures.'],
     });
 
-    const recordedExecs: Array<{ cmd: string[]; cwd: string; env: Record<string, string>; filesInCwd: string[] }> = [];
+    const recordedExecs: Array<{
+      cmd: string[];
+      cwd: string;
+      env: Record<string, string>;
+      filesInCwd: string[];
+      threadContextJson: Record<string, unknown> | null;
+      diagContextJson: Record<string, unknown> | null;
+    }> = [];
 
     const summary = await runDaemonLoop(
       {
@@ -222,11 +229,17 @@ describe('arcops daemon command & all 5 threat-model controls', () => {
       {
         whichFn: () => '/usr/bin/claude',
         execFn: async (execOpts) => {
+          const rawCtx = readFileSync(`${execOpts.cwd}/thread-context.json`, 'utf8');
+          const diagPath = `${execOpts.cwd}/diag-context.json`;
           recordedExecs.push({
             cmd: execOpts.cmd,
             cwd: execOpts.cwd,
             env: execOpts.env,
             filesInCwd: readdirSync(execOpts.cwd).sort(),
+            threadContextJson: JSON.parse(rawCtx) as Record<string, unknown>,
+            diagContextJson: existsSync(diagPath)
+              ? (JSON.parse(readFileSync(diagPath, 'utf8')) as Record<string, unknown>)
+              : null,
           });
           if (execOpts.cmd[0] === '/usr/local/bin/check-user') {
             return { code: 0, stdout: 'account=ok /home/kai/secret_diag', stderr: '' };
@@ -243,13 +256,30 @@ describe('arcops daemon command & all 5 threat-model controls', () => {
     expect(summary.jobs_completed).toBe(1);
     expect(recordedExecs).toHaveLength(2);
 
-    // Diag command received strictly typed flags only
+    // Diag command received strictly typed flags + ARCOPS_DIAG_* context env
     expect(recordedExecs[0]?.cmd).toEqual(['/usr/local/bin/check-user', '--user-id', '88', '--email', 'alice@example.com']);
-    // Sandbox dir contained ONLY the 3 sandbox files and was cleaned up afterwards
-    expect(recordedExecs[0]?.filesInCwd).toEqual(['claude-settings.json', 'fact-sheet.json', 'thread-context.json']);
+    expect(recordedExecs[0]?.env.ARCOPS_DIAG_CONTEXT_FILE).toBe(`${recordedExecs[0]!.cwd}/diag-context.json`);
+    expect(recordedExecs[0]?.env.ARCOPS_DIAG_SITE_DOMAIN).toBe('acme.com');
+    expect(recordedExecs[0]?.env.ARCOPS_DIAG_CHANNEL).toBe('telegram');
+    expect(recordedExecs[0]?.env.ARCOPS_DIAG_VISIBILITY).toBe('public_group');
+    expect(recordedExecs[0]?.diagContextJson?.messages).toHaveLength(1);
+    // Trusted LLM thread-context.json does NOT duplicate untrusted messages, and diag-context.json is deleted before driver starts
+    expect(recordedExecs[1]?.threadContextJson?.messages).toBeUndefined();
+    expect(recordedExecs[0]?.filesInCwd).toEqual([
+      'claude-settings.json',
+      'diag-context.json',
+      'fact-sheet.json',
+      'thread-context.json',
+    ]);
+    expect(recordedExecs[1]?.filesInCwd).toEqual([
+      'claude-settings.json',
+      'fact-sheet.json',
+      'thread-context.json',
+    ]);
     expect(existsSync(recordedExecs[0]!.cwd)).toBe(false);
-    // Sensitive env vars stripped
+    // Sensitive env vars & diag-only env vars stripped from untrusted LLM driver
     expect(recordedExecs[1]?.env.ARCOPS_TOKEN).toBeUndefined();
+    expect(recordedExecs[1]?.env.ARCOPS_DIAG_CONTEXT_FILE).toBeUndefined();
     // Claude invocation restricted tools + MCP + settings
     expect(recordedExecs[1]?.cmd).toContain('--strict-mcp-config');
     expect(recordedExecs[1]?.cmd).toContain('Read,Grep,Glob');
@@ -264,6 +294,73 @@ describe('arcops daemon command & all 5 threat-model controls', () => {
     expect(uploadedLog).not.toContain('/home/kai');
     expect(uploadedLog).not.toContain('ts_secret_token_999');
     expect(uploadedLog).toContain('[REDACTED_PATH]');
+  });
+
+  test('diag-cmd runs with ARCOPS_DIAG_CONTEXT_FILE even when context lacks user_id or email', async () => {
+    queuedClaims.push({
+      job: { id: 3, job_uid: 'job_tx_only', site_id: 6, thread_id: 99, kind: 'draft_reply' },
+      lease_token: 'lease_tx',
+      site: { id: 6, name: 'HotAPI', domain: 'hotapi.ai' },
+      thread: {
+        id: 99,
+        site_id: 6,
+        channel: 'telegram',
+        visibility: 'public_group',
+        subject: null,
+        status: 'open',
+        tg_user_id: 12345,
+        tg_username: 'bob',
+        tg_verified: false,
+        participant_emails: [],
+      },
+      messages: [
+        {
+          id: 901,
+          direction: 'inbound',
+          from_email: null,
+          sender_handle: '@bob',
+          subject: null,
+          body_text: 'My USDT top-up tx 0xabc123def456 is still pending',
+          received_at: '2026-12-08T12:10:00Z',
+        },
+      ],
+      context: { tg_verified: false },
+      fact_sheet: { derived: [], policies: [], has_stale_policies: false },
+      visibility_redlines: [],
+    });
+
+    let diagCmdArgs: string[] = [];
+    let diagContextHasTx = false;
+    await runDaemonLoop(
+      {
+        api: baseUrl,
+        token: 'ts_agent_runtime_token',
+        once: true,
+        driver: 'claude',
+        pollMs: 200,
+        diagCmd: '/usr/local/bin/site-diag-adapter',
+        sandbox: 'none',
+        allowNonRuntimeKey: false,
+        runtimeUid: 'daemon-test-tx',
+      },
+      {
+        whichFn: () => '/usr/bin/claude',
+        execFn: async (execOpts) => {
+          if (execOpts.cmd[0] === '/usr/local/bin/site-diag-adapter') {
+            diagCmdArgs = execOpts.cmd;
+            const ctxPath = execOpts.env.ARCOPS_DIAG_CONTEXT_FILE;
+            if (ctxPath && existsSync(ctxPath)) {
+              diagContextHasTx = readFileSync(ctxPath, 'utf8').includes('0xabc123def456');
+            }
+            return { code: 0, stdout: 'tx_status=confirming', stderr: '' };
+          }
+          return { code: 0, stdout: 'We are checking your deposit transaction.', stderr: '' };
+        },
+      },
+    );
+
+    expect(diagCmdArgs).toEqual(['/usr/local/bin/site-diag-adapter']);
+    expect(diagContextHasTx).toBe(true);
   });
 
   test('Node-compatible defaultExecCommand and bwrap auto-fallback work cleanly', async () => {
