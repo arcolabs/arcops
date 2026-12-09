@@ -122,6 +122,24 @@ describe('inbox block / unblock / blocklist', () => {
     expect(bodies).toEqual([{ action: 'block', pattern: 'a@evil.example', markExistingSpam: false }]);
   });
 
+  test('--keep-existing=<any value> still keeps existing threads', async () => {
+    const bodies: unknown[] = [];
+    const { base, stop } = blocklistServer(bodies);
+    const res = await runCli(['inbox', 'block', 'hotapi.ai', '@evil.example', '--keep-existing=TRUE', '--api', base, '--token', 'dummy']);
+    await stop();
+    expect(res.code).toBe(0);
+    expect(bodies).toEqual([{ action: 'block', pattern: '@evil.example', markExistingSpam: false }]);
+  });
+
+  test('a flag that swallows the pattern exits 2 without calling the server', async () => {
+    const bodies: unknown[] = [];
+    const { base, stop } = blocklistServer(bodies);
+    const res = await runCli(['inbox', 'block', 'hotapi.ai', '--keep-existing', '@evil.example', '--api', base, '--token', 'dummy']);
+    await stop();
+    expect(res.code).toBe(2);
+    expect(bodies).toEqual([]);
+  });
+
   test('unblock sends action=unblock', async () => {
     const bodies: unknown[] = [];
     const { base, stop } = blocklistServer(bodies);

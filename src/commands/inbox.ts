@@ -807,7 +807,10 @@ type BlocklistResult = { blocklist: string[]; markedSpamCount: number };
 
 function requirePattern(args: { pattern?: string }): string {
   const pattern = (args.pattern ?? '').trim();
-  if (!pattern) { error('pattern required: a sender email (a@b.com) or @domain'); process.exit(2); }
+  if (!pattern) {
+    error('pattern required: a sender email (a@b.com) or @domain (put --keep-existing after the pattern)');
+    process.exit(2);
+  }
   return pattern;
 }
 
@@ -847,7 +850,9 @@ export async function block(args: {
   const auth = resolveAuth(args);
   const pattern = requirePattern(args);
   const site = await resolveSiteOrExit(args.site ?? '', auth);
-  const markExistingSpam = args['keep-existing'] !== 'true';
+  // Any presence of the flag keeps existing threads (the conservative side):
+  // the generic parser can hand a bool flag a value (`--keep-existing=TRUE`).
+  const markExistingSpam = args['keep-existing'] === undefined;
   const result = await postBlocklist('block', site.id, { action: 'block', pattern, markExistingSpam }, auth);
   if (detectOutputFormat(args.output) === 'json') return printJson(result);
   success(
