@@ -67,7 +67,7 @@ Onboarding is invite-gated and self-service: given a valid invite code you provi
 
    Authentication is an intentional human boundary. An agent may open the login page, but it must not ask for, scrape, or persist the one-time email code or Google credentials.
 
-3. **Mint an org-scoped API key.** In Arcops, open **Workspace settings → API keys**, create a key named for the agent or machine, choose a scope, and copy the plaintext value **exactly once**. Cold start needs `write` because step 5 creates a site. Use `send` only when the agent must send customer email. Do not assume a prefix; newly issued keys are Better Auth organization keys, while legacy `ts_…` tokens are accepted only for compatibility.
+3. **Mint an org-scoped API key.** In Arcops, open **Agents** (`/w/<workspace>/agents` → **Coding Agent** tab), create a key named for the agent or machine, choose a scope (`read` or `write`), and copy the plaintext value **exactly once**. Cold start needs `write` if the agent will create a site or push facts. Use `send` only when the agent must send customer email. Do not assume a prefix; newly issued keys are Better Auth organization keys, while legacy `ts_…` tokens are accepted only for compatibility.
 
 4. **Install + authenticate (CLI).**
    ```bash
@@ -94,6 +94,43 @@ Onboarding is invite-gated and self-service: given a valid invite code you provi
 `<site>` may be the exact domain or a numeric site id; the CLI resolves it against your org's site list and exits non-zero (naming the available domains) when nothing matches.
 
 > Legacy `ts_…` tokens minted server-side are still accepted via dual-read but are no longer issued; the invite flow above is the supported path for new orgs.
+
+## Onboard a new product
+
+When a founder asks you to onboard a new product repository into Arcops, follow this tiered 4-step workflow. Keep **browser OAuth and credential entry strictly in the user's browser** — never ask the user to paste OAuth codes, Stripe keys, Cloudflare API keys, or Telegram bot tokens into agent chat.
+
+### Tiers
+
+- **Core (required for every product)**
+  1. **Site row**: `arcops site create <domain> --output json`
+  2. **First-party tracking (`/t.js`)**: Install the returned `embed_snippet` (`<script src="https://arcops.cc/t.js" data-site="<id>" defer></script>`) in the app's `<head>`, deploy to production, and confirm pageviews arrive (`arcops traffic <domain> --days 7`).
+  3. **Product Fact Sheet**: Inspect verified product code/docs/pricing (never guess unverified specs), author `docs/arcops-facts.json` (plus optional `.github/workflows/sync-arcops-facts.yml`), and push via `arcops facts push <domain> --file docs/arcops-facts.json`.
+- **Recommended (recommend based on repo inspection)**
+  - **Support Email (Cloudflare Email Routing + Resend)**: Inbound address (e.g. `support@<domain>`) + verified outbound sender.
+  - **Google Search Console (GSC)**: Confirm domain verification in GSC, complete Google OAuth in the browser, and link the property.
+  - **Stripe Revenue & Billing** (only if the repo uses Stripe): Have the user create a **Restricted API Key** (`rk_live_...`) via the Arcops Stripe setup page (read access for Charges, Refunds, Customers, Subscriptions, Invoices, Disputes, Credit Notes, Payment Intents, plus Webhook Endpoints write) and enter it directly in the Arcops Web UI. Optionally offer the attribution snippet from `GET /api/sites/:id/snippet` (`ts_visitor_id`, `ts_session_id`, `arcops_user_id`, `arcops_account_id`).
+- **Optional (suggest only when relevant)**
+  - **Bing Webmaster Tools** (SEO coverage).
+  - **Telegram Support Bot** (bot created via `@BotFather`, configured in the browser).
+  - **Always-on Support Daemon (`arcops daemon`)** (mint a site-scoped `agent_runtime` key in **Agents → Support Daemon**, store it in `chmod 600 ~/.arcops/daemon-<site-id>.json`, optionally pass `--diag-cmd` for read-only local diagnostics).
+
+### 4-step Agent Onboarding Loop
+
+1. **Inspect the repo**: Identify domain(s), web framework (for `/t.js` placement), whether Stripe is used, public support channels, and verified pricing/FAQ/limits.
+2. **Execute Core setup**: Create the site (if missing), install `/t.js` in `<head>`, and generate + push `docs/arcops-facts.json`.
+3. **Run the onboarding checklist**:
+   ```bash
+   arcops site onboard <domain> --output json
+   ```
+   Use `summary.next_agent_actions` for remaining CLI/repo work, and give the user **one concise bundled list** from `summary.next_human_actions` containing only the relevant integrations, their direct `manage_url` deep links, and exact browser steps.
+4. **Re-verify after user confirmation**: Once the user confirms browser integrations are connected, re-run:
+   ```bash
+   arcops site onboard <domain> --output json
+   arcops integration doctor email --site <domain> --output json
+   arcops integration doctor search-console --site <domain> --output json
+   arcops integration doctor stripe --site <domain> --output json
+   ```
+   Confirm `core_complete` is `true` and every requested recommended/optional pillar reports `done`.
 
 ## Agent-first contract
 
@@ -225,11 +262,13 @@ The table below is generated from `src/verbs/registry.ts` - the same source `arc
 | `arcops site profile` | `read` | remote | Show the site marketing profile |
 | `arcops site submissions` | `read` | remote | Show directory submission status (with tracked UTM URLs) |
 | `arcops site create` | `write` | remote | Create a site in your org |
+| `arcops site onboard` | `read` | remote | Show tiered onboarding status and next steps for a site |
 | `arcops site move` | `write` | remote | Move a site to another organization (human-admin only) |
 | `arcops directory ls` | `read` | remote | List the global directory catalog |
 
 **`arcops site show`**: Shows a single site (id, domain, integration fields) plus `embed_snippet`: the copy-pasteable first-party tracking tag `<script src="<api>/t.js" data-site="<id>" defer></script>` for the site's <head> (KEH-201). The collector script reads `data-site` and POSTs pageviews/events to /api/collect; the snippet src follows the resolved API base (`--api` / ARCOPS_API).
 **`arcops site create`**: Creates a site in the caller's organization via the public collection endpoint (POST /api/sites). The server stamps org_id from the request's tenant context (never from input), normalizes the domain (strips scheme + trailing slash), and returns the created site (id, domain, name, org_id). A duplicate domain in the same org is refused with 409. --name is an optional display label; when omitted it defaults to the domain, so `arcops site create acme.com` works as a one-arg command. This is step 1 of the product value path ("connect your first site"). The success output includes the site's tracking embed tag (`embed_snippet` in JSON, an `embed:` line in text; KEH-201) - paste it into the site's <head> to start first-party collection. Note: this only creates the site row; wiring a data source (Stripe key / GSC) is a separate step.
+**`arcops site onboard`**: Returns a tiered onboarding checklist (core, recommended, optional) for an existing site via GET /api/sites/:siteId/onboarding. Separates agent-automatable actions (tracking embed, Product Fact Sheet, daemon check) from browser-only OAuth or secret entry steps (Cloudflare/Resend Email, Stripe, Google Search Console, Bing, Telegram), providing direct manage_url deep links and step-by-step instructions.
 **`arcops site move`**: Re-homes a site (and its site-level integrations) to another organization via the public site-move endpoint (arcops-server #23 / KEH-161). The server requires an IDENTIFIED HUMAN admin: a ts_ token bridged to a Better Auth user who is owner/admin of BOTH the source and target orgs. Org-scoped BA api-keys are refused with 403 move_requires_human_admin (no personal identity to prove dual-admin) - so this verb uses the normal `arcops auth login` human token, not an org-scoped key. Everything keyed by site_id alone (analytics, Stripe, GSC) follows the site automatically; outbound_events history stays attributed to the emitting org. The response reports retired_site_keys: source-org BA keys constrained to this site that are now inert (org mismatch fails closed) - re-issue them under the target org. Not idempotent: a retry after a successful move 422s (already_in_org) or 404s (cross-org from the source token). Gated by a typed confirm (site domain) unless --yes is passed.
 
 ### Analytics

@@ -21,6 +21,7 @@ import { renderVerbHelp } from '../dispatch';
 
 const MOVE_ID = 'site:move';
 const CREATE_ID = 'site:create';
+const ONBOARD_ID = 'site:onboard';
 
 // ── Contract: registry + catalog + help ────────────────────────────────
 test('site:move is registered in the registry and the legacy catalog', () => {
@@ -646,4 +647,120 @@ describe('site verbs share one JSON casing (KEH-202)', () => {
       await stop();
     }
   });
+});
+
+// ── site:onboard contract & handler ────────────────────────────────────
+test('site:onboard is registered in the registry and legacy catalog', () => {
+  const v = VERBS.find((verb) => verb.id === ONBOARD_ID);
+  const c = COMMANDS.find((cmd) => cmd.path.join(':') === ONBOARD_ID);
+  expect(v).toBeDefined();
+  expect(c).toBeDefined();
+  expect(v?.scope).toBe('read');
+  expect(v?.idempotent).toBe(true);
+  expect(v?.http).toEqual({ method: 'GET', path: '/api/sites/:siteId/onboarding' });
+});
+
+test('site onboard returns JSON checklist and renders text summary with human links', async () => {
+  const home = mkdtempSync(resolve(tmpdir(), 'arcops-onboard-'));
+  const checklist = {
+    site: {
+      id: 42,
+      domain: 'acme.com',
+      name: 'Acme',
+      workspace_slug: 'acme-ws',
+      embed_snippet: '<script src="https://arcops.cc/t.js" data-site="42" defer></script>',
+    },
+    summary: {
+      core: { done: 2, total: 3 },
+      recommended: { done: 1, total: 3 },
+      optional: { done: 0, total: 3 },
+      core_complete: false,
+      next_agent_actions: [
+        {
+          key: 'facts',
+          title: 'Product Fact Sheet (docs/arcops-facts.json)',
+          cli_hint: 'arcops facts push acme.com --file docs/arcops-facts.json',
+          summary: 'No Product Fact Sheet pushed yet.',
+        },
+      ],
+      next_human_actions: [
+        {
+          key: 'email',
+          title: 'Support email (Cloudflare & Resend)',
+          tier: 'recommended',
+          manage_url: 'https://arcops.cc/w/acme-ws/sites/42/integrations/email',
+          summary: 'Support email routing is not configured yet.',
+          human_steps: ['Open Email settings', 'Connect Cloudflare & Resend'],
+        },
+      ],
+    },
+    pillars: [
+      {
+        key: 'site',
+        tier: 'core',
+        title: 'Site registered in Arcops',
+        status: 'done',
+        actor: 'agent',
+        summary: 'Site #42 (acme.com) is registered.',
+        observed: { site_id: 42 },
+        manage_url: 'https://arcops.cc/w/acme-ws/sites/42/overview',
+        cli_hint: 'arcops site show acme.com',
+        human_steps: [],
+      },
+      {
+        key: 'email',
+        tier: 'recommended',
+        title: 'Support email (Cloudflare & Resend)',
+        status: 'pending',
+        actor: 'human_browser',
+        summary: 'Support email routing is not configured yet.',
+        observed: {},
+        manage_url: 'https://arcops.cc/w/acme-ws/sites/42/integrations/email',
+        cli_hint: 'arcops integration doctor email --site acme.com',
+        human_steps: ['Open Email settings', 'Connect Cloudflare & Resend'],
+      },
+    ],
+  };
+
+  const { base, stop } = await mockServer([
+    (req, url) => {
+      if (url.pathname === '/api/sites') return json(SITES_LIST);
+      if (req.method === 'GET' && url.pathname === '/api/sites/42/onboarding') return json(checklist);
+      return undefined;
+    },
+  ]);
+
+  try {
+    const jsonRes = await runCli(
+      ['site', 'onboard', 'acme.com', '--output', 'json', '--api', base, '--token', 'ts_test'],
+      { HOME: home },
+    );
+    expect(jsonRes.code, jsonRes.stderr).toBe(0);
+    expect(JSON.parse(jsonRes.stdout)).toEqual(checklist);
+
+    const idRes = await runCli(
+      ['site', 'onboard', '42', '--output', 'json', '--api', base, '--token', 'ts_test'],
+      { HOME: home },
+    );
+    expect(idRes.code, idRes.stderr).toBe(0);
+    expect(JSON.parse(idRes.stdout)).toEqual(checklist);
+
+    const textRes = await runCli(
+      ['site', 'onboard', 'acme.com', '--output', 'text', '--api', base, '--token', 'ts_test'],
+      { HOME: home },
+    );
+    expect(textRes.code, textRes.stderr).toBe(0);
+    expect(textRes.stderr).toContain('Onboarding checklist for acme.com');
+    expect(textRes.stderr).toContain('Core 2/3');
+    expect(textRes.stderr).toContain('Next browser actions (human):');
+    expect(textRes.stderr).toContain('https://arcops.cc/w/acme-ws/sites/42/integrations/email');
+
+    const missingRes = await runCli(
+      ['site', 'onboard', '--api', base, '--token', 'ts_test'],
+      { HOME: home },
+    );
+    expect(missingRes.code).toBe(2);
+  } finally {
+    await stop();
+  }
 });
