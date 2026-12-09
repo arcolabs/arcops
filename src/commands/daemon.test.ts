@@ -211,6 +211,7 @@ describe('arcops daemon command & all 5 threat-model controls', () => {
       env: Record<string, string>;
       filesInCwd: string[];
       threadContextJson: Record<string, unknown> | null;
+      diagContextJson: Record<string, unknown> | null;
     }> = [];
 
     const summary = await runDaemonLoop(
@@ -229,12 +230,16 @@ describe('arcops daemon command & all 5 threat-model controls', () => {
         whichFn: () => '/usr/bin/claude',
         execFn: async (execOpts) => {
           const rawCtx = readFileSync(`${execOpts.cwd}/thread-context.json`, 'utf8');
+          const diagPath = `${execOpts.cwd}/diag-context.json`;
           recordedExecs.push({
             cmd: execOpts.cmd,
             cwd: execOpts.cwd,
             env: execOpts.env,
             filesInCwd: readdirSync(execOpts.cwd).sort(),
             threadContextJson: JSON.parse(rawCtx) as Record<string, unknown>,
+            diagContextJson: existsSync(diagPath)
+              ? (JSON.parse(readFileSync(diagPath, 'utf8')) as Record<string, unknown>)
+              : null,
           });
           if (execOpts.cmd[0] === '/usr/local/bin/check-user') {
             return { code: 0, stdout: 'account=ok /home/kai/secret_diag', stderr: '' };
@@ -253,13 +258,24 @@ describe('arcops daemon command & all 5 threat-model controls', () => {
 
     // Diag command received strictly typed flags + ARCOPS_DIAG_* context env
     expect(recordedExecs[0]?.cmd).toEqual(['/usr/local/bin/check-user', '--user-id', '88', '--email', 'alice@example.com']);
-    expect(recordedExecs[0]?.env.ARCOPS_DIAG_CONTEXT_FILE).toBe(`${recordedExecs[0]!.cwd}/thread-context.json`);
+    expect(recordedExecs[0]?.env.ARCOPS_DIAG_CONTEXT_FILE).toBe(`${recordedExecs[0]!.cwd}/diag-context.json`);
     expect(recordedExecs[0]?.env.ARCOPS_DIAG_SITE_DOMAIN).toBe('acme.com');
     expect(recordedExecs[0]?.env.ARCOPS_DIAG_CHANNEL).toBe('telegram');
     expect(recordedExecs[0]?.env.ARCOPS_DIAG_VISIBILITY).toBe('public_group');
-    expect(recordedExecs[0]?.threadContextJson?.messages).toHaveLength(1);
-    // Sandbox dir contained ONLY the 3 sandbox files and was cleaned up afterwards
-    expect(recordedExecs[0]?.filesInCwd).toEqual(['claude-settings.json', 'fact-sheet.json', 'thread-context.json']);
+    expect(recordedExecs[0]?.diagContextJson?.messages).toHaveLength(1);
+    // Trusted LLM thread-context.json does NOT duplicate untrusted messages, and diag-context.json is deleted before driver starts
+    expect(recordedExecs[1]?.threadContextJson?.messages).toBeUndefined();
+    expect(recordedExecs[0]?.filesInCwd).toEqual([
+      'claude-settings.json',
+      'diag-context.json',
+      'fact-sheet.json',
+      'thread-context.json',
+    ]);
+    expect(recordedExecs[1]?.filesInCwd).toEqual([
+      'claude-settings.json',
+      'fact-sheet.json',
+      'thread-context.json',
+    ]);
     expect(existsSync(recordedExecs[0]!.cwd)).toBe(false);
     // Sensitive env vars & diag-only env vars stripped from untrusted LLM driver
     expect(recordedExecs[1]?.env.ARCOPS_TOKEN).toBeUndefined();
