@@ -180,3 +180,89 @@ export async function move(args: {
     info(`retired_site_keys:       0`);
   }
 }
+
+type OnboardingPillar = {
+  key: string;
+  tier: 'core' | 'recommended' | 'optional';
+  title: string;
+  status: 'done' | 'needs_attention' | 'pending';
+  actor: 'agent' | 'human_browser';
+  summary: string;
+  observed: Record<string, unknown>;
+  manage_url: string;
+  cli_hint: string | null;
+  human_steps: string[];
+};
+
+type SiteOnboardingResponse = {
+  site: {
+    id: number;
+    domain: string;
+    name: string;
+    workspace_slug: string | null;
+    embed_snippet: string;
+  };
+  summary: {
+    core: { done: number; total: number };
+    recommended: { done: number; total: number };
+    optional: { done: number; total: number };
+    core_complete: boolean;
+    next_agent_actions: Array<{ key: string; title: string; cli_hint: string | null; summary: string }>;
+    next_human_actions: Array<{
+      key: string;
+      title: string;
+      tier: string;
+      manage_url: string;
+      summary: string;
+      human_steps: string[];
+    }>;
+  };
+  pillars: OnboardingPillar[];
+};
+
+export async function onboard(args: { site?: string; token?: string; api?: string; output?: string }) {
+  const auth = resolveAuth(args);
+  if (!args.site) {
+    error('site argument required (numeric id or domain)');
+    process.exit(2);
+  }
+  const { id: siteId } = await resolveSiteOrExit(args.site, auth);
+  const result = await apiGet<SiteOnboardingResponse>(`/api/sites/${siteId}/onboarding`, auth);
+  const fmt = detectOutputFormat(args.output);
+  if (fmt === 'json') return printJson(result);
+
+  info(
+    `Onboarding checklist for ${result.site.domain} (site #${result.site.id}) — ` +
+      `Core ${result.summary.core.done}/${result.summary.core.total} · ` +
+      `Recommended ${result.summary.recommended.done}/${result.summary.recommended.total} · ` +
+      `Optional ${result.summary.optional.done}/${result.summary.optional.total}`,
+  );
+  printTable(
+    result.pillars.map((p) => ({
+      tier: p.tier,
+      key: p.key,
+      status: p.status,
+      actor: p.actor,
+      summary: p.summary,
+      next: p.status === 'done' ? '—' : p.cli_hint ?? p.manage_url,
+    })),
+    ['tier', 'key', 'status', 'actor', 'summary', 'next'],
+  );
+
+  if (result.summary.next_agent_actions.length > 0) {
+    info('Next agent actions:');
+    for (const action of result.summary.next_agent_actions) {
+      info(`  - [${action.key}] ${action.title}: ${action.cli_hint ?? action.summary}`);
+    }
+  }
+
+  if (result.summary.next_human_actions.length > 0) {
+    info('Next browser actions (human):');
+    for (const action of result.summary.next_human_actions) {
+      info(`  - [${action.tier}] ${action.title}: ${action.manage_url}`);
+      action.human_steps.forEach((step, idx) => {
+        info(`      ${idx + 1}. ${step}`);
+      });
+    }
+  }
+}

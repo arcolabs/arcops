@@ -216,6 +216,26 @@ export const VERBS: VerbDef[] = [
     outputShape: 'unknown',
   },
   {
+    id: 'site:onboard',
+    name: 'Site onboarding checklist',
+    summary: 'Show tiered onboarding status and next steps for a site',
+    description:
+      'Returns a tiered onboarding checklist (core, recommended, optional) for an existing ' +
+      'site via GET /api/sites/:siteId/onboarding. Separates agent-automatable actions ' +
+      '(tracking embed, Product Fact Sheet, daemon check) from browser-only OAuth or secret ' +
+      'entry steps (Cloudflare/Resend Email, Stripe, Google Search Console, Bing, Telegram), ' +
+      'providing direct manage_url deep links and step-by-step instructions.',
+    scope: 'read',
+    idempotent: true,
+    args: [
+      { name: 'site', type: 'string', required: true, positional: true, description: 'Site id or domain.' },
+      { name: 'output', type: 'string', cliOnly: true, description: 'Output format: text or json.' },
+    ],
+    examples: ['site onboard acme.com', 'site onboard acme.com --output json'],
+    http: { method: 'GET', path: '/api/sites/:siteId/onboarding' },
+    outputShape: 'SiteOnboardingResponse',
+  },
+  {
     id: 'site:move',
     name: 'Move site between orgs',
     summary: 'Move a site to another organization (human-admin only)',
