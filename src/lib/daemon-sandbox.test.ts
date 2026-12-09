@@ -61,6 +61,7 @@ describe('daemon-sandbox security controls', () => {
       expect(claudeCmd.cmd).toContain('--strict-mcp-config');
       expect(claudeCmd.cmd).toContain('Read,Grep,Glob');
       expect(claudeCmd.cmd).not.toContain('Bash');
+      expect(claudeCmd.cmd.slice(-2)).toEqual(['--', 'Draft a reply']);
 
       const bwrapCmd = buildDriverCommand({
         driver: 'codex',
