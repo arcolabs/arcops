@@ -1,5 +1,6 @@
 import { spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 import { hostname } from 'node:os';
 import { apiGet, apiPost, ApiError } from '../api';
 import { resolveAuth } from '../config';
@@ -533,6 +534,39 @@ export async function runDaemonLoop(
   };
 }
 
+export function readDaemonTokenFile(filePath: string): { token: string; api?: string } {
+  const raw = readFileSync(filePath, 'utf8').trim();
+  if (!raw) {
+    throw new Error(`Token file ${filePath} is empty.`);
+  }
+  if (raw.startsWith('{')) {
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(raw);
+    } catch {
+      throw new Error(`Token file ${filePath} contains invalid JSON.`);
+    }
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+      throw new Error(`Token file ${filePath} must contain a JSON object with a non-empty token string.`);
+    }
+    const obj = parsed as Record<string, unknown>;
+    const token = typeof obj.token === 'string' ? obj.token.trim() : '';
+    if (!token || token.includes('\n') || token.includes('\r')) {
+      throw new Error(`Token file ${filePath} must include a single-line non-empty token string.`);
+    }
+    const apiRaw = obj.api;
+    if (apiRaw !== undefined && typeof apiRaw !== 'string') {
+      throw new Error(`Token file ${filePath} has non-string api field.`);
+    }
+    const api = typeof apiRaw === 'string' && apiRaw.trim() ? apiRaw.trim() : undefined;
+    return { token, ...(api ? { api } : {}) };
+  }
+  if (raw.includes('\n') || raw.includes('\r')) {
+    throw new Error(`Token file ${filePath} must contain a single-line token.`);
+  }
+  return { token: raw };
+}
+
 export async function run(args: {
   once?: string;
   driver?: string;
@@ -540,11 +574,29 @@ export async function run(args: {
   'diag-cmd'?: string;
   sandbox?: string;
   'allow-non-runtime-key'?: string;
+  'token-file'?: string;
   token?: string;
   api?: string;
   output?: string;
 }) {
-  const auth = resolveAuth(args);
+  let authFlags: { token?: string; api?: string } = {
+    token: args.token,
+    api: args.api,
+  };
+  const tokenFile = args['token-file']?.trim();
+  if (tokenFile && !args.token) {
+    try {
+      const fileAuth = readDaemonTokenFile(tokenFile);
+      authFlags = {
+        token: fileAuth.token,
+        api: args.api ?? fileAuth.api,
+      };
+    } catch (err) {
+      error((err as Error).message || `Failed to read --token-file ${tokenFile}`);
+      process.exit(2);
+    }
+  }
+  const auth = resolveAuth(authFlags);
   const driver = (args.driver ?? 'auto') as DaemonDriver;
   if (!['auto', 'claude', 'codex'].includes(driver)) {
     error(`Invalid --driver "${args.driver}" (expected auto, claude, or codex).`);

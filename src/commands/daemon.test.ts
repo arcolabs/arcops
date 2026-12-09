@@ -1,7 +1,10 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test';
-import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import {
   defaultExecCommand,
+  readDaemonTokenFile,
   resolveSandboxConfig,
   runDaemonLoop,
   verifyRuntimeTokenScope,
@@ -389,5 +392,36 @@ describe('arcops daemon command & all 5 threat-model controls', () => {
         execFn: async () => ({ code: 1, stdout: '', stderr: 'userns disabled' }),
       }),
     ).rejects.toThrow(/cannot execute \/usr\/bin\/claude inside sandbox/);
+  });
+
+  test('readDaemonTokenFile supports JSON {token, api}, raw single-line token, and rejects invalid/multiline inputs', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'arcops-tokfile-'));
+    try {
+      const jsonPath = join(dir, 'daemon.json');
+      writeFileSync(jsonPath, JSON.stringify({ api: 'https://arcops.cc', token: 'ak_test_json_123' }), { mode: 0o600 });
+      chmodSync(jsonPath, 0o600);
+      expect(readDaemonTokenFile(jsonPath)).toEqual({
+        api: 'https://arcops.cc',
+        token: 'ak_test_json_123',
+      });
+
+      const rawPath = join(dir, 'daemon.tok');
+      writeFileSync(rawPath, '  ak_test_raw_456\n', { mode: 0o600 });
+      expect(readDaemonTokenFile(rawPath)).toEqual({ token: 'ak_test_raw_456' });
+
+      const emptyPath = join(dir, 'empty.tok');
+      writeFileSync(emptyPath, '   \n', { mode: 0o600 });
+      expect(() => readDaemonTokenFile(emptyPath)).toThrow(/is empty/);
+
+      const badJsonPath = join(dir, 'bad.json');
+      writeFileSync(badJsonPath, '{not valid json', { mode: 0o600 });
+      expect(() => readDaemonTokenFile(badJsonPath)).toThrow(/invalid JSON/);
+
+      const multiPath = join(dir, 'multi.tok');
+      writeFileSync(multiPath, 'tok_line1\ntok_line2\n', { mode: 0o600 });
+      expect(() => readDaemonTokenFile(multiPath)).toThrow(/single-line token/);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });
