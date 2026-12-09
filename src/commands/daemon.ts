@@ -14,6 +14,7 @@ import {
   buildValidatedDiagArgs,
   createDaemonSandboxDir,
   findExecutableOnPath,
+  parseDaemonDriverOutput,
   resolveSandboxExtraBinds,
   sanitizeDaemonEnv,
   sanitizeLogTail,
@@ -486,18 +487,62 @@ export async function runDaemonLoop(
           });
           jobsFailed += 1;
         } else {
-          await apiPost(`/api/agent/jobs/${encodeURIComponent(claimed.job.job_uid)}/complete`, {
-            api: opts.api,
-            token: opts.token,
-            body: {
-              runtime_uid: runtimeUid,
-              lease_token: claimed.lease_token,
-              status: 'completed',
-              body_text: driverRes.stdout.trim(),
-              log_tail: sanitizeLogTail(combinedLog),
-            },
-          });
-          jobsCompleted += 1;
+          const parsed = parseDaemonDriverOutput(driverRes.stdout, claimed.thread.channel);
+          if (parsed.action === 'classify_noise') {
+            try {
+              await apiPost(`/api/agent/jobs/${encodeURIComponent(claimed.job.job_uid)}/complete`, {
+                api: opts.api,
+                token: opts.token,
+                body: {
+                  runtime_uid: runtimeUid,
+                  lease_token: claimed.lease_token,
+                  status: 'completed',
+                  verdict: 'classify_noise',
+                  classification: parsed.classification,
+                  classification_reason: parsed.reason,
+                  log_tail: sanitizeLogTail(combinedLog),
+                },
+              });
+              jobsCompleted += 1;
+            } catch (verdictErr) {
+              if (
+                verdictErr instanceof ApiError &&
+                (verdictErr.status === 422 || verdictErr.status === 400)
+              ) {
+                const errMsg = sanitizeLogTail(
+                  `Noise classification verdict (${parsed.classification}) rejected by server (HTTP ${verdictErr.status}): ${verdictErr.message}`,
+                  480,
+                );
+                await apiPost(`/api/agent/jobs/${encodeURIComponent(claimed.job.job_uid)}/complete`, {
+                  api: opts.api,
+                  token: opts.token,
+                  body: {
+                    runtime_uid: runtimeUid,
+                    lease_token: claimed.lease_token,
+                    status: 'failed',
+                    error_message: errMsg,
+                    log_tail: sanitizeLogTail(`${combinedLog}\n${errMsg}`),
+                  },
+                });
+                jobsFailed += 1;
+              } else {
+                throw verdictErr;
+              }
+            }
+          } else {
+            await apiPost(`/api/agent/jobs/${encodeURIComponent(claimed.job.job_uid)}/complete`, {
+              api: opts.api,
+              token: opts.token,
+              body: {
+                runtime_uid: runtimeUid,
+                lease_token: claimed.lease_token,
+                status: 'completed',
+                body_text: parsed.bodyText,
+                log_tail: sanitizeLogTail(combinedLog),
+              },
+            });
+            jobsCompleted += 1;
+          }
         }
       } catch (jobErr) {
         const errMsg = sanitizeLogTail((jobErr as Error).message || 'Local daemon execution error', 480);

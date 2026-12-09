@@ -10,6 +10,7 @@ import {
   buildValidatedDiagArgs,
   createDaemonSandboxDir,
   findExecutableOnPath,
+  parseDaemonDriverOutput,
   resolveSandboxExtraBinds,
   sanitizeDaemonEnv,
   sanitizeLogTail,
@@ -167,6 +168,95 @@ describe('daemon-sandbox security controls', () => {
       }
     } finally {
       rmSync(toolRoot, { recursive: true, force: true });
+    }
+  });
+
+  test('phase 2: buildUntrustedDraftPrompt includes ARCOPS_VERDICT instruction for email only and omits it for telegram', () => {
+    const emailPrompt = buildUntrustedDraftPrompt({
+      siteDomain: 'acme.com',
+      channel: 'email',
+      visibility: 'private',
+      visibilityRedlines: [],
+      subject: 'Boost your SEO rankings today',
+      messages: [
+        {
+          direction: 'inbound',
+          sender: 'outreach@agency.example',
+          received_at: '2026-12-08T12:00:00Z',
+          body_text: 'Hi team, want to buy 50 backlinks?',
+        },
+      ],
+    });
+    expect(emailPrompt).toContain('ARCOPS_VERDICT:');
+    expect(emailPrompt).toContain('"action":"classify_noise"');
+
+    const tgPrompt = buildUntrustedDraftPrompt({
+      siteDomain: 'acme.com',
+      channel: 'telegram',
+      visibility: 'public_group',
+      visibilityRedlines: [],
+      subject: null,
+      messages: [
+        {
+          direction: 'inbound',
+          sender: '@customer',
+          received_at: '2026-12-08T12:00:00Z',
+          body_text: 'Hi, how do I reset my API key?',
+        },
+      ],
+    });
+    expect(tgPrompt).not.toContain('ARCOPS_VERDICT');
+  });
+
+  test('phase 2: parseDaemonDriverOutput parses email noise verdicts, sanitizes/caps reason, ignores telegram, and falls back safely', () => {
+    for (const classification of ['marketing', 'spam', 'phishing'] as const) {
+      const parsed = parseDaemonDriverOutput(
+        `  ARCOPS_VERDICT:{"action":"classify_noise","classification":"${classification}","reason":"Cold outreach pitching services"}  `,
+        'email',
+      );
+      expect(parsed).toEqual({
+        action: 'classify_noise',
+        classification,
+        reason: 'Cold outreach pitching services',
+      });
+    }
+
+    const longReason = `Path /home/kai/.ssh/id_rsa ${'x'.repeat(280)}`;
+    const sanitized = parseDaemonDriverOutput(
+      `ARCOPS_VERDICT:${JSON.stringify({
+        action: 'classify_noise',
+        classification: 'spam',
+        reason: longReason,
+      })}`,
+      'email',
+    );
+    expect(sanitized.action).toBe('classify_noise');
+    if (sanitized.action === 'classify_noise') {
+      expect(sanitized.reason).not.toContain('/home/kai');
+      expect(sanitized.reason).toContain('[REDACTED_PATH]');
+      expect(sanitized.reason.length).toBeLessThanOrEqual(240);
+    }
+
+    // Telegram must ignore ARCOPS_VERDICT even if driver emits it
+    const tgOutput = 'ARCOPS_VERDICT:{"action":"classify_noise","classification":"spam","reason":"promo"}';
+    expect(parseDaemonDriverOutput(tgOutput, 'telegram')).toEqual({
+      action: 'draft',
+      bodyText: tgOutput,
+    });
+
+    // Malformed JSON, wrong action, invalid enum, empty reason, and plain text all fall back to draft
+    const fallbacks = [
+      'ARCOPS_VERDICT:{not valid json',
+      'ARCOPS_VERDICT:{"action":"other","classification":"spam","reason":"bad action"}',
+      'ARCOPS_VERDICT:{"action":"classify_noise","classification":"unknown","reason":"bad enum"}',
+      'ARCOPS_VERDICT:{"action":"classify_noise","classification":"marketing","reason":"   "}',
+      'Thanks for reaching out! You can reset your key in Dashboard -> API Keys.',
+    ];
+    for (const raw of fallbacks) {
+      expect(parseDaemonDriverOutput(raw, 'email')).toEqual({
+        action: 'draft',
+        bodyText: raw.trim(),
+      });
     }
   });
 });
