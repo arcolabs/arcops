@@ -366,6 +366,7 @@ export function buildDriverCommand(opts: {
           '{"mcpServers":{}}',
           '--settings',
           opts.settingsPath,
+          '--',
           opts.prompt,
         ]
       : [executable, 'exec', '--sandbox', 'read-only', '--skip-git-repo-check', opts.prompt];
