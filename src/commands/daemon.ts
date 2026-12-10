@@ -13,11 +13,13 @@ import {
   buildUntrustedDraftPrompt,
   buildValidatedDiagArgs,
   createDaemonSandboxDir,
+  downloadAndStageJobAttachments,
   findExecutableOnPath,
   parseDaemonDriverOutput,
   resolveSandboxExtraBinds,
   sanitizeDaemonEnv,
   sanitizeLogTail,
+  type ClaimedJobAttachmentRef,
   type DaemonDriver,
   type DaemonSandboxMode,
 } from '../lib/daemon-sandbox';
@@ -54,6 +56,7 @@ export interface ClaimedJobEnvelope {
     body_text?: string | null;
     snippet?: string | null;
     received_at: string;
+    attachments?: ClaimedJobAttachmentRef[];
   }>;
   context: Record<string, unknown> | null;
   fact_sheet: unknown;
@@ -260,6 +263,77 @@ export interface DaemonLoopDeps {
   execFn?: CommandExecFn;
   whichFn?: (bin: string) => string | null;
   skipSandboxProbe?: boolean;
+  transientRetryBaseMs?: number;
+  transientRetryMaxMs?: number;
+  maxConsecutiveTransientErrors?: number;
+  jitterFn?: () => number;
+  attachmentTimeoutMs?: number;
+  attachmentFetchFn?: typeof fetch;
+}
+
+export function isTransientDaemonError(err: unknown): boolean {
+  if (err instanceof ApiError) {
+    if (err.kind === 'network' || err.kind === 'timeout') return true;
+    if (err.status === 408 || err.status === 429) return true;
+    if (err.status >= 500 && err.status < 600) return true;
+    return false;
+  }
+  return false;
+}
+
+function isFatalAuthApiError(err: unknown): boolean {
+  return err instanceof ApiError && (err.status === 401 || err.status === 403);
+}
+
+export function computeDaemonBackoffMs(
+  attempt: number,
+  opts: { baseMs?: number; maxMs?: number; jitterFn?: () => number } = {},
+): number {
+  const baseMs = Math.max(1, opts.baseMs ?? 1000);
+  const maxMs = Math.max(baseMs, opts.maxMs ?? 60_000);
+  const exp = Math.min(maxMs, baseMs * 2 ** Math.max(0, attempt - 1));
+  const jitterFn = opts.jitterFn ?? Math.random;
+  const r = Math.min(1, Math.max(0, jitterFn()));
+  return Math.max(1, Math.round(exp * (0.5 + 0.5 * r)));
+}
+
+async function withDaemonTransientRetry<T>(
+  label: string,
+  fn: () => Promise<T>,
+  opts: {
+    maxRetries: number;
+    baseMs: number;
+    maxMs: number;
+    jitterFn?: () => number;
+    signal?: AbortSignal;
+  },
+): Promise<T> {
+  let transientCount = 0;
+  for (;;) {
+    try {
+      return await fn();
+    } catch (err) {
+      if (!isTransientDaemonError(err) || opts.signal?.aborted) {
+        throw err;
+      }
+      transientCount += 1;
+      if (transientCount > opts.maxRetries) {
+        throw err;
+      }
+      const backoffMs = computeDaemonBackoffMs(transientCount, {
+        baseMs: opts.baseMs,
+        maxMs: opts.maxMs,
+        jitterFn: opts.jitterFn,
+      });
+      warn(
+        `Transient error in ${label} (${(err as Error).message}); retrying in ${backoffMs}ms (${transientCount}/${opts.maxRetries}).`,
+      );
+      await sleepAbortable(backoffMs, opts.signal);
+      if (opts.signal?.aborted) {
+        throw err;
+      }
+    }
+  }
 }
 
 export interface DaemonRunSummary {
@@ -293,12 +367,28 @@ export async function runDaemonLoop(
 ): Promise<DaemonRunSummary> {
   const execFn = deps.execFn ?? defaultExecCommand;
   const whichFn = deps.whichFn ?? ((bin: string) => findExecutableOnPath(bin));
+  const retryBaseMs = deps.transientRetryBaseMs ?? 1000;
+  const retryMaxMs = deps.transientRetryMaxMs ?? 60_000;
+  const maxConsecutiveTransientErrors =
+    deps.maxConsecutiveTransientErrors ?? (opts.once ? 4 : 12);
+  const jitterFn = deps.jitterFn ?? Math.random;
 
-  const scopeCheck = await verifyRuntimeTokenScope({
-    api: opts.api,
-    token: opts.token,
-    allowNonRuntimeKey: opts.allowNonRuntimeKey,
-  });
+  const scopeCheck = await withDaemonTransientRetry(
+    'verify runtime token scope',
+    () =>
+      verifyRuntimeTokenScope({
+        api: opts.api,
+        token: opts.token,
+        allowNonRuntimeKey: opts.allowNonRuntimeKey,
+      }),
+    {
+      maxRetries: maxConsecutiveTransientErrors,
+      baseMs: retryBaseMs,
+      maxMs: retryMaxMs,
+      jitterFn,
+      signal: opts.signal,
+    },
+  );
 
   const { driver, driverPath } = resolveDriverSelection(opts.driver, whichFn);
   const { useBwrap, extraRoBinds } = await resolveSandboxConfig({
@@ -324,28 +414,82 @@ export async function runDaemonLoop(
     });
   };
 
-  await sendHeartbeat('online');
+  await withDaemonTransientRetry('initial online heartbeat', () => sendHeartbeat('online'), {
+    maxRetries: maxConsecutiveTransientErrors,
+    baseMs: retryBaseMs,
+    maxMs: retryMaxMs,
+    jitterFn,
+    signal: opts.signal,
+  });
 
   let jobsProcessed = 0;
   let jobsCompleted = 0;
   let jobsFailed = 0;
+  let consecutiveTransientErrors = 0;
+
+  const postJobComplete = (jobUid: string, body: Record<string, unknown>) =>
+    withDaemonTransientRetry(
+      `complete job ${jobUid}`,
+      () =>
+        apiPost(`/api/agent/jobs/${encodeURIComponent(jobUid)}/complete`, {
+          api: opts.api,
+          token: opts.token,
+          body,
+        }),
+      {
+        maxRetries: Math.min(maxConsecutiveTransientErrors, 4),
+        baseMs: retryBaseMs,
+        maxMs: retryMaxMs,
+        jitterFn,
+        signal: opts.signal,
+      },
+    );
 
   try {
     while (!opts.signal?.aborted) {
-      const claimRes = await apiPost<{ claimed: ClaimedJobEnvelope | null }>(
-        '/api/agent/jobs/claim',
-        {
-          api: opts.api,
-          token: opts.token,
-          body: { runtime_uid: runtimeUid, lease_seconds: 300 },
-        },
-      );
+      let claimRes: { claimed: ClaimedJobEnvelope | null };
+      try {
+        claimRes = await apiPost<{ claimed: ClaimedJobEnvelope | null }>(
+          '/api/agent/jobs/claim',
+          {
+            api: opts.api,
+            token: opts.token,
+            body: { runtime_uid: runtimeUid, lease_seconds: 300 },
+          },
+        );
+        consecutiveTransientErrors = 0;
+      } catch (claimErr) {
+        if (!isTransientDaemonError(claimErr)) {
+          throw claimErr;
+        }
+        consecutiveTransientErrors += 1;
+        if (consecutiveTransientErrors > maxConsecutiveTransientErrors) {
+          throw claimErr;
+        }
+        const backoffMs = computeDaemonBackoffMs(consecutiveTransientErrors, {
+          baseMs: retryBaseMs,
+          maxMs: retryMaxMs,
+          jitterFn,
+        });
+        warn(
+          `Transient error polling /api/agent/jobs/claim (${(claimErr as Error).message}); retrying in ${backoffMs}ms (${consecutiveTransientErrors}/${maxConsecutiveTransientErrors}).`,
+        );
+        await sleepAbortable(backoffMs, opts.signal);
+        continue;
+      }
 
       if (!claimRes.claimed) {
         if (opts.once) break;
         await sleepAbortable(opts.pollMs, opts.signal);
         if (!opts.signal?.aborted) {
-          await sendHeartbeat('online').catch(() => {});
+          try {
+            await sendHeartbeat('online');
+          } catch (hbErr) {
+            if (!isTransientDaemonError(hbErr)) {
+              throw hbErr;
+            }
+            warn(`Transient heartbeat error (${(hbErr as Error).message}); continuing.`);
+          }
         }
         continue;
       }
@@ -357,16 +501,12 @@ export async function runDaemonLoop(
         assertAllowedJobKind(claimed.job.kind);
       } catch (kindErr) {
         const msg = sanitizeLogTail((kindErr as Error).message, 500);
-        await apiPost(`/api/agent/jobs/${encodeURIComponent(claimed.job.job_uid)}/complete`, {
-          api: opts.api,
-          token: opts.token,
-          body: {
-            runtime_uid: runtimeUid,
-            lease_token: claimed.lease_token,
-            status: 'failed',
-            error_message: msg,
-            log_tail: msg,
-          },
+        await postJobComplete(claimed.job.job_uid, {
+          runtime_uid: runtimeUid,
+          lease_token: claimed.lease_token,
+          status: 'failed',
+          error_message: msg,
+          log_tail: msg,
         });
         jobsFailed += 1;
         if (opts.once) break;
@@ -424,6 +564,28 @@ export async function runDaemonLoop(
           }
         }
 
+        const stagedAttachments = await downloadAndStageJobAttachments({
+          api: opts.api,
+          token: opts.token,
+          runtimeUid,
+          leaseToken: claimed.lease_token,
+          sandboxDir: sandbox.sandboxDir,
+          messages: claimed.messages,
+          timeoutMs: deps.attachmentTimeoutMs,
+          signal: opts.signal,
+          fetchFn: deps.attachmentFetchFn,
+        });
+        if (opts.signal?.aborted) {
+          break;
+        }
+        if (stagedAttachments.downloaded.length > 0 || stagedAttachments.failed.length > 0) {
+          const summaryMsg = `Attachments: downloaded=${stagedAttachments.downloaded.length}, skipped_or_failed=${stagedAttachments.failed.length}`;
+          combinedLog += `${summaryMsg}\n`;
+          for (const f of stagedAttachments.failed) {
+            warn(`Attachment ${f.id} not staged (${f.reason}).`);
+          }
+        }
+
         const prompt = buildUntrustedDraftPrompt({
           siteDomain: claimed.site.domain,
           channel: claimed.thread.channel,
@@ -431,12 +593,16 @@ export async function runDaemonLoop(
           visibilityRedlines: claimed.visibility_redlines ?? [],
           subject: claimed.thread.subject,
           messages: claimed.messages.map((m) => ({
+            id: m.id,
             direction: m.direction,
             sender: m.from_email ?? m.sender_handle ?? m.from_name ?? null,
             received_at: m.received_at,
             body_text: m.body_text ?? null,
             snippet: m.snippet ?? null,
+            attachments: m.attachments,
           })),
+          downloadedAttachments: stagedAttachments.downloaded,
+          failedAttachments: stagedAttachments.failed,
           diagOutput,
         });
 
@@ -448,17 +614,24 @@ export async function runDaemonLoop(
           settingsPath: sandbox.settingsPath,
           prompt,
           useBwrap,
+          attachmentsDir: stagedAttachments.attachmentsDir,
+          attachmentPaths: stagedAttachments.downloaded.map((a) => a.local_path),
         });
 
-        await apiPost(`/api/agent/jobs/${encodeURIComponent(claimed.job.job_uid)}/logs`, {
-          api: opts.api,
-          token: opts.token,
-          body: {
-            runtime_uid: runtimeUid,
-            lease_token: claimed.lease_token,
-            log_tail: sanitizeLogTail(`Started ${driver} sandbox run for job ${claimed.job.job_uid}`),
-          },
-        });
+        try {
+          await apiPost(`/api/agent/jobs/${encodeURIComponent(claimed.job.job_uid)}/logs`, {
+            api: opts.api,
+            token: opts.token,
+            body: {
+              runtime_uid: runtimeUid,
+              lease_token: claimed.lease_token,
+              log_tail: sanitizeLogTail(`Started ${driver} sandbox run for job ${claimed.job.job_uid}`),
+            },
+          });
+        } catch (logErr) {
+          if (!isTransientDaemonError(logErr)) throw logErr;
+          warn(`Transient job log update error (${(logErr as Error).message}); continuing job.`);
+        }
 
         const driverRes = await execFn({
           cmd: invocation.cmd,
@@ -474,34 +647,26 @@ export async function runDaemonLoop(
               `Driver ${driver} exited with code ${driverRes.code} without draft output.`,
             480,
           );
-          await apiPost(`/api/agent/jobs/${encodeURIComponent(claimed.job.job_uid)}/complete`, {
-            api: opts.api,
-            token: opts.token,
-            body: {
-              runtime_uid: runtimeUid,
-              lease_token: claimed.lease_token,
-              status: 'failed',
-              error_message: errMsg,
-              log_tail: sanitizeLogTail(combinedLog),
-            },
+          await postJobComplete(claimed.job.job_uid, {
+            runtime_uid: runtimeUid,
+            lease_token: claimed.lease_token,
+            status: 'failed',
+            error_message: errMsg,
+            log_tail: sanitizeLogTail(combinedLog),
           });
           jobsFailed += 1;
         } else {
           const parsed = parseDaemonDriverOutput(driverRes.stdout, claimed.thread.channel);
           if (parsed.action === 'classify_noise') {
             try {
-              await apiPost(`/api/agent/jobs/${encodeURIComponent(claimed.job.job_uid)}/complete`, {
-                api: opts.api,
-                token: opts.token,
-                body: {
-                  runtime_uid: runtimeUid,
-                  lease_token: claimed.lease_token,
-                  status: 'completed',
-                  verdict: 'classify_noise',
-                  classification: parsed.classification,
-                  classification_reason: parsed.reason,
-                  log_tail: sanitizeLogTail(combinedLog),
-                },
+              await postJobComplete(claimed.job.job_uid, {
+                runtime_uid: runtimeUid,
+                lease_token: claimed.lease_token,
+                status: 'completed',
+                verdict: 'classify_noise',
+                classification: parsed.classification,
+                classification_reason: parsed.reason,
+                log_tail: sanitizeLogTail(combinedLog),
               });
               jobsCompleted += 1;
             } catch (verdictErr) {
@@ -513,16 +678,12 @@ export async function runDaemonLoop(
                   `Noise classification verdict (${parsed.classification}) rejected by server (HTTP ${verdictErr.status}): ${verdictErr.message}`,
                   480,
                 );
-                await apiPost(`/api/agent/jobs/${encodeURIComponent(claimed.job.job_uid)}/complete`, {
-                  api: opts.api,
-                  token: opts.token,
-                  body: {
-                    runtime_uid: runtimeUid,
-                    lease_token: claimed.lease_token,
-                    status: 'failed',
-                    error_message: errMsg,
-                    log_tail: sanitizeLogTail(`${combinedLog}\n${errMsg}`),
-                  },
+                await postJobComplete(claimed.job.job_uid, {
+                  runtime_uid: runtimeUid,
+                  lease_token: claimed.lease_token,
+                  status: 'failed',
+                  error_message: errMsg,
+                  log_tail: sanitizeLogTail(`${combinedLog}\n${errMsg}`),
                 });
                 jobsFailed += 1;
               } else {
@@ -530,21 +691,20 @@ export async function runDaemonLoop(
               }
             }
           } else {
-            await apiPost(`/api/agent/jobs/${encodeURIComponent(claimed.job.job_uid)}/complete`, {
-              api: opts.api,
-              token: opts.token,
-              body: {
-                runtime_uid: runtimeUid,
-                lease_token: claimed.lease_token,
-                status: 'completed',
-                body_text: parsed.bodyText,
-                log_tail: sanitizeLogTail(combinedLog),
-              },
+            await postJobComplete(claimed.job.job_uid, {
+              runtime_uid: runtimeUid,
+              lease_token: claimed.lease_token,
+              status: 'completed',
+              body_text: parsed.bodyText,
+              log_tail: sanitizeLogTail(combinedLog),
             });
             jobsCompleted += 1;
           }
         }
       } catch (jobErr) {
+        if (isFatalAuthApiError(jobErr)) {
+          throw jobErr;
+        }
         const errMsg = sanitizeLogTail((jobErr as Error).message || 'Local daemon execution error', 480);
         await apiPost(`/api/agent/jobs/${encodeURIComponent(claimed.job.job_uid)}/complete`, {
           api: opts.api,

@@ -1,9 +1,13 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test';
-import { chmodSync, existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import net from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { ApiError } from '../api';
 import {
+  computeDaemonBackoffMs,
   defaultExecCommand,
+  isTransientDaemonError,
   readDaemonTokenFile,
   resolveSandboxConfig,
   runDaemonLoop,
@@ -21,6 +25,10 @@ let baseUrl: string;
 let calls: RecordedApiCall[] = [];
 let sitesStatus = 403;
 let queuedClaims: Array<Record<string, unknown>> = [];
+let sitesHandler: (() => Response | null) | null = null;
+let heartbeatHandler: ((body: Record<string, unknown> | null) => Response | null) | null = null;
+let claimHandler: ((body: Record<string, unknown> | null) => Response | null) | null = null;
+let attachmentHandler: ((req: Request, pathname: string) => Response | null) | null = null;
 let completeHandler: ((body: Record<string, unknown> | null, pathname: string) => Response | null) | null = null;
 
 beforeAll(() => {
@@ -36,6 +44,10 @@ beforeAll(() => {
       calls.push({ method: req.method, pathname: url.pathname, body });
 
       if (url.pathname === '/api/sites' && req.method === 'GET') {
+        if (sitesHandler) {
+          const custom = sitesHandler();
+          if (custom) return custom;
+        }
         if (sitesStatus === 200) {
           return Response.json({ sites: [{ id: 1, domain: 'example.com' }] });
         }
@@ -46,16 +58,32 @@ beforeAll(() => {
       }
 
       if (url.pathname === '/api/agent/runtimes/heartbeat' && req.method === 'POST') {
+        if (heartbeatHandler) {
+          const custom = heartbeatHandler(body);
+          if (custom) return custom;
+        }
         return Response.json({ runtime: { runtime_uid: body?.runtime_uid, status: body?.status } });
       }
 
       if (url.pathname === '/api/agent/jobs/claim' && req.method === 'POST') {
+        if (claimHandler) {
+          const custom = claimHandler(body);
+          if (custom) return custom;
+        }
         const next = queuedClaims.shift() ?? null;
         return Response.json({ claimed: next });
       }
 
       if (url.pathname.endsWith('/logs') && req.method === 'POST') {
         return Response.json({ job: { status: 'running' } });
+      }
+
+      if (url.pathname.includes('/attachments/') && req.method === 'GET') {
+        if (attachmentHandler) {
+          const custom = attachmentHandler(req, url.pathname);
+          if (custom) return custom;
+        }
+        return Response.json({ error: { code: 'attachment_not_found', message: 'Not found' } }, { status: 404 });
       }
 
       if (url.pathname.endsWith('/complete') && req.method === 'POST') {
@@ -80,6 +108,10 @@ beforeEach(() => {
   calls = [];
   sitesStatus = 403;
   queuedClaims = [];
+  sitesHandler = null;
+  heartbeatHandler = null;
+  claimHandler = null;
+  attachmentHandler = null;
   completeHandler = null;
 });
 
@@ -634,5 +666,490 @@ describe('arcops daemon command & all 5 threat-model controls', () => {
     const completeAfter = calls.find((c) => c.pathname === '/api/agent/jobs/job_after_422/complete');
     expect(completeAfter?.body?.status).toBe('completed');
     expect(completeAfter?.body?.body_text).toBe('You can rotate your API key in Settings -> API Keys.');
+  });
+});
+
+function startTransientDropProxy(
+  upstreamPort: number,
+  opts: { dropConn?: (connIndex: number) => boolean; dropFirstRequestPath?: string },
+): Promise<{ base: string; droppedCount: () => number; close: () => Promise<void> }> {
+  let dropped = 0;
+  let pathDropped = false;
+  let connIndex = 0;
+  const sockets = new Set<net.Socket>();
+  const proxy = net.createServer((client) => {
+    sockets.add(client);
+    client.on('close', () => sockets.delete(client));
+    client.on('error', () => {});
+    connIndex += 1;
+    if (opts.dropConn?.(connIndex)) {
+      dropped += 1;
+      client.destroy();
+      return;
+    }
+    const upstream = net.connect(upstreamPort, '127.0.0.1');
+    sockets.add(upstream);
+    upstream.on('close', () => sockets.delete(upstream));
+    upstream.on('error', () => client.destroy());
+    client.on('data', (chunk) => {
+      if (
+        opts.dropFirstRequestPath &&
+        !pathDropped &&
+        chunk.toString('utf8').includes(opts.dropFirstRequestPath)
+      ) {
+        pathDropped = true;
+        dropped += 1;
+        upstream.destroy();
+        client.destroy();
+        return;
+      }
+      if (!upstream.destroyed) upstream.write(chunk);
+    });
+    upstream.pipe(client);
+  });
+  return new Promise((resolvePromise) => {
+    proxy.listen(0, '127.0.0.1', () => {
+      const port = (proxy.address() as net.AddressInfo).port;
+      resolvePromise({
+        base: `http://127.0.0.1:${port}`,
+        droppedCount: () => dropped,
+        close: () =>
+          new Promise((res) => {
+            for (const s of sockets) s.destroy();
+            proxy.close(() => res());
+          }),
+      });
+    });
+  });
+}
+
+describe('daemon transient network & 5xx resilience', () => {
+  test('classifies transient network/timeout/429/5xx errors vs fatal 4xx/intercept/config errors', () => {
+    expect(isTransientDaemonError(new ApiError(0, 'fetch failed (ECONNRESET)', { kind: 'network' }))).toBe(true);
+    expect(isTransientDaemonError(new ApiError(0, 'fetch failed (UND_ERR_INFO)', { kind: 'network' }))).toBe(true);
+    expect(isTransientDaemonError(new ApiError(0, 'timed out', { kind: 'timeout' }))).toBe(true);
+    expect(isTransientDaemonError(new ApiError(408, 'Request Timeout'))).toBe(true);
+    expect(isTransientDaemonError(new ApiError(429, 'Too Many Requests'))).toBe(true);
+    expect(isTransientDaemonError(new ApiError(500, 'Internal Server Error'))).toBe(true);
+    expect(isTransientDaemonError(new ApiError(502, 'Bad Gateway'))).toBe(true);
+    expect(isTransientDaemonError(new ApiError(503, 'Service Unavailable'))).toBe(true);
+    expect(isTransientDaemonError(new ApiError(524, 'Cloudflare Timeout'))).toBe(true);
+
+    expect(isTransientDaemonError(new ApiError(401, 'Unauthorized'))).toBe(false);
+    expect(isTransientDaemonError(new ApiError(403, 'Forbidden'))).toBe(false);
+    expect(isTransientDaemonError(new ApiError(404, 'Not Found'))).toBe(false);
+    expect(isTransientDaemonError(new ApiError(422, 'Unprocessable'))).toBe(false);
+    expect(isTransientDaemonError(new ApiError(302, 'Redirect', { kind: 'intercept' }))).toBe(false);
+    expect(isTransientDaemonError(new ApiError(200, 'Bad JSON', { kind: 'parse' }))).toBe(false);
+    expect(isTransientDaemonError(new Error('Refused to start daemon with a non-agent_runtime API key'))).toBe(false);
+  });
+
+  test('computeDaemonBackoffMs scales exponentially with jitter and respects maxMs cap', () => {
+    expect(computeDaemonBackoffMs(1, { baseMs: 1000, maxMs: 60_000, jitterFn: () => 0 })).toBe(500);
+    expect(computeDaemonBackoffMs(1, { baseMs: 1000, maxMs: 60_000, jitterFn: () => 1 })).toBe(1000);
+    expect(computeDaemonBackoffMs(2, { baseMs: 1000, maxMs: 60_000, jitterFn: () => 1 })).toBe(2000);
+    expect(computeDaemonBackoffMs(4, { baseMs: 1000, maxMs: 60_000, jitterFn: () => 0.5 })).toBe(6000);
+    expect(computeDaemonBackoffMs(10, { baseMs: 1000, maxMs: 60_000, jitterFn: () => 1 })).toBe(60_000);
+    expect(computeDaemonBackoffMs(10, { baseMs: 1000, maxMs: 60_000, jitterFn: () => 0 })).toBe(30_000);
+  });
+
+  test('survives transient socket drops (ECONNRESET) and 502/503 on claim, startup, and complete without exiting', async () => {
+    const controller = new AbortController();
+    let sitesHits = 0;
+    sitesHandler = () => {
+      sitesHits += 1;
+      if (sitesHits === 1) {
+        return new Response('Bad Gateway', { status: 502 });
+      }
+      return null;
+    };
+
+    let hbHits = 0;
+    heartbeatHandler = (body) => {
+      hbHits += 1;
+      if (hbHits === 1 && body?.status === 'online') {
+        return Response.json({ error: { code: 'bad_gateway', message: 'upstream restarting' } }, { status: 503 });
+      }
+      return null;
+    };
+
+    let claimHits = 0;
+    claimHandler = () => {
+      claimHits += 1;
+      if (claimHits <= 2) {
+        return Response.json({ error: { code: 'service_unavailable', message: 'redeploying' } }, { status: 503 });
+      }
+      return null;
+    };
+
+    let completeHits = 0;
+    completeHandler = (_body, pathname) => {
+      if (pathname === '/api/agent/jobs/job_resilient/complete') {
+        completeHits += 1;
+        if (completeHits === 1) {
+          return new Response('Gateway Timeout', { status: 504 });
+        }
+        controller.abort();
+      }
+      return null;
+    };
+
+    queuedClaims.push({
+      job: { id: 42, job_uid: 'job_resilient', site_id: 1, thread_id: 77, kind: 'draft_reply' },
+      lease_token: 'lease_resilient',
+      site: { id: 1, name: 'Acme', domain: 'acme.com' },
+      thread: {
+        id: 77,
+        site_id: 1,
+        channel: 'email',
+        visibility: 'private',
+        subject: 'Help',
+        status: 'open',
+        tg_user_id: null,
+        tg_username: null,
+        tg_verified: null,
+        participant_emails: ['u@example.com'],
+      },
+      messages: [
+        {
+          id: 1,
+          direction: 'inbound',
+          from_email: 'u@example.com',
+          subject: 'Help',
+          body_text: 'Where is my key?',
+          received_at: '2026-12-10T00:00:00Z',
+        },
+      ],
+      context: null,
+      fact_sheet: { derived: [], policies: [], has_stale_policies: false },
+      visibility_redlines: [],
+    });
+
+    // Drop the TCP socket on the very first POST /api/agent/jobs/claim to exercise real ECONNRESET / socket interruption,
+    // then return two HTTP 503s before returning the claimed job.
+    const proxy = await startTransientDropProxy(server.port!, {
+      dropFirstRequestPath: 'POST /api/agent/jobs/claim',
+    });
+    try {
+      const summary = await runDaemonLoop(
+        {
+          api: proxy.base,
+          token: 'ts_agent_runtime_token',
+          once: false,
+          driver: 'claude',
+          pollMs: 10,
+          sandbox: 'none',
+          allowNonRuntimeKey: false,
+          runtimeUid: 'daemon-test-resilient',
+          signal: controller.signal,
+        },
+        {
+          whichFn: () => '/usr/bin/claude',
+          execFn: async () => ({ code: 0, stdout: 'Here is how to find your key.', stderr: '' }),
+          transientRetryBaseMs: 5,
+          transientRetryMaxMs: 20,
+          maxConsecutiveTransientErrors: 4,
+          jitterFn: () => 0.5,
+        },
+      );
+
+      expect(summary.jobs_processed).toBe(1);
+      expect(summary.jobs_completed).toBe(1);
+      expect(summary.jobs_failed).toBe(0);
+      expect(proxy.droppedCount()).toBe(1);
+      expect(sitesHits).toBe(2);
+      expect(hbHits).toBeGreaterThanOrEqual(2);
+      expect(claimHits).toBe(3); // 2 HTTP 503s + 1 success (socket drop on conn #5 happened before HTTP)
+      expect(completeHits).toBe(2); // 1 HTTP 504 + 1 success
+    } finally {
+      await proxy.close();
+    }
+  });
+
+  test('resets consecutive transient error streak after a successful poll and exits when streak exceeds bound', async () => {
+    let claimCount = 0;
+    claimHandler = () => {
+      claimCount += 1;
+      // Streak 1: 2 transient errors -> succeeds on 3rd (resets streak)
+      if (claimCount <= 2) {
+        return new Response('Bad Gateway', { status: 502 });
+      }
+      if (claimCount === 3) {
+        return Response.json({ claimed: null });
+      }
+      // Streak 2: persistent 503s until bound (maxConsecutiveTransientErrors=2 -> 3rd error throws)
+      return new Response('Service Unavailable', { status: 503 });
+    };
+
+    await expect(
+      runDaemonLoop(
+        {
+          api: baseUrl,
+          token: 'ts_agent_runtime_token',
+          once: false,
+          driver: 'claude',
+          pollMs: 5,
+          sandbox: 'none',
+          allowNonRuntimeKey: false,
+          runtimeUid: 'daemon-test-bounded',
+        },
+        {
+          whichFn: () => '/usr/bin/claude',
+          transientRetryBaseMs: 5,
+          transientRetryMaxMs: 10,
+          maxConsecutiveTransientErrors: 2,
+          jitterFn: () => 0.5,
+        },
+      ),
+    ).rejects.toThrow(/status 503|Service Unavailable/);
+
+    // 2 errors + 1 reset success + 3 errors (1st, 2nd retried, 3rd exceeds max=2) = 6 claim calls total
+    expect(claimCount).toBe(6);
+  });
+
+  test('fails fast with zero retries on fatal 401/403 auth errors during startup or polling', async () => {
+    // 1. 401 on /api/sites fails immediately (1 call, no retries)
+    sitesStatus = 401;
+    await expect(
+      runDaemonLoop(
+        {
+          api: baseUrl,
+          token: 'ts_bad_token',
+          once: false,
+          driver: 'claude',
+          pollMs: 10,
+          sandbox: 'none',
+          allowNonRuntimeKey: false,
+          runtimeUid: 'daemon-test-401-sites',
+        },
+        {
+          whichFn: () => '/usr/bin/claude',
+          transientRetryBaseMs: 5000,
+          maxConsecutiveTransientErrors: 5,
+        },
+      ),
+    ).rejects.toThrow(/Authentication failed/);
+    expect(calls.filter((c) => c.pathname === '/api/sites')).toHaveLength(1);
+
+    // 2. 403 on /api/agent/jobs/claim fails immediately (1 call, no retries)
+    calls = [];
+    sitesStatus = 403;
+    let claimAttempts = 0;
+    claimHandler = () => {
+      claimAttempts += 1;
+      return Response.json({ error: { code: 'forbidden', message: 'Runtime key revoked' } }, { status: 403 });
+    };
+    await expect(
+      runDaemonLoop(
+        {
+          api: baseUrl,
+          token: 'ts_revoked_token',
+          once: false,
+          driver: 'claude',
+          pollMs: 10,
+          sandbox: 'none',
+          allowNonRuntimeKey: false,
+          runtimeUid: 'daemon-test-403-claim',
+        },
+        {
+          whichFn: () => '/usr/bin/claude',
+          transientRetryBaseMs: 5000,
+          maxConsecutiveTransientErrors: 5,
+        },
+      ),
+    ).rejects.toThrow(/Runtime key revoked/);
+    expect(claimAttempts).toBe(1);
+  });
+});
+
+describe('daemon screenshot & attachment support (#1578)', () => {
+  test('downloads bounded image attachments read-only into sandbox, wires Read prompt, and degrades gracefully on failed attachments', async () => {
+    const pngBytes = new Uint8Array([
+      0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a,
+      0x00, 0x00, 0x00, 0x0d, 0x49, 0x48, 0x44, 0x52,
+    ]);
+
+    const seenAttachmentHeaders: Array<{ auth: string | null; uid: string | null; lease: string | null; path: string }> = [];
+    attachmentHandler = (req, pathname) => {
+      seenAttachmentHeaders.push({
+        auth: req.headers.get('authorization'),
+        uid: req.headers.get('x-arcops-runtime-uid'),
+        lease: req.headers.get('x-arcops-lease-token'),
+        path: pathname,
+      });
+      if (pathname === '/api/agent/jobs/job_att_1/attachments/tg-901-0') {
+        return new Response(pngBytes, {
+          status: 200,
+          headers: { 'content-type': 'image/png', 'content-length': String(pngBytes.byteLength) },
+        });
+      }
+      if (pathname === '/api/agent/jobs/job_att_1/attachments/tg-902-0') {
+        return Response.json(
+          { error: { code: 'attachment_unavailable', message: 'Expired upstream file' } },
+          { status: 404 },
+        );
+      }
+      return null;
+    };
+
+    queuedClaims.push({
+      job: { id: 99, job_uid: 'job_att_1', site_id: 6, thread_id: 1578, kind: 'draft_reply' },
+      lease_token: 'lease_att_secret_xyz',
+      site: { id: 6, name: 'HotAPI', domain: 'hotapi.ai' },
+      thread: {
+        id: 1578,
+        site_id: 6,
+        channel: 'telegram',
+        visibility: 'public_group',
+        subject: null,
+        status: 'open',
+        tg_user_id: 777,
+        tg_username: 'buyer',
+        tg_verified: true,
+        participant_emails: [],
+      },
+      messages: [
+        {
+          id: 901,
+          direction: 'inbound',
+          from_email: null,
+          sender_handle: '@buyer',
+          subject: null,
+          body_text: '[Photo/screenshot attached]',
+          received_at: '2026-12-10T01:00:00Z',
+          attachments: [
+            {
+              id: 'tg-901-0',
+              message_id: 901,
+              source: 'telegram',
+              kind: 'image',
+              filename: 'payment-proof.png',
+              mime_type: 'image/png',
+              size_bytes: pngBytes.byteLength,
+              disposition: 'inline',
+              is_image: true,
+              downloadable: true,
+              unavailable_reason: null,
+              download_path: '/api/agent/jobs/job_att_1/attachments/tg-901-0',
+            },
+          ],
+        },
+        {
+          id: 902,
+          direction: 'inbound',
+          from_email: null,
+          sender_handle: '@buyer',
+          subject: null,
+          body_text: '[Photo/screenshot attached]',
+          received_at: '2026-12-10T01:01:00Z',
+          attachments: [
+            {
+              id: 'tg-902-0',
+              message_id: 902,
+              source: 'telegram',
+              kind: 'image',
+              filename: 'expired.png',
+              mime_type: 'image/png',
+              size_bytes: 1200,
+              disposition: 'inline',
+              is_image: true,
+              downloadable: true,
+              unavailable_reason: null,
+              download_path: '/api/agent/jobs/job_att_1/attachments/tg-902-0',
+            },
+            {
+              id: 'tg-902-1',
+              message_id: 902,
+              source: 'telegram',
+              kind: 'video',
+              filename: 'clip.mp4',
+              mime_type: 'video/mp4',
+              size_bytes: 5_000_000,
+              disposition: 'attachment',
+              is_image: false,
+              downloadable: false,
+              unavailable_reason: 'unsupported_type',
+              download_path: null,
+            },
+          ],
+        },
+      ],
+      context: null,
+      fact_sheet: { derived: [], policies: [], has_stale_policies: false },
+      visibility_redlines: ['Public group: no private account emails.'],
+    });
+
+    let capturedSandboxDir = '';
+    let capturedPrompt = '';
+    let attachmentFileMode = 0;
+    let attachmentDirMode = 0;
+    let attachmentFileBytes = new Uint8Array(0);
+    let threadContextRaw = '';
+
+    const summary = await runDaemonLoop(
+      {
+        api: baseUrl,
+        token: 'ak_runtime_secret_999',
+        once: true,
+        driver: 'claude',
+        pollMs: 200,
+        sandbox: 'none',
+        allowNonRuntimeKey: false,
+        runtimeUid: 'daemon-test-att',
+      },
+      {
+        whichFn: () => '/usr/bin/claude',
+        execFn: async (execOpts) => {
+          capturedSandboxDir = execOpts.cwd;
+          capturedPrompt = execOpts.cmd.at(-1) ?? '';
+          threadContextRaw = readFileSync(join(execOpts.cwd, 'thread-context.json'), 'utf8');
+          const attDir = join(execOpts.cwd, 'attachments');
+          const attFile = join(attDir, 'att-1-tg-901-0.png');
+          attachmentDirMode = statSync(attDir).mode & 0o777;
+          attachmentFileMode = statSync(attFile).mode & 0o777;
+          attachmentFileBytes = new Uint8Array(readFileSync(attFile));
+          return {
+            code: 0,
+            stdout: 'Thanks for sharing the screenshot — we checked your deposit and it is now credited.',
+            stderr: '',
+          };
+        },
+      },
+    );
+
+    expect(summary.jobs_completed).toBe(1);
+    expect(summary.jobs_failed).toBe(0);
+    expect(seenAttachmentHeaders).toEqual([
+      {
+        auth: 'Bearer ak_runtime_secret_999',
+        uid: 'daemon-test-att',
+        lease: 'lease_att_secret_xyz',
+        path: '/api/agent/jobs/job_att_1/attachments/tg-901-0',
+      },
+      {
+        auth: 'Bearer ak_runtime_secret_999',
+        uid: 'daemon-test-att',
+        lease: 'lease_att_secret_xyz',
+        path: '/api/agent/jobs/job_att_1/attachments/tg-902-0',
+      },
+    ]);
+
+    // Read-only permissions & exact bytes staged, cleaned up afterwards
+    expect(attachmentDirMode).toBe(0o500);
+    expect(attachmentFileMode).toBe(0o400);
+    expect(attachmentFileBytes).toEqual(pngBytes);
+    expect(existsSync(capturedSandboxDir)).toBe(false);
+
+    // No secret leakage in prompt or sandbox files
+    expect(threadContextRaw).not.toContain('lease_att_secret_xyz');
+    expect(threadContextRaw).not.toContain('ak_runtime_secret_999');
+    expect(capturedPrompt).not.toContain('lease_att_secret_xyz');
+    expect(capturedPrompt).not.toContain('ak_runtime_secret_999');
+
+    // Prompt instructs Claude to inspect downloaded screenshot and shows unavailable markers
+    expect(capturedPrompt).toContain('./attachments/att-1-tg-901-0.png');
+    expect(capturedPrompt).toContain('Read tool');
+    expect(capturedPrompt).toContain('unavailable: http_404_attachment_unavailable');
+    expect(capturedPrompt).toContain('unavailable: unsupported_type');
   });
 });
