@@ -14,9 +14,10 @@ import { tmpdir } from 'node:os';
 import { delimiter, dirname, isAbsolute, join, resolve } from 'node:path';
 
 export const ALLOWED_JOB_KINDS = ['draft_reply'] as const;
-export type AllowedJobKind = (typeof ALLOWED_JOB_KINDS)[number];
+export const ALL_DAEMON_JOB_KINDS = ['draft_reply', 'fix_issue'] as const;
+export type AllowedJobKind = (typeof ALL_DAEMON_JOB_KINDS)[number];
 
-export type DaemonDriver = 'auto' | 'claude' | 'codex';
+export type DaemonDriver = 'auto' | 'claude' | 'codex' | 'opencode';
 export type DaemonSandboxMode = 'auto' | 'none' | 'bwrap';
 
 export const DAEMON_NOISE_CLASSIFICATIONS = ['marketing', 'spam', 'phishing'] as const;
@@ -157,12 +158,15 @@ export function resolveSandboxExtraBinds(
   return [...binds];
 }
 
-export function assertAllowedJobKind(kind: unknown): AllowedJobKind {
-  if (typeof kind === 'string' && (ALLOWED_JOB_KINDS as readonly string[]).includes(kind)) {
+export function assertAllowedJobKind(
+  kind: unknown,
+  allowedKinds: readonly string[] = ALLOWED_JOB_KINDS,
+): AllowedJobKind {
+  if (typeof kind === 'string' && allowedKinds.includes(kind)) {
     return kind as AllowedJobKind;
   }
   throw new Error(
-    `Refused unsupported agent job kind "${String(kind)}" (allowed: ${ALLOWED_JOB_KINDS.join(', ')}).`,
+    `Refused unsupported agent job kind "${String(kind)}" (allowed: ${allowedKinds.join(', ')}).`,
   );
 }
 
@@ -384,7 +388,7 @@ async function readResponseBytesBounded(
   return { ok: true, bytes: merged };
 }
 
-function createBoundedAbortSignal(
+export function createBoundedAbortSignal(
   timeoutMs: number,
   parentSignal?: AbortSignal,
 ): { signal: AbortSignal; cleanup: () => void; didTimeout: () => boolean } {
@@ -984,15 +988,24 @@ export function buildDriverCommand(opts: {
           '--',
           opts.prompt,
         ]
-      : [
-          executable,
-          'exec',
-          '--sandbox',
-          'read-only',
-          '--skip-git-repo-check',
-          ...codexImageArgs,
-          opts.prompt,
-        ];
+      : opts.driver === 'opencode'
+        ? [
+            executable,
+            'run',
+            '--format',
+            'default',
+            '--',
+            opts.prompt,
+          ]
+        : [
+            executable,
+            'exec',
+            '--sandbox',
+            'read-only',
+            '--skip-git-repo-check',
+            ...codexImageArgs,
+            opts.prompt,
+          ];
 
   return {
     cmd: opts.useBwrap

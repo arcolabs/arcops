@@ -12,6 +12,7 @@
 import * as attribution from './attribution';
 import * as audit from './audit';
 import * as auth from './auth';
+import * as authority from './authority';
 import * as campaign from './campaign';
 import * as customer from './customer';
 import * as daemon from './daemon';
@@ -28,8 +29,10 @@ import * as org from './org';
 import * as overview from './overview';
 import * as profile from './profile';
 import * as revenue from './revenue';
+import * as seo from './seo';
 import * as site from './site';
 import * as template from './template';
+import * as tools from './tools';
 import * as traffic from './traffic';
 import * as verbsCmd from './verbs';
 import type { VerbScope } from '../verbs/registry';
@@ -391,7 +394,7 @@ export const COMMANDS: CommandDef[] = [
     flags: ['--file', '--commit', '--output'],
     examples: ['facts push acme.com --file facts.json --commit abc1234'],
     handler: (a) => facts.push(a) },
-  { path: ['daemon'], summary: 'Run sandboxed local agent daemon for draft_reply jobs',
+  { path: ['daemon'], summary: 'Run sandboxed local agent daemon for draft_reply and optional fix_issue jobs',
     flags: [
       { name: '--once', type: 'bool' },
       '--driver',
@@ -400,9 +403,19 @@ export const COMMANDS: CommandDef[] = [
       '--sandbox',
       { name: '--allow-non-runtime-key', type: 'bool' },
       '--token-file',
+      { name: '--coding', type: 'bool' },
+      { name: '--coding-only', type: 'bool' },
+      { name: '--repo', type: 'string[]' },
+      '--repos-file',
+      { name: '--max-turns', type: 'number' },
+      { name: '--coding-timeout', type: 'number' },
       '--output',
     ],
-    examples: ['daemon --once --driver auto', 'daemon --driver claude --poll-ms 5000 --sandbox auto'],
+    examples: [
+      'daemon --once --driver auto',
+      'daemon --driver claude --poll-ms 5000 --sandbox auto',
+      'daemon --coding --repo acme.com=/path/to/acme --max-turns 25',
+    ],
     handler: (a) => daemon.run(a) },
 
   // ── Ops issues (Gear 1 local agent triage & fix loop) ───────────────
@@ -440,6 +453,37 @@ export const COMMANDS: CommandDef[] = [
     flags: ['--title', '--summary', '--kind', '--severity', '--fingerprint', '--verification-mode', '--output'],
     examples: ['issue create acme.com --title "Pricing page 404" --summary "GET /pricing returned 404" --severity critical'],
     handler: (a) => issue.create(a) },
+
+  // ── Authority & SEO managed tools (Track 2) ─────────────────────────
+  { path: ['authority', 'snapshot'], summary: 'Show latest authority & backlink snapshot (pass --refresh to fetch live)',
+    positional: ['site'],
+    flags: [{ name: '--refresh', type: 'bool' }, '--output'],
+    examples: ['authority snapshot acme.com', 'authority snapshot acme.com --refresh --output json'],
+    handler: (a) => authority.snapshot(a) },
+  { path: ['authority', 'broken'], summary: 'List verified broken backlink targets from authority snapshot',
+    positional: ['site'],
+    flags: ['--output'],
+    examples: ['authority broken acme.com', 'authority broken acme.com --output json'],
+    handler: (a) => authority.broken(a) },
+  { path: ['seo', 'audit'], summary: 'Show latest site SEO audit snapshot and findings',
+    positional: ['site'],
+    flags: ['--output'],
+    examples: ['seo audit acme.com', 'seo audit acme.com --output json'],
+    handler: (a) => seo.audit(a) },
+  { path: ['seo', 'keywords'], summary: 'Research keyword demand for seed terms via ToolGateway',
+    positional: ['site'],
+    flags: ['--seeds', '--country', '--language', '--output'],
+    examples: ['seo keywords acme.com --seeds "ai video,video api" --country US --language en'],
+    handler: (a) => seo.keywords(a) },
+  { path: ['seo', 'serp'], summary: 'Inspect Google organic SERP results for queries via ToolGateway',
+    positional: ['site'],
+    flags: ['--queries', '--country', '--language', '--output'],
+    examples: ['seo serp acme.com --queries "acme pricing,acme review" --country US --language en'],
+    handler: (a) => seo.serp(a) },
+  { path: ['tools', 'usage'], summary: 'Show workspace managed tool usage and billing ledger',
+    flags: [{ name: '--days', type: 'number' }, '--output'],
+    examples: ['tools usage', 'tools usage --days 30 --output json'],
+    handler: (a) => tools.usage(a) },
 ];
 
 // Top-level noun aliases resolved by dispatch.ts without duplicating entries

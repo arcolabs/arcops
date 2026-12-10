@@ -244,7 +244,7 @@ Use `arcops issue` (alias `arcops issues`) to triage, claim, fix, and verify wor
 
 ```bash
 arcops issue ls --status attention --output json                    # 1. inspect open/attention issues
-arcops issue show <issueId> --output json                           # 2. read evidence_json & handoff_prompt
+arcops issue show <issueId>                                         # 2. read evidence, playbook steps & commands, handoff_prompt
 arcops issue claim <issueId> --label claude-maco --output json      # 3. claim before editing code
 # 4. fix the root cause in the target product repo and open a PR
 arcops issue submit <issueId> --pr <pr-url> --note "Short summary"  # 5. attach PR & trigger verification
@@ -254,6 +254,32 @@ arcops issue verify <issueId> --output json                         # 6. re-run 
 Other lifecycle verbs:
 - `arcops issue dismiss <issueId> --snooze 24 --reason "..."` — snooze (`1..720` hours) or permanently dismiss false positives.
 - `arcops issue create <site> --title "..." --summary "..." [--kind ...] [--severity ...]` — log a new issue manually or from a probe.
+
+### Coding Worktree Daemon (Gear 3)
+
+By default `arcops daemon` is support-only (`draft_reply` only). To opt a daemon into `fix_issue` jobs dispatched from the Arcops web UI, pass `--coding` and bind each allowed site domain to a local git repo (`--repo <domain>=<abs_path>` or `--repos-file <json_path>`):
+
+```bash
+arcops daemon --coding --repo acme.com=/path/to/acme --max-turns 25 --coding-timeout 900
+arcops daemon --coding --coding-only --repos-file ~/.arcops/repos.json --driver auto
+```
+
+Safety invariants:
+- `fix_issue` is disabled unless `--coding` is explicitly passed (`--coding-only` requires `--coding`).
+- Heartbeats send `bound_domains` (lowercase domains ONLY — local paths never leave the machine) and auto-detected `driver` (`claude` / `codex` / `opencode`).
+- Each `fix_issue` job runs inside an isolated temporary `git worktree` (`arcops/issue-<id>-<shortuid>`), never modifying the primary checkout, and removes the temporary worktree in `finally`.
+- Prompts instruct Draft PR creation (`gh pr create --draft`) and forbid auto-merge or deploys; `--max-turns` is capped at `50` and `--coding-timeout` at `1800`s.
+
+### Managed Authority & SEO Tools
+
+```bash
+arcops authority snapshot <site> [--refresh] [--output json|table]
+arcops authority broken <site> [--output json|table]
+arcops seo audit <site> [--output json|table]
+arcops seo keywords <site> --seeds "k1,k2" [--country US] [--language en] [--output json|table]
+arcops seo serp <site> --queries "q1,q2" [--country US] [--language en] [--output json|table]
+arcops tools usage [--days 30] [--output json|table]
+```
 
 ## Verb reference
 
@@ -425,7 +451,7 @@ The table below is generated from `src/verbs/registry.ts` - the same source `arc
 | --- | --- | --- | --- |
 | `arcops facts show` | `read` | remote | Show Product Fact Sheet (derived facts and policy cards) |
 | `arcops facts push` | `write` | remote | Push auto-derived facts from a JSON or Markdown file |
-| `arcops daemon` | `write` | local | Run sandboxed local agent daemon for draft_reply jobs |
+| `arcops daemon` | `write` | local | Run sandboxed local agent daemon for draft_reply and optional fix_issue jobs |
 
 ### Ops issues
 
@@ -438,6 +464,19 @@ The table below is generated from `src/verbs/registry.ts` - the same source `arc
 | `arcops issue verify` | `write` | remote | Run verification probe on an ops issue |
 | `arcops issue dismiss` | `write` | remote | Dismiss or snooze an ops issue |
 | `arcops issue create` | `write` | remote | Create an ops issue for a site |
+
+### Authority & SEO tools
+
+| Command | Scope | Kind | Summary |
+| --- | --- | --- | --- |
+| `arcops authority snapshot` | `read` | remote | Show latest authority & backlink snapshot (pass --refresh to fetch live) |
+| `arcops authority broken` | `read` | remote | List verified broken backlink targets from authority snapshot |
+| `arcops seo audit` | `read` | remote | Show latest site SEO audit snapshot and findings |
+| `arcops seo keywords` | `write` | remote | Research keyword demand for seed terms via ToolGateway |
+| `arcops seo serp` | `write` | remote | Inspect Google organic SERP results for queries via ToolGateway |
+| `arcops tools usage` | `read` | remote | Show workspace managed tool usage and billing ledger |
+
+**`arcops authority snapshot`**: Reads cached site authority metrics via GET /api/sites/:siteId/tools/authority, or triggers a billed/BYOK refresh via POST /api/sites/:siteId/tools/authority/refresh when --refresh is passed.
 
 <!-- END VERB REFERENCE -->
 

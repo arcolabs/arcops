@@ -617,3 +617,64 @@ describe('issue CLI API error handling', () => {
     expect(errObj.error.status).toBe(403);
   });
 });
+
+describe('issue show playbook & authority_broken_backlink kind (Phase 2)', () => {
+  test('issue show renders playbook.summary, playbook.steps, playbook.recommended_commands, and verification_hint in table mode', async () => {
+    nextResponseOverride = () =>
+      Response.json({
+        issue: {
+          ...SAMPLE_ISSUE,
+          kind: 'authority_broken_backlink',
+          playbook: {
+            summary: 'Restore or 301 redirect the broken backlink target URL.',
+            steps: [
+              'Check the target URL route in the app router.',
+              'Add a 301 redirect or restore the missing page.',
+              'Open a Draft PR and verify HTTP 200.',
+            ],
+            recommended_commands: [
+              'arcops authority broken acme.com',
+              'arcops issue verify 42',
+            ],
+            verification_hint: 'Instant HTTP probe confirms status < 400.',
+          },
+        },
+        handoff_prompt: SAMPLE_ISSUE.handoff_prompt,
+      });
+
+    const res = await runCli(['issue', 'show', '42', '--output', 'table']);
+    expect(res.code, res.stderr).toBe(0);
+    expect(res.stdout).toContain('playbook_summary');
+    expect(res.stdout).toContain('Restore or 301 redirect the broken backlink target URL.');
+    expect(res.stdout).toContain('playbook_steps');
+    expect(res.stdout).toContain('1. Check the target URL route in the app router.');
+    expect(res.stdout).toContain('2. Add a 301 redirect or restore the missing page.');
+    expect(res.stdout).toContain('playbook_commands');
+    expect(res.stdout).toContain('arcops authority broken acme.com');
+    expect(res.stdout).toContain('arcops issue verify 42');
+    expect(res.stdout).toContain('verification_hint');
+    expect(res.stdout).toContain('Instant HTTP probe confirms status < 400.');
+  });
+
+  test('issue ls and issue create accept authority_broken_backlink kind', async () => {
+    const lsRes = await runCli(['issue', 'ls', '--kind', 'authority_broken_backlink', '--output', 'json']);
+    expect(lsRes.code, lsRes.stderr).toBe(0);
+    expect(requests[0]?.searchParams.kind).toBe('authority_broken_backlink');
+
+    const createRes = await runCli([
+      'issue',
+      'create',
+      'acme.com',
+      '--title',
+      'Broken backlink /guide',
+      '--summary',
+      '12 referring domains point to /guide (404)',
+      '--kind',
+      'authority_broken_backlink',
+      '--output',
+      'json',
+    ]);
+    expect(createRes.code, createRes.stderr).toBe(0);
+    expect(requests[2]?.body).toMatchObject({ kind: 'authority_broken_backlink' });
+  });
+});
