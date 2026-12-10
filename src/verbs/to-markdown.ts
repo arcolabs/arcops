@@ -35,6 +35,7 @@ const CATEGORY_ORDER = [
   'Organizations',
   'Product identity',
   'Product facts & daemon',
+  'Ops issues',
 ] as const;
 
 export function categoryOf(v: VerbDef): string {
@@ -56,6 +57,7 @@ export function categoryOf(v: VerbDef): string {
   if (id.startsWith('org:')) return 'Organizations';
   if (id.startsWith('growth:')) return 'Product identity';
   if (id.startsWith('facts:') || id === 'daemon') return 'Product facts & daemon';
+  if (id.startsWith('issue:')) return 'Ops issues';
   return 'Other';
 }
 
