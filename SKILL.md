@@ -238,6 +238,23 @@ arcops revenue <site> --days 90 --group-by month --output json      # monthly tr
 arcops customer ls <site> --output json                             # customer list
 ```
 
+### Ops Issues (Gear 1 Local Agent Loop)
+
+Use `arcops issue` (alias `arcops issues`) to triage, claim, fix, and verify workspace ops issues detected by Arcops:
+
+```bash
+arcops issue ls --status attention --output json                    # 1. inspect open/attention issues
+arcops issue show <issueId> --output json                           # 2. read evidence_json & handoff_prompt
+arcops issue claim <issueId> --label claude-maco --output json      # 3. claim before editing code
+# 4. fix the root cause in the target product repo and open a PR
+arcops issue submit <issueId> --pr <pr-url> --note "Short summary"  # 5. attach PR & trigger verification
+arcops issue verify <issueId> --output json                         # 6. re-run probe / check verification
+```
+
+Other lifecycle verbs:
+- `arcops issue dismiss <issueId> --snooze 24 --reason "..."` — snooze (`1..720` hours) or permanently dismiss false positives.
+- `arcops issue create <site> --title "..." --summary "..." [--kind ...] [--severity ...]` — log a new issue manually or from a probe.
+
 ## Verb reference
 
 The table below is generated from `src/verbs/registry.ts` - the same source `arcops verbs --json` serializes. Run `bun run gen:skill` to regenerate after changing the registry; a drift test fails CI if they diverge. For full per-verb arguments, run `arcops <verb> --help`.
@@ -409,6 +426,18 @@ The table below is generated from `src/verbs/registry.ts` - the same source `arc
 | `arcops facts show` | `read` | remote | Show Product Fact Sheet (derived facts and policy cards) |
 | `arcops facts push` | `write` | remote | Push auto-derived facts from a JSON or Markdown file |
 | `arcops daemon` | `write` | local | Run sandboxed local agent daemon for draft_reply jobs |
+
+### Ops issues
+
+| Command | Scope | Kind | Summary |
+| --- | --- | --- | --- |
+| `arcops issue ls` | `read` | remote | List workspace ops issues |
+| `arcops issue show` | `read` | remote | Show an ops issue and its handoff prompt |
+| `arcops issue claim` | `write` | remote | Claim an ops issue for local agent work |
+| `arcops issue submit` | `write` | remote | Submit a fix (PR URL / note) for an ops issue |
+| `arcops issue verify` | `write` | remote | Run verification probe on an ops issue |
+| `arcops issue dismiss` | `write` | remote | Dismiss or snooze an ops issue |
+| `arcops issue create` | `write` | remote | Create an ops issue for a site |
 
 <!-- END VERB REFERENCE -->
 

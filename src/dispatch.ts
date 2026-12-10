@@ -1,7 +1,7 @@
 // src/dispatch.ts
 import pc from 'picocolors';
 import {
-  DISPATCH_COMMANDS, type CommandDef,
+  COMMAND_ALIASES, DISPATCH_COMMANDS, type CommandDef,
   flagName, flagType, positionalName, positionalType,
 } from './commands';
 import { error, info, emitError, colorOn } from './output';
@@ -58,23 +58,31 @@ export function parseArgv(argv: string[]): ParsedArgv {
   return { tokens, flags };
 }
 
+function normalizeCommandTokens(tokens: string[]): string[] {
+  if (tokens.length === 0) return tokens;
+  const target = COMMAND_ALIASES[tokens[0]];
+  return target ? [target, ...tokens.slice(1)] : tokens;
+}
+
 function findCommand(tokens: string[]): { cmd?: CommandDef; depth: number } {
+  const normalized = normalizeCommandTokens(tokens);
   let best: CommandDef | undefined;
   let depth = 0;
   for (const c of DISPATCH_COMMANDS) {
     const n = c.path.length;
-    if (tokens.length < n) continue;
+    if (normalized.length < n) continue;
     let match = true;
-    for (let i = 0; i < n; i++) if (tokens[i] !== c.path[i]) { match = false; break; }
+    for (let i = 0; i < n; i++) if (normalized[i] !== c.path[i]) { match = false; break; }
     if (match && n > depth) { best = c; depth = n; }
   }
   return { cmd: best, depth };
 }
 
 function listChildren(prefix: string[]): CommandDef[] {
+  const normalized = normalizeCommandTokens(prefix);
   return DISPATCH_COMMANDS.filter(c =>
-    c.path.length > prefix.length &&
-    prefix.every((t, i) => c.path[i] === t)
+    c.path.length > normalized.length &&
+    normalized.every((t, i) => c.path[i] === t)
   );
 }
 
@@ -240,6 +248,8 @@ function renderRoot(colored: boolean): string {
     out.push(`  ${c.path.join(' ').padEnd(28)} ${dim(c.summary)}${badge}`);
   }
   out.push('');
+  const aliases = Object.entries(COMMAND_ALIASES).map(([a, t]) => `${a} -> ${t}`).join(', ');
+  if (aliases) out.push(`Aliases: ${dim(aliases)}`);
   out.push(`Global flags: ${dim('--token, --api, --output text|json, --help, --version')}`);
   return out.join('\n') + '\n';
 }

@@ -23,6 +23,7 @@ import * as growth from './growth';
 import * as inbox from './inbox';
 import * as invite from './invite';
 import * as integration from './integration';
+import * as issue from './issue';
 import * as org from './org';
 import * as overview from './overview';
 import * as profile from './profile';
@@ -403,7 +404,49 @@ export const COMMANDS: CommandDef[] = [
     ],
     examples: ['daemon --once --driver auto', 'daemon --driver claude --poll-ms 5000 --sandbox auto'],
     handler: (a) => daemon.run(a) },
+
+  // ── Ops issues (Gear 1 local agent triage & fix loop) ───────────────
+  { path: ['issue', 'ls'], summary: 'List workspace ops issues',
+    flags: ['--site', '--status', '--kind', '--severity', { name: '--limit', type: 'number' }, '--output'],
+    examples: ['issue ls', 'issue ls --status attention --output json', 'issue ls --site acme.com --severity critical'],
+    handler: (a) => issue.ls(a) },
+  { path: ['issue', 'show'], summary: 'Show an ops issue and its handoff prompt',
+    positional: ['issueId'],
+    flags: ['--output'],
+    examples: ['issue show 42', 'issue show 42 --output json'],
+    handler: (a) => issue.show(a) },
+  { path: ['issue', 'claim'], summary: 'Claim an ops issue for local agent work',
+    positional: ['issueId'],
+    flags: ['--label', '--output'],
+    examples: ['issue claim 42', 'issue claim 42 --label claude-maco'],
+    handler: (a) => issue.claim(a) },
+  { path: ['issue', 'submit'], summary: 'Submit a fix (PR URL / note) for an ops issue',
+    positional: ['issueId'],
+    flags: ['--pr', '--note', { name: '--no-verify', type: 'bool' }, { name: '--resolve', type: 'bool' }, '--output'],
+    examples: ['issue submit 42 --pr https://github.com/org/repo/pull/12 --note "Fixed canonical tag"', 'issue submit 42 --resolve'],
+    handler: (a) => issue.submit(a) },
+  { path: ['issue', 'verify'], summary: 'Run verification probe on an ops issue',
+    positional: ['issueId'],
+    flags: ['--output'],
+    examples: ['issue verify 42', 'issue verify 42 --output json'],
+    handler: (a) => issue.verify(a) },
+  { path: ['issue', 'dismiss'], summary: 'Dismiss or snooze an ops issue',
+    positional: ['issueId'],
+    flags: ['--reason', { name: '--snooze', type: 'number' }, '--output'],
+    examples: ['issue dismiss 42 --snooze 24 --reason "Waiting on DNS propagation"', 'issue dismiss 42 --reason "False positive"'],
+    handler: (a) => issue.dismiss(a) },
+  { path: ['issue', 'create'], summary: 'Create an ops issue for a site',
+    positional: ['site'],
+    flags: ['--title', '--summary', '--kind', '--severity', '--fingerprint', '--verification-mode', '--output'],
+    examples: ['issue create acme.com --title "Pricing page 404" --summary "GET /pricing returned 404" --severity critical'],
+    handler: (a) => issue.create(a) },
 ];
+
+// Top-level noun aliases resolved by dispatch.ts without duplicating entries
+// in COMMANDS / VERBS / `arcops verbs --json`.
+export const COMMAND_ALIASES: Record<string, string> = {
+  issues: 'issue',
+};
 
 // ── C2/KEH-150 Phase 2 coexistence (design §6.2) ──────────────────────
 // The registry (`VERBS`) is the authoritative verb contract; the generator
