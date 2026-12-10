@@ -234,6 +234,10 @@ export function sanitizeLogTail(raw: string, maxLen = 4000): string {
     /\b(ts_[A-Za-z0-9_\-]{6,}|whsec_[A-Za-z0-9_\-]{6,}|sk_(?:live|test)_[A-Za-z0-9]{6,}|rk_(?:live|test)_[A-Za-z0-9]{6,}|ghp_[A-Za-z0-9]{10,}|xox[baprs]-[A-Za-z0-9-]{8,}|AIza[0-9A-Za-z\-_]{16,})\b/g,
     '[REDACTED_SECRET]',
   );
+  out = out.replace(
+    /\b(https?|postgres(?:ql)?|mysql|redis|mongodb(?:\+srv)?):\/\/[^/\s:@]+:[^@\s]+@/gi,
+    '$1://[REDACTED_CREDENTIALS]@',
+  );
   out = out.replace(/\/home\/[^\s'"`)\]}]+/g, '[REDACTED_PATH]');
   out = out.replace(/\/Users\/[^\s'"`)\]}]+/g, '[REDACTED_PATH]');
   out = out.replace(/~\/[^\s'"`)\]}]+/g, '[REDACTED_PATH]');

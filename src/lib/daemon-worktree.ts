@@ -444,3 +444,52 @@ export function extractCodingSummary(stdout: string, maxLen = 2000): string {
   const sanitized = sanitizeLogTail(stdout.trim(), maxLen).trim();
   return sanitized;
 }
+
+export function parseGitHubRepoSlug(urlOrRemote: string): string | null {
+  const trimmed = urlOrRemote.trim();
+  // SSH: git@github.com:owner/repo.git
+  const sshMatch = /^git@github\.com:([^/\s]+\/[^/\s]+?)(?:\.git)?\/?$/i.exec(trimmed);
+  if (sshMatch?.[1]) return sshMatch[1].toLowerCase();
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.hostname.toLowerCase() !== 'github.com') return null;
+    const parts = parsed.pathname.split('/').filter(Boolean);
+    if (parts.length < 2) return null;
+    const owner = parts[0]!;
+    const repo = parts[1]!.replace(/\.git$/i, '');
+    if (!owner || !repo) return null;
+    return `${owner}/${repo}`.toLowerCase();
+  } catch {
+    return null;
+  }
+}
+
+export async function verifyPrUrlMatchesOrigin(opts: {
+  repoPath: string;
+  prUrl: string;
+  execFn: WorktreeExecFn;
+  env: Record<string, string>;
+}): Promise<{ ok: true } | { ok: false; reason: string }> {
+  const remoteRes = await opts
+    .execFn({
+      cmd: ['git', '-C', opts.repoPath, 'remote', 'get-url', 'origin'],
+      cwd: opts.repoPath,
+      env: opts.env,
+    })
+    .catch(() => ({ code: 1, stdout: '', stderr: '' }));
+
+  if (remoteRes.code !== 0 || !remoteRes.stdout.trim()) {
+    // Local-only repository without an origin remote: allow valid PR URL format.
+    return { ok: true };
+  }
+
+  const originSlug = parseGitHubRepoSlug(remoteRes.stdout);
+  const prSlug = parseGitHubRepoSlug(opts.prUrl);
+  if (originSlug && prSlug && originSlug !== prSlug) {
+    return {
+      ok: false,
+      reason: `Extracted PR URL repo (${prSlug}) does not match configured origin repo (${originSlug}).`,
+    };
+  }
+  return { ok: true };
+}

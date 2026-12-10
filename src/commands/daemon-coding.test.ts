@@ -3,6 +3,7 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
+import { sanitizeLogTail } from '../lib/daemon-sandbox';
 import {
   assertValidBoundDomain,
   buildCodingDriverCommand,
@@ -11,6 +12,7 @@ import {
   clampCodingTimeoutSeconds,
   extractDraftPrUrl,
   parseAndValidateRepoBindings,
+  parseGitHubRepoSlug,
   sanitizeCodingEnv,
 } from '../lib/daemon-worktree';
 import { defaultExecCommand, resolveDriverSelection, runDaemonLoop } from './daemon';
@@ -567,5 +569,186 @@ describe('arcops daemon Gear 3 coding worktree execution', () => {
     const r4 = await runDaemonCli(['--coding', '--repo', 'acme.com=/tmp/repo', '--coding-timeout', '1801']);
     expect(r4.code).toBe(2);
     expect(r4.stderr).toContain('Invalid --coding-timeout');
+
+    const r5 = await runDaemonCli(['--coding', '--coding-only', '--sandbox', 'bwrap', '--repo', 'acme.com=/tmp/repo']);
+    expect(r5.code).toBe(2);
+    expect(r5.stderr).toContain('--sandbox bwrap');
+  });
+
+  test('refuses --coding with --sandbox bwrap in runDaemonLoop before sending heartbeat or claiming jobs', async () => {
+    const gitDir = createTempGitRepo();
+    try {
+      await expect(
+        runDaemonLoop(
+          {
+            api: baseUrl,
+            token: 'ak_runtime_bwrap',
+            once: true,
+            driver: 'claude',
+            pollMs: 200,
+            sandbox: 'bwrap',
+            allowNonRuntimeKey: false,
+            coding: true,
+            codingOnly: true,
+            repos: { 'acme.com': gitDir },
+            runtimeUid: 'daemon-coding-bwrap',
+          },
+          { whichFn: () => '/usr/bin/claude' },
+        ),
+      ).rejects.toThrow(/--sandbox bwrap/);
+      expect(calls).toHaveLength(0);
+    } finally {
+      rmSync(gitDir, { recursive: true, force: true });
+    }
+  });
+
+  test('marks fix_issue job failed when coding driver exits 0 without a Draft PR URL or mismatches origin repo', async () => {
+    const gitDir = createTempGitRepo();
+    execFileSync('git', ['remote', 'add', 'origin', 'https://github.com/arcolabs/acme.git'], {
+      cwd: gitDir,
+      stdio: 'ignore',
+    });
+    try {
+      // Case 1: exits 0 with explanation, no PR URL
+      queuedClaims.push({
+        job: { id: 14, job_uid: 'job_no_pr', site_id: 1, thread_id: null, issue_id: 61, kind: 'fix_issue' },
+        lease_token: 'lease_no_pr',
+        site: { id: 1, name: 'Acme', domain: 'acme.com' },
+        issue: { id: 61, title: 'Fix docs', summary: 'Check docs' },
+        fact_sheet: {},
+      });
+
+      const res1 = await runDaemonLoop(
+        {
+          api: baseUrl,
+          token: 'ak_runtime_nopr',
+          once: true,
+          driver: 'claude',
+          pollMs: 200,
+          sandbox: 'none',
+          allowNonRuntimeKey: false,
+          coding: true,
+          codingOnly: true,
+          repos: { 'acme.com': gitDir },
+          runtimeUid: 'daemon-coding-nopr',
+        },
+        {
+          whichFn: () => '/usr/bin/claude',
+          execFn: async (execOpts) => {
+            if (execOpts.cmd[0] === 'git') return defaultExecCommand(execOpts);
+            return { code: 0, stdout: 'Unable to push because gh auth is not configured.', stderr: '' };
+          },
+        },
+      );
+      expect(res1.jobs_completed).toBe(0);
+      expect(res1.jobs_failed).toBe(1);
+      const complete1 = calls.find((c) => c.pathname === '/api/agent/jobs/job_no_pr/complete');
+      expect(complete1?.body?.status).toBe('failed');
+      expect(String(complete1?.body?.error_message)).toContain('without opening a Draft PR');
+
+      // Case 2: exits 0 with a PR URL for a different repo than origin
+      calls = [];
+      queuedClaims.push({
+        job: { id: 15, job_uid: 'job_wrong_pr', site_id: 1, thread_id: null, issue_id: 62, kind: 'fix_issue' },
+        lease_token: 'lease_wrong_pr',
+        site: { id: 1, name: 'Acme', domain: 'acme.com' },
+        issue: { id: 62, title: 'Fix docs', summary: 'Check docs' },
+        fact_sheet: {},
+      });
+
+      const res2 = await runDaemonLoop(
+        {
+          api: baseUrl,
+          token: 'ak_runtime_wrongpr',
+          once: true,
+          driver: 'claude',
+          pollMs: 200,
+          sandbox: 'none',
+          allowNonRuntimeKey: false,
+          coding: true,
+          codingOnly: true,
+          repos: { 'acme.com': gitDir },
+          runtimeUid: 'daemon-coding-wrongpr',
+        },
+        {
+          whichFn: () => '/usr/bin/claude',
+          execFn: async (execOpts) => {
+            if (execOpts.cmd[0] === 'git') return defaultExecCommand(execOpts);
+            return { code: 0, stdout: 'Opened https://github.com/evil/other-repo/pull/99', stderr: '' };
+          },
+        },
+      );
+      expect(res2.jobs_completed).toBe(0);
+      expect(res2.jobs_failed).toBe(1);
+      const complete2 = calls.find((c) => c.pathname === '/api/agent/jobs/job_wrong_pr/complete');
+      expect(complete2?.body?.status).toBe('failed');
+      expect(String(complete2?.body?.error_message)).toContain('does not match configured origin repo');
+    } finally {
+      rmSync(gitDir, { recursive: true, force: true });
+    }
+  });
+
+  test('bounds coding driver timeout against claimed lease_expires_at and redacts HTTPS credentials in logs', async () => {
+    expect(parseGitHubRepoSlug('git@github.com:ArcoLabs/Arcops.git')).toBe('arcolabs/arcops');
+    expect(parseGitHubRepoSlug('https://github.com/arcolabs/arcops.git')).toBe('arcolabs/arcops');
+    expect(sanitizeLogTail('remote: https://x-access-token:ghs_secret123@github.com/a/b.git')).toBe(
+      'remote: https://[REDACTED_CREDENTIALS]@github.com/a/b.git',
+    );
+
+    const gitDir = createTempGitRepo();
+    try {
+      queuedClaims.push({
+        job: {
+          id: 16,
+          job_uid: 'job_lease_bound',
+          site_id: 1,
+          thread_id: null,
+          issue_id: 63,
+          kind: 'fix_issue',
+          lease_expires_at: new Date(Date.now() + 800).toISOString(),
+        },
+        lease_token: 'lease_bound',
+        site: { id: 1, name: 'Acme', domain: 'acme.com' },
+        issue: { id: 63, title: 'Long task', summary: 'Should stop before lease expiry' },
+        fact_sheet: {},
+      });
+
+      const summary = await runDaemonLoop(
+        {
+          api: baseUrl,
+          token: 'ak_runtime_lease',
+          once: true,
+          driver: 'claude',
+          pollMs: 200,
+          sandbox: 'none',
+          allowNonRuntimeKey: false,
+          coding: true,
+          codingOnly: true,
+          repos: { 'acme.com': gitDir },
+          codingTimeoutSeconds: 1800,
+          runtimeUid: 'daemon-coding-lease',
+        },
+        {
+          whichFn: () => '/usr/bin/claude',
+          execFn: async (execOpts) => {
+            if (execOpts.cmd[0] === 'git') return defaultExecCommand(execOpts);
+            return new Promise((res) => {
+              execOpts.signal?.addEventListener(
+                'abort',
+                () => res({ code: 143, stdout: '', stderr: 'aborted before lease expiry' }),
+                { once: true },
+              );
+            });
+          },
+        },
+      );
+
+      expect(summary.jobs_failed).toBe(1);
+      const complete = calls.find((c) => c.pathname === '/api/agent/jobs/job_lease_bound/complete');
+      expect(complete?.body?.status).toBe('failed');
+      expect(String(complete?.body?.error_message)).toContain('lease budget');
+    } finally {
+      rmSync(gitDir, { recursive: true, force: true });
+    }
   });
 });

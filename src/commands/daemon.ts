@@ -43,6 +43,7 @@ import {
   parseAndValidateRepoBindings,
   sanitizeCodingEnv,
   verifyGitWorktreePath,
+  verifyPrUrlMatchesOrigin,
   type FixIssuePayload,
   type IssuePlaybookDto,
 } from '../lib/daemon-worktree';
@@ -55,6 +56,7 @@ export interface ClaimedJobEnvelope {
     thread_id: number | null;
     issue_id?: number | null;
     kind: string;
+    lease_expires_at?: string | null;
   };
   lease_token: string;
   site: { id: number; name: string; domain: string };
@@ -128,10 +130,15 @@ export function defaultExecCommand(opts: {
     const stdoutChunks: Buffer[] = [];
     const stderrChunks: Buffer[] = [];
     let settled = false;
+    let killTimer: ReturnType<typeof setTimeout> | null = null;
 
     const finish = (code: number, extraErr?: string) => {
       if (settled) return;
       settled = true;
+      if (killTimer) {
+        clearTimeout(killTimer);
+        killTimer = null;
+      }
       opts.signal?.removeEventListener('abort', onAbort);
       const stdout = Buffer.concat(stdoutChunks).toString('utf8');
       const stderr = extraErr
@@ -145,6 +152,16 @@ export function defaultExecCommand(opts: {
         child.kill('SIGTERM');
       } catch {
         // ignore if already exited
+      }
+      if (!killTimer) {
+        killTimer = setTimeout(() => {
+          try {
+            child.kill('SIGKILL');
+          } catch {
+            // ignore if already exited
+          }
+        }, 2000);
+        killTimer.unref?.();
       }
     };
     opts.signal?.addEventListener('abort', onAbort, { once: true });
@@ -658,6 +675,8 @@ async function processFixIssueJob(opts: {
   repoMap: Map<string, string>;
   maxTurns: number;
   codingTimeoutSeconds: number;
+  claimLeaseSeconds: number;
+  jobClaimedAtMs: number;
   logFlushIntervalMs: number;
   execFn: CommandExecFn;
   signal?: AbortSignal;
@@ -690,6 +709,21 @@ async function processFixIssueJob(opts: {
   let flushTimer: ReturnType<typeof setInterval> | null = null;
   let boundedTimeout: ReturnType<typeof createBoundedAbortSignal> | null = null;
 
+  const parsedExpiryMs = claimed.job.lease_expires_at ? Date.parse(claimed.job.lease_expires_at) : NaN;
+  const leaseDeadlineMs =
+    Number.isFinite(parsedExpiryMs) && parsedExpiryMs > opts.jobClaimedAtMs
+      ? parsedExpiryMs
+      : opts.jobClaimedAtMs + opts.claimLeaseSeconds * 1000;
+  const remainingLeaseMs = Math.max(0, leaseDeadlineMs - Date.now());
+  const completionReserveMs =
+    remainingLeaseMs >= 60_000 ? 30_000 : Math.floor(remainingLeaseMs * 0.1);
+  const leaseBoundedMs = Math.max(1, remainingLeaseMs - completionReserveMs);
+  const requestedTimeoutMs = opts.codingTimeoutSeconds * 1000;
+  const effectiveTimeoutMs = Math.max(1, Math.min(requestedTimeoutMs, leaseBoundedMs));
+  const boundedByLease = leaseBoundedMs < requestedTimeoutMs;
+
+  boundedTimeout = createBoundedAbortSignal(effectiveTimeoutMs, opts.signal);
+
   try {
     worktree = await createIsolatedIssueWorktree({
       repoPath,
@@ -697,7 +731,7 @@ async function processFixIssueJob(opts: {
       jobUid: claimed.job.job_uid,
       execFn,
       env: codingEnv,
-      signal: opts.signal,
+      signal: boundedTimeout.signal,
     });
 
     const prompt = buildUntrustedFixIssuePrompt({
@@ -736,23 +770,21 @@ async function processFixIssueJob(opts: {
       warn(`Transient job log update error (${(logErr as Error).message}); continuing job.`);
     }
 
-    let lastFlushedLen = combinedLog.length;
+    let hasPendingLogUpdate = false;
     let flushing = false;
     flushTimer = setInterval(() => {
-      if (flushing || combinedLog.length <= lastFlushedLen) return;
+      if (flushing || !hasPendingLogUpdate) return;
       flushing = true;
-      const snapshotLen = combinedLog.length;
-      void sendLogTail(combinedLog)
-        .then(() => {
-          lastFlushedLen = snapshotLen;
+      hasPendingLogUpdate = false;
+      const snapshot = combinedLog;
+      void sendLogTail(snapshot)
+        .catch(() => {
+          hasPendingLogUpdate = true;
         })
-        .catch(() => {})
         .finally(() => {
           flushing = false;
         });
     }, Math.max(50, opts.logFlushIntervalMs));
-
-    boundedTimeout = createBoundedAbortSignal(opts.codingTimeoutSeconds * 1000, opts.signal);
 
     const driverRes = await execFn({
       cmd,
@@ -763,8 +795,8 @@ async function processFixIssueJob(opts: {
         combinedLog += chunk;
         if (combinedLog.length > 64_000) {
           combinedLog = combinedLog.slice(combinedLog.length - 32_000);
-          lastFlushedLen = Math.min(lastFlushedLen, combinedLog.length);
         }
+        hasPendingLogUpdate = true;
       },
     });
 
@@ -776,8 +808,11 @@ async function processFixIssueJob(opts: {
     }
 
     if (boundedTimeout.didTimeout()) {
+      const timeoutLabel = boundedByLease
+        ? `lease budget (${Math.ceil(effectiveTimeoutMs / 1000)}s before claim lease expiry)`
+        : `${opts.codingTimeoutSeconds}s`;
       const errMsg = sanitizeLogTail(
-        `Coding driver ${driver} timed out after ${opts.codingTimeoutSeconds}s.`,
+        `Coding driver ${driver} timed out after ${timeoutLabel}.`,
         480,
       );
       await opts.postJobComplete(claimed.job.job_uid, {
@@ -808,11 +843,44 @@ async function processFixIssueJob(opts: {
     }
 
     const prUrl = extractDraftPrUrl(driverRes.stdout) ?? extractDraftPrUrl(driverRes.stderr);
+    if (!prUrl) {
+      const explanation = extractCodingSummary(driverRes.stdout, 320);
+      const errMsg = sanitizeLogTail(
+        explanation
+          ? `Coding driver finished without opening a Draft PR: ${explanation}`
+          : 'Coding driver exited 0 without producing a valid Draft PR URL.',
+        480,
+      );
+      await opts.postJobComplete(claimed.job.job_uid, {
+        runtime_uid: runtimeUid,
+        lease_token: claimed.lease_token,
+        status: 'failed',
+        error_message: errMsg,
+        log_tail: sanitizeLogTail(combinedLog),
+      });
+      return 'failed';
+    }
+
+    const originCheck = await verifyPrUrlMatchesOrigin({
+      repoPath,
+      prUrl,
+      execFn,
+      env: codingEnv,
+    });
+    if (!originCheck.ok) {
+      const errMsg = sanitizeLogTail(originCheck.reason, 480);
+      await opts.postJobComplete(claimed.job.job_uid, {
+        runtime_uid: runtimeUid,
+        lease_token: claimed.lease_token,
+        status: 'failed',
+        error_message: errMsg,
+        log_tail: sanitizeLogTail(combinedLog),
+      });
+      return 'failed';
+    }
+
     const summary =
-      extractCodingSummary(driverRes.stdout) ||
-      (prUrl
-        ? `Opened Draft PR ${prUrl}`
-        : `Completed fix_issue run for issue #${claimed.issue.id}`);
+      extractCodingSummary(driverRes.stdout) || `Opened Draft PR ${prUrl}`;
 
     await opts.postJobComplete(claimed.job.job_uid, {
       runtime_uid: runtimeUid,
@@ -867,9 +935,19 @@ export async function runDaemonLoop(
   if (codingOnly && !coding) {
     throw new Error('Refused --coding-only without --coding (fix_issue requires explicit --coding opt-in).');
   }
+  if (coding && opts.sandbox === 'bwrap') {
+    throw new Error(
+      'Refused --coding with --sandbox bwrap: coding worktree runs require host git/gh credentials and cannot execute inside the read-only bwrap sandbox. Pass --sandbox auto or --sandbox none.',
+    );
+  }
 
   const maxTurns = clampCodingMaxTurns(opts.maxTurns);
   const codingTimeoutSeconds = clampCodingTimeoutSeconds(opts.codingTimeoutSeconds);
+  if (coding && codingTimeoutSeconds > 900) {
+    warn(
+      `--coding-timeout ${codingTimeoutSeconds}s exceeds server max lease (900s); coding jobs will be bounded to finish before lease expiry.`,
+    );
+  }
 
   const enabledJobKinds: AllowedJobKind[] = !coding
     ? ['draft_reply']
@@ -1040,6 +1118,7 @@ export async function runDaemonLoop(
       }
 
       const claimed = claimRes.claimed;
+      const jobClaimedAtMs = Date.now();
       jobsProcessed += 1;
 
       let jobKind: AllowedJobKind;
@@ -1071,6 +1150,8 @@ export async function runDaemonLoop(
               repoMap,
               maxTurns,
               codingTimeoutSeconds,
+              claimLeaseSeconds,
+              jobClaimedAtMs,
               logFlushIntervalMs,
               execFn,
               signal: opts.signal,
@@ -1209,6 +1290,12 @@ export async function run(args: {
   const codingOnly = args['coding-only'] === 'true';
   if (codingOnly && !coding) {
     error('--coding-only requires --coding.');
+    process.exit(2);
+  }
+  if (coding && sandbox === 'bwrap') {
+    error(
+      'Refused --coding with --sandbox bwrap: coding worktree runs cannot execute inside the read-only bwrap sandbox. Pass --sandbox auto or --sandbox none.',
+    );
     process.exit(2);
   }
   const repoFlags = splitList(args.repo);
