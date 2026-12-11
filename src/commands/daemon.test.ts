@@ -7,10 +7,12 @@ import { ApiError } from '../api';
 import {
   computeDaemonBackoffMs,
   defaultExecCommand,
+  defaultRuntimeUid,
   isTransientDaemonError,
   readDaemonTokenFile,
   resolveSandboxConfig,
   runDaemonLoop,
+  validateRuntimeUid,
   verifyRuntimeTokenScope,
 } from './daemon';
 
@@ -1151,5 +1153,57 @@ describe('daemon screenshot & attachment support (#1578)', () => {
     expect(capturedPrompt).toContain('Read tool');
     expect(capturedPrompt).toContain('unavailable: http_404_attachment_unavailable');
     expect(capturedPrompt).toContain('unavailable: unsupported_type');
+  });
+
+  test('defaultRuntimeUid is deterministic and validateRuntimeUid enforces format', () => {
+    const uid1 = defaultRuntimeUid();
+    const uid2 = defaultRuntimeUid();
+
+    expect(uid1).toBe(uid2);
+    expect(uid1).toMatch(/^daemon-[a-z0-9._-]+-[0-9a-f]{8}$/);
+
+    expect(validateRuntimeUid(' daemon-maco-ai-legnext ')).toBe('daemon-maco-ai-legnext');
+    expect(validateRuntimeUid('a'.repeat(128))).toBe('a'.repeat(128));
+    expect(() => validateRuntimeUid('')).toThrow();
+    expect(() => validateRuntimeUid('   ')).toThrow();
+    expect(() => validateRuntimeUid('../bad')).toThrow();
+    expect(() => validateRuntimeUid('bad uid')).toThrow();
+    expect(() => validateRuntimeUid('a'.repeat(129))).toThrow();
+  });
+
+  test('runDaemonLoop uses explicit runtimeUid or falls back to defaultRuntimeUid()', async () => {
+    const summaryExplicit = await runDaemonLoop({
+      api: baseUrl,
+      token: 'ak_runtime_token_1',
+      once: true,
+      driver: 'claude',
+      pollMs: 200,
+      sandbox: 'none',
+      allowNonRuntimeKey: false,
+      runtimeUid: 'daemon-maco-ai-legnext',
+    }, { whichFn: () => '/usr/bin/claude' });
+
+    expect(summaryExplicit.runtime_uid).toBe('daemon-maco-ai-legnext');
+    const explicitHeartbeats = calls
+      .filter((c) => c.pathname === '/api/agent/runtimes/heartbeat')
+      .map((c) => c.body?.runtime_uid);
+    expect(explicitHeartbeats).toEqual(['daemon-maco-ai-legnext', 'daemon-maco-ai-legnext']);
+
+    calls = [];
+    const summaryDefault = await runDaemonLoop({
+      api: baseUrl,
+      token: 'ak_runtime_token_1',
+      once: true,
+      driver: 'claude',
+      pollMs: 200,
+      sandbox: 'none',
+      allowNonRuntimeKey: false,
+    }, { whichFn: () => '/usr/bin/claude' });
+
+    const defaultHeartbeats = calls
+      .filter((c) => c.pathname === '/api/agent/runtimes/heartbeat')
+      .map((c) => c.body?.runtime_uid);
+    expect(summaryDefault.runtime_uid).toBe(defaultRuntimeUid());
+    expect(defaultHeartbeats).toEqual([defaultRuntimeUid(), defaultRuntimeUid()]);
   });
 });

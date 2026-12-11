@@ -191,6 +191,18 @@ export function defaultRuntimeUid(): string {
   return `daemon-${host || 'host'}-${hash}`;
 }
 
+const RUNTIME_UID_RE = /^[a-zA-Z0-9][a-zA-Z0-9._-]{1,127}$/;
+
+export function validateRuntimeUid(raw: string): string {
+  const trimmed = raw.trim();
+  if (!RUNTIME_UID_RE.test(trimmed)) {
+    throw new Error(
+      `Invalid --runtime-uid "${raw}" (expected 2-128 chars matching ^[a-zA-Z0-9][a-zA-Z0-9._-]{1,127}$).`,
+    );
+  }
+  return trimmed;
+}
+
 export async function verifyRuntimeTokenScope(opts: {
   api: string;
   token: string;
@@ -1007,7 +1019,9 @@ export async function runDaemonLoop(
         execFn: deps.skipSandboxProbe ? undefined : execFn,
       });
 
-  const runtimeUid = opts.runtimeUid ?? defaultRuntimeUid();
+  const runtimeUid = opts.runtimeUid
+    ? validateRuntimeUid(opts.runtimeUid)
+    : defaultRuntimeUid();
   const machineName = opts.machineName ?? hostname();
 
   const sendHeartbeat = async (status: 'online' | 'offline') => {
@@ -1242,6 +1256,7 @@ export async function run(args: {
   sandbox?: string;
   'allow-non-runtime-key'?: string;
   'token-file'?: string;
+  'runtime-uid'?: string;
   coding?: string;
   'coding-only'?: string;
   repo?: string;
@@ -1284,6 +1299,20 @@ export async function run(args: {
   if (!Number.isFinite(pollMs) || pollMs < 200 || pollMs > 300_000) {
     error(`Invalid --poll-ms "${args['poll-ms']}" (expected 200..300000).`);
     process.exit(2);
+  }
+
+  let runtimeUid: string | undefined;
+  if (args['runtime-uid'] !== undefined) {
+    if (args['runtime-uid'] === 'true' || args['runtime-uid'].trim() === '') {
+      error('Missing value for --runtime-uid (e.g. --runtime-uid daemon-host-site).');
+      process.exit(2);
+    }
+    try {
+      runtimeUid = validateRuntimeUid(args['runtime-uid']);
+    } catch (err) {
+      error((err as Error).message);
+      process.exit(2);
+    }
   }
 
   const coding = args.coding === 'true';
@@ -1346,6 +1375,7 @@ export async function run(args: {
       diagCmd: args['diag-cmd']?.trim() || undefined,
       sandbox,
       allowNonRuntimeKey: args['allow-non-runtime-key'] === 'true',
+      runtimeUid,
       coding,
       codingOnly,
       repoFlags,

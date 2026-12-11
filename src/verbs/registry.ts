@@ -1243,6 +1243,7 @@ export const VERBS: VerbDef[] = [
       { name: 'sandbox', type: 'string', description: 'Sandbox wrapper: auto, none, or bwrap.' },
       { name: 'allow_non_runtime_key', cliName: 'allow-non-runtime-key', type: 'boolean', description: 'Allow starting with a broader API key instead of an agent_runtime key.' },
       { name: 'token_file', cliName: 'token-file', type: 'string', cliOnly: true, description: 'Read agent_runtime token (raw or JSON {token, api?}) from a chmod-600 file instead of --token.' },
+      { name: 'runtime_uid', cliName: 'runtime-uid', type: 'string', cliOnly: true, description: 'Explicit unique runtime_uid for this daemon (required when running multiple site-scoped daemons on one host; default: host+user hash).' },
       { name: 'coding', type: 'boolean', description: 'Explicit opt-in to enable fix_issue jobs in isolated git worktrees (default OFF).' },
       { name: 'coding_only', cliName: 'coding-only', type: 'boolean', description: 'Only claim fix_issue jobs; skip draft_reply (requires --coding).' },
       { name: 'repo', type: 'string[]', repeatable: true, description: 'Bind a lowercase site domain to an absolute local git repo path (<domain>=<abs_path>).' },

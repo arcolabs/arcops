@@ -403,6 +403,7 @@ export const COMMANDS: CommandDef[] = [
       '--sandbox',
       { name: '--allow-non-runtime-key', type: 'bool' },
       '--token-file',
+      '--runtime-uid',
       { name: '--coding', type: 'bool' },
       { name: '--coding-only', type: 'bool' },
       { name: '--repo', type: 'string[]' },
