@@ -56,9 +56,14 @@ export interface ClaimedJobEnvelope {
     thread_id: number | null;
     issue_id?: number | null;
     kind: string;
+    dispatched_by_user_id?: string | null;
     lease_expires_at?: string | null;
   };
   lease_token: string;
+  runtime_owner_user_id?: string | null;
+  dispatched_by_user_id?: string | null;
+  dispatched_by_email?: string | null;
+  dispatched_by_name?: string | null;
   site: { id: number; name: string; domain: string };
   thread?: {
     id: number;
@@ -321,6 +326,7 @@ export interface DaemonLoopOptions {
   allowNonRuntimeKey: boolean;
   coding?: boolean;
   codingOnly?: boolean;
+  allowSharedDispatch?: boolean;
   repos?: Record<string, string>;
   repoFlags?: string[];
   reposFile?: string;
@@ -415,6 +421,7 @@ export interface DaemonRunSummary {
   driver: Exclude<DaemonDriver, 'auto'>;
   use_bwrap: boolean;
   coding: boolean;
+  allow_shared_dispatch: boolean;
   bound_domains: string[];
   jobs_processed: number;
   jobs_completed: number;
@@ -685,6 +692,7 @@ async function processFixIssueJob(opts: {
   driver: Exclude<DaemonDriver, 'auto'>;
   driverPath: string;
   repoMap: Map<string, string>;
+  allowSharedDispatch: boolean;
   maxTurns: number;
   codingTimeoutSeconds: number;
   claimLeaseSeconds: number;
@@ -695,6 +703,36 @@ async function processFixIssueJob(opts: {
   postJobComplete: (jobUid: string, body: Record<string, unknown>) => Promise<unknown>;
 }): Promise<'completed' | 'failed'> {
   const { claimed, runtimeUid, driver, driverPath, execFn } = opts;
+  const runtimeOwnerUserId =
+    typeof claimed.runtime_owner_user_id === 'string' && claimed.runtime_owner_user_id.trim()
+      ? claimed.runtime_owner_user_id.trim()
+      : null;
+  const rawDispatchedBy =
+    (typeof claimed.dispatched_by_user_id === 'string' && claimed.dispatched_by_user_id.trim()
+      ? claimed.dispatched_by_user_id
+      : null) ??
+    (typeof claimed.job.dispatched_by_user_id === 'string' && claimed.job.dispatched_by_user_id.trim()
+      ? claimed.job.dispatched_by_user_id
+      : null);
+  const dispatchedByUserId = rawDispatchedBy ? rawDispatchedBy.trim() : null;
+  const isSharedDispatch =
+    runtimeOwnerUserId !== null && dispatchedByUserId !== runtimeOwnerUserId;
+
+  if (!runtimeOwnerUserId || (isSharedDispatch && !opts.allowSharedDispatch)) {
+    const refusalDetail = !runtimeOwnerUserId
+      ? `shared_dispatch_refused_locally: fix_issue job ${claimed.job.job_uid} refused because runtime_owner_user_id is missing.`
+      : `shared_dispatch_refused_locally: fix_issue job ${claimed.job.job_uid} dispatched by "${dispatchedByUserId ?? 'unknown'}" does not match runtime owner "${runtimeOwnerUserId}" (pass --allow-shared-dispatch to allow teammate dispatches).`;
+    warn(refusalDetail);
+    await opts.postJobComplete(claimed.job.job_uid, {
+      runtime_uid: runtimeUid,
+      lease_token: claimed.lease_token,
+      status: 'failed',
+      error_message: 'shared_dispatch_refused_locally',
+      log_tail: sanitizeLogTail(refusalDetail),
+    });
+    return 'failed';
+  }
+
   const domain = claimed.site.domain.toLowerCase();
   const repoPath = opts.repoMap.get(domain);
 
@@ -752,6 +790,13 @@ async function processFixIssueJob(opts: {
       issue: claimed.issue,
       playbook: claimed.playbook ?? claimed.issue.playbook ?? null,
       factSheet: claimed.fact_sheet,
+      sharedDispatcher: isSharedDispatch
+        ? {
+            userId: dispatchedByUserId,
+            name: claimed.dispatched_by_name ?? null,
+            email: claimed.dispatched_by_email ?? null,
+          }
+        : null,
     });
 
     const cmd = buildCodingDriverCommand({
@@ -944,12 +989,18 @@ export async function runDaemonLoop(
 
   const coding = Boolean(opts.coding);
   const codingOnly = Boolean(opts.codingOnly);
+  const allowSharedDispatch = Boolean(opts.allowSharedDispatch);
   if (codingOnly && !coding) {
     throw new Error('Refused --coding-only without --coding (fix_issue requires explicit --coding opt-in).');
   }
   if (coding && opts.sandbox === 'bwrap') {
     throw new Error(
       'Refused --coding with --sandbox bwrap: coding worktree runs require host git/gh credentials and cannot execute inside the read-only bwrap sandbox. Pass --sandbox auto or --sandbox none.',
+    );
+  }
+  if (coding && allowSharedDispatch) {
+    warn(
+      'Shared fix_issue dispatch enabled (--allow-shared-dispatch): teammate-dispatched jobs may execute on this host.',
     );
   }
 
@@ -1162,6 +1213,7 @@ export async function runDaemonLoop(
               driver,
               driverPath,
               repoMap,
+              allowSharedDispatch,
               maxTurns,
               codingTimeoutSeconds,
               claimLeaseSeconds,
@@ -1208,6 +1260,7 @@ export async function runDaemonLoop(
     driver,
     use_bwrap: useBwrap,
     coding,
+    allow_shared_dispatch: allowSharedDispatch,
     bound_domains: boundDomains,
     jobs_processed: jobsProcessed,
     jobs_completed: jobsCompleted,
@@ -1263,6 +1316,7 @@ export async function run(args: {
   'repos-file'?: string;
   'max-turns'?: string;
   'coding-timeout'?: string;
+  'allow-shared-dispatch'?: string;
   token?: string;
   api?: string;
   output?: string;
@@ -1378,6 +1432,7 @@ export async function run(args: {
       runtimeUid,
       coding,
       codingOnly,
+      allowSharedDispatch: args['allow-shared-dispatch'] === 'true',
       repoFlags,
       reposFile,
       maxTurns,
