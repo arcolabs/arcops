@@ -14,9 +14,10 @@ import { tmpdir } from 'node:os';
 import { delimiter, dirname, isAbsolute, join, resolve } from 'node:path';
 
 export const ALLOWED_JOB_KINDS = ['draft_reply'] as const;
-export type AllowedJobKind = (typeof ALLOWED_JOB_KINDS)[number];
+export const ALL_DAEMON_JOB_KINDS = ['draft_reply', 'fix_issue'] as const;
+export type AllowedJobKind = (typeof ALL_DAEMON_JOB_KINDS)[number];
 
-export type DaemonDriver = 'auto' | 'claude' | 'codex';
+export type DaemonDriver = 'auto' | 'claude' | 'codex' | 'opencode';
 export type DaemonSandboxMode = 'auto' | 'none' | 'bwrap';
 
 export const DAEMON_NOISE_CLASSIFICATIONS = ['marketing', 'spam', 'phishing'] as const;
@@ -157,12 +158,15 @@ export function resolveSandboxExtraBinds(
   return [...binds];
 }
 
-export function assertAllowedJobKind(kind: unknown): AllowedJobKind {
-  if (typeof kind === 'string' && (ALLOWED_JOB_KINDS as readonly string[]).includes(kind)) {
+export function assertAllowedJobKind(
+  kind: unknown,
+  allowedKinds: readonly string[] = ALLOWED_JOB_KINDS,
+): AllowedJobKind {
+  if (typeof kind === 'string' && allowedKinds.includes(kind)) {
     return kind as AllowedJobKind;
   }
   throw new Error(
-    `Refused unsupported agent job kind "${String(kind)}" (allowed: ${ALLOWED_JOB_KINDS.join(', ')}).`,
+    `Refused unsupported agent job kind "${String(kind)}" (allowed: ${allowedKinds.join(', ')}).`,
   );
 }
 
@@ -229,6 +233,10 @@ export function sanitizeLogTail(raw: string, maxLen = 4000): string {
   out = out.replace(
     /\b(ts_[A-Za-z0-9_\-]{6,}|whsec_[A-Za-z0-9_\-]{6,}|sk_(?:live|test)_[A-Za-z0-9]{6,}|rk_(?:live|test)_[A-Za-z0-9]{6,}|ghp_[A-Za-z0-9]{10,}|xox[baprs]-[A-Za-z0-9-]{8,}|AIza[0-9A-Za-z\-_]{16,})\b/g,
     '[REDACTED_SECRET]',
+  );
+  out = out.replace(
+    /\b(https?|postgres(?:ql)?|mysql|redis|mongodb(?:\+srv)?):\/\/[^/\s:@]+:[^@\s]+@/gi,
+    '$1://[REDACTED_CREDENTIALS]@',
   );
   out = out.replace(/\/home\/[^\s'"`)\]}]+/g, '[REDACTED_PATH]');
   out = out.replace(/\/Users\/[^\s'"`)\]}]+/g, '[REDACTED_PATH]');
@@ -384,7 +392,7 @@ async function readResponseBytesBounded(
   return { ok: true, bytes: merged };
 }
 
-function createBoundedAbortSignal(
+export function createBoundedAbortSignal(
   timeoutMs: number,
   parentSignal?: AbortSignal,
 ): { signal: AbortSignal; cleanup: () => void; didTimeout: () => boolean } {
@@ -984,15 +992,24 @@ export function buildDriverCommand(opts: {
           '--',
           opts.prompt,
         ]
-      : [
-          executable,
-          'exec',
-          '--sandbox',
-          'read-only',
-          '--skip-git-repo-check',
-          ...codexImageArgs,
-          opts.prompt,
-        ];
+      : opts.driver === 'opencode'
+        ? [
+            executable,
+            'run',
+            '--format',
+            'default',
+            '--',
+            opts.prompt,
+          ]
+        : [
+            executable,
+            'exec',
+            '--sandbox',
+            'read-only',
+            '--skip-git-repo-check',
+            ...codexImageArgs,
+            opts.prompt,
+          ];
 
   return {
     cmd: opts.useBwrap

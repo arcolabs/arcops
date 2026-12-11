@@ -32,6 +32,7 @@ export const ISSUE_KINDS = [
   'fact_sheet_stale',
   'integration_health',
   'support_pattern',
+  'authority_broken_backlink',
   'manual',
 ] as const;
 
@@ -55,6 +56,13 @@ export type OpsIssueVerificationResult = {
   verify_after?: string | null;
   detail: string;
   probe?: Record<string, unknown>;
+};
+
+export type IssuePlaybookDto = {
+  summary?: string | null;
+  steps?: string[];
+  recommended_commands?: string[];
+  verification_hint?: string | null;
 };
 
 export type OpsIssueDto = {
@@ -87,6 +95,7 @@ export type OpsIssueDto = {
   created_at?: string;
   updated_at?: string;
   handoff_prompt?: string | null;
+  playbook?: IssuePlaybookDto | null;
 };
 
 export type IssueListCounts = {
@@ -268,6 +277,27 @@ function printIssueKV(
 
   const handoffPrompt = overrides?.handoff_prompt ?? issue.handoff_prompt;
   if (handoffPrompt) rows.push(['handoff_prompt', handoffPrompt]);
+
+  if (issue.playbook) {
+    if (issue.playbook.summary) {
+      rows.push(['playbook_summary', issue.playbook.summary]);
+    }
+    if (Array.isArray(issue.playbook.steps) && issue.playbook.steps.length > 0) {
+      rows.push([
+        'playbook_steps',
+        issue.playbook.steps.map((step, idx) => `${idx + 1}. ${step}`).join('\n'),
+      ]);
+    }
+    if (
+      Array.isArray(issue.playbook.recommended_commands) &&
+      issue.playbook.recommended_commands.length > 0
+    ) {
+      rows.push(['playbook_commands', issue.playbook.recommended_commands.join('\n')]);
+    }
+    if (issue.playbook.verification_hint) {
+      rows.push(['verification_hint', issue.playbook.verification_hint]);
+    }
+  }
   printKV(rows);
 }
 
