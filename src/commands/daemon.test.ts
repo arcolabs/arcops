@@ -1204,6 +1204,66 @@ describe('daemon screenshot & attachment support (#1578)', () => {
       .filter((c) => c.pathname === '/api/agent/runtimes/heartbeat')
       .map((c) => c.body?.runtime_uid);
     expect(summaryDefault.runtime_uid).toBe(defaultRuntimeUid());
+    expect(summaryDefault.allow_shared_dispatch).toBe(false);
     expect(defaultHeartbeats).toEqual([defaultRuntimeUid(), defaultRuntimeUid()]);
+  });
+
+  test('draft_reply continues executing without runtime_owner_user_id (zero-trust guard applies to fix_issue)', async () => {
+    queuedClaims.push({
+      job: { id: 88, job_uid: 'job_draft_unowned', site_id: 1, thread_id: 300, kind: 'draft_reply' },
+      lease_token: 'lease_draft_unowned',
+      runtime_owner_user_id: null,
+      site: { id: 1, name: 'Acme', domain: 'acme.com' },
+      thread: {
+        id: 300,
+        site_id: 1,
+        channel: 'email',
+        visibility: 'private',
+        subject: 'Question',
+        status: 'open',
+        tg_user_id: null,
+        tg_username: null,
+        tg_verified: null,
+        participant_emails: ['user@example.com'],
+      },
+      messages: [
+        {
+          id: 1001,
+          direction: 'inbound',
+          from_email: 'user@example.com',
+          subject: 'Question',
+          body_text: 'How do I export data?',
+          received_at: '2026-12-10T10:00:00Z',
+        },
+      ],
+      context: null,
+      fact_sheet: { derived: [], policies: [], has_stale_policies: false },
+      visibility_redlines: [],
+    });
+
+    const summary = await runDaemonLoop(
+      {
+        api: baseUrl,
+        token: 'ak_runtime_legacy',
+        once: true,
+        driver: 'claude',
+        pollMs: 200,
+        sandbox: 'none',
+        allowNonRuntimeKey: false,
+        runtimeUid: 'daemon-draft-legacy',
+      },
+      {
+        whichFn: () => '/usr/bin/claude',
+        execFn: async () => ({
+          code: 0,
+          stdout: 'You can export your data from Settings -> Export.',
+          stderr: '',
+        }),
+      },
+    );
+
+    expect(summary.allow_shared_dispatch).toBe(false);
+    expect(summary.jobs_completed).toBe(1);
+    expect(summary.jobs_failed).toBe(0);
   });
 });

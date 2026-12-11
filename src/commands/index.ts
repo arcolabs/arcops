@@ -410,6 +410,7 @@ export const COMMANDS: CommandDef[] = [
       '--repos-file',
       { name: '--max-turns', type: 'number' },
       { name: '--coding-timeout', type: 'number' },
+      { name: '--allow-shared-dispatch', type: 'bool' },
       '--output',
     ],
     examples: [

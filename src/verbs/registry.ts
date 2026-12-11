@@ -1250,6 +1250,7 @@ export const VERBS: VerbDef[] = [
       { name: 'repos_file', cliName: 'repos-file', type: 'string', description: 'JSON file mapping lowercase site domains to absolute local git repo paths.' },
       { name: 'max_turns', cliName: 'max-turns', type: 'number', description: 'Max agent turns per fix_issue job (default 25, hard cap 50).' },
       { name: 'coding_timeout', cliName: 'coding-timeout', type: 'number', description: 'Wall-clock timeout in seconds per fix_issue job (default 900, hard cap 1800).' },
+      { name: 'allow_shared_dispatch', cliName: 'allow-shared-dispatch', type: 'boolean', description: 'Allow executing fix_issue jobs dispatched by another workspace member (default false; fail closed on unowned or shared dispatches).' },
       { name: 'output', type: 'string', cliOnly: true, description: 'Output format: text or json.' },
     ],
     examples: [

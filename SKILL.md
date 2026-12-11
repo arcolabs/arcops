@@ -266,6 +266,7 @@ arcops daemon --coding --coding-only --repos-file ~/.arcops/repos.json --driver 
 
 Safety invariants:
 - `fix_issue` is disabled unless `--coding` is explicitly passed (`--coding-only` requires `--coding`).
+- **Zero-trust shared dispatch guard**: By default (`--allow-shared-dispatch` is `false`), `arcops daemon` fails closed (`error_message: "shared_dispatch_refused_locally"`) before touching git or creating any worktree if `runtime_owner_user_id` is missing/unverified OR `dispatched_by_user_id !== runtime_owner_user_id`. Even with `--allow-shared-dispatch`, unowned runtimes (`!runtime_owner_user_id`) are always refused locally. When `--allow-shared-dispatch` runs a teammate-dispatched job, the prompt includes `Dispatched by <name> <<email>>` and instructs the Draft PR body to attribute the dispatcher.
 - Heartbeats send `bound_domains` (lowercase domains ONLY — local paths never leave the machine) and auto-detected `driver` (`claude` / `codex` / `opencode`).
 - Each `fix_issue` job runs inside an isolated temporary `git worktree` (`arcops/issue-<id>-<shortuid>`), never modifying the primary checkout, and removes the temporary worktree in `finally`.
 - Prompts instruct Draft PR creation (`gh pr create --draft`) and forbid auto-merge or deploys; `--max-turns` is capped at `50` and `--coding-timeout` at `1800`s.
