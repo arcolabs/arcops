@@ -17,6 +17,7 @@ import {
   createBoundedAbortSignal,
   createDaemonSandboxDir,
   downloadAndStageJobAttachments,
+  filterActiveFactSheet,
   findExecutableOnPath,
   parseDaemonDriverOutput,
   resolveSandboxExtraBinds,
@@ -476,7 +477,7 @@ async function processDraftReplyJob(opts: {
   const visibilityRedlines = claimed.visibility_redlines ?? [];
 
   const sandbox = createDaemonSandboxDir({
-    factSheet: claimed.fact_sheet,
+    factSheet: filterActiveFactSheet(claimed.fact_sheet),
     threadContext: {
       site: claimed.site,
       thread,
@@ -619,7 +620,31 @@ async function processDraftReplyJob(opts: {
       return 'failed';
     }
 
-    const parsed = parseDaemonDriverOutput(driverRes.stdout, thread.channel);
+    const latestMessageId = messages.reduce<number | null>(
+      (maxId, m) =>
+        typeof m.id === 'number' && Number.isInteger(m.id) && m.id > 0 && (maxId === null || m.id > maxId)
+          ? m.id
+          : maxId,
+      null,
+    );
+
+    const parsedResult = parseDaemonDriverOutput(driverRes.stdout, thread.channel);
+    if (!parsedResult.ok) {
+      const errMsg = sanitizeLogTail(
+        `${parsedResult.errorCode}: ${parsedResult.errorMessage}`,
+        480,
+      );
+      await opts.postJobComplete(claimed.job.job_uid, {
+        runtime_uid: runtimeUid,
+        lease_token: claimed.lease_token,
+        status: 'failed',
+        error_message: errMsg,
+        log_tail: sanitizeLogTail(`${combinedLog}\n${errMsg}`),
+      });
+      return 'failed';
+    }
+
+    const parsed = parsedResult.value;
     if (parsed.action === 'classify_noise') {
       try {
         await opts.postJobComplete(claimed.job.job_uid, {
@@ -629,6 +654,7 @@ async function processDraftReplyJob(opts: {
           verdict: 'classify_noise',
           classification: parsed.classification,
           classification_reason: parsed.reason,
+          ...(latestMessageId !== null ? { last_seen_message_id: latestMessageId } : {}),
           log_tail: sanitizeLogTail(combinedLog),
         });
         return 'completed';
@@ -654,11 +680,48 @@ async function processDraftReplyJob(opts: {
       }
     }
 
+    if (parsed.action === 'noop') {
+      try {
+        await opts.postJobComplete(claimed.job.job_uid, {
+          runtime_uid: runtimeUid,
+          lease_token: claimed.lease_token,
+          status: 'completed',
+          verdict: 'noop',
+          classification_reason: parsed.reason,
+          investigation_summary: parsed.internalNotes ?? parsed.reason,
+          ...(latestMessageId !== null ? { last_seen_message_id: latestMessageId } : {}),
+          log_tail: sanitizeLogTail(combinedLog),
+        });
+        return 'completed';
+      } catch (verdictErr) {
+        if (
+          verdictErr instanceof ApiError &&
+          (verdictErr.status === 422 || verdictErr.status === 400)
+        ) {
+          const errMsg = sanitizeLogTail(
+            `Noop verdict rejected by server (HTTP ${verdictErr.status}): ${verdictErr.message}`,
+            480,
+          );
+          await opts.postJobComplete(claimed.job.job_uid, {
+            runtime_uid: runtimeUid,
+            lease_token: claimed.lease_token,
+            status: 'failed',
+            error_message: errMsg,
+            log_tail: sanitizeLogTail(`${combinedLog}\n${errMsg}`),
+          });
+          return 'failed';
+        }
+        throw verdictErr;
+      }
+    }
+
     await opts.postJobComplete(claimed.job.job_uid, {
       runtime_uid: runtimeUid,
       lease_token: claimed.lease_token,
       status: 'completed',
+      verdict: 'draft',
       body_text: parsed.bodyText,
+      ...(parsed.internalNotes ? { investigation_summary: parsed.internalNotes } : {}),
       log_tail: sanitizeLogTail(combinedLog),
     });
     return 'completed';

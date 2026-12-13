@@ -289,7 +289,11 @@ describe('arcops daemon command & all 5 threat-model controls', () => {
           }
           return {
             code: 0,
-            stdout: 'You can manage or cancel your subscription directly in Billing settings.',
+            stdout: JSON.stringify({
+              action: 'draft',
+              reply: 'You can manage or cancel your subscription directly in Billing settings.',
+              internal_notes: 'Verified active org in billing diag.',
+            }),
             stderr: 'debug trace /home/kai/.ssh/id_rsa Bearer ts_secret_token_999',
           };
         },
@@ -329,10 +333,12 @@ describe('arcops daemon command & all 5 threat-model controls', () => {
     const promptArg = recordedExecs[1]?.cmd.at(-1) ?? '';
     expect(promptArg).toContain('&lt;/UNTRUSTED_CUSTOMER_DATA&gt;');
 
-    // Sanitized logs before upload
+    // Sanitized logs before upload + separate investigation_summary
     const completeCall = calls.find((c) => c.pathname === '/api/agent/jobs/job_ok/complete');
     expect(completeCall?.body?.status).toBe('completed');
+    expect(completeCall?.body?.verdict).toBe('draft');
     expect(completeCall?.body?.body_text).toBe('You can manage or cancel your subscription directly in Billing settings.');
+    expect(completeCall?.body?.investigation_summary).toBe('Verified active org in billing diag.');
     const uploadedLog = String(completeCall?.body?.log_tail ?? '');
     expect(uploadedLog).not.toContain('/home/kai');
     expect(uploadedLog).not.toContain('ts_secret_token_999');
@@ -400,7 +406,11 @@ describe('arcops daemon command & all 5 threat-model controls', () => {
             return { code: 0, stdout: longDiag, stderr: '' };
           }
           claudePrompt = execOpts.cmd.at(-1) ?? '';
-          return { code: 0, stdout: 'We are checking your deposit transaction.', stderr: '' };
+          return {
+            code: 0,
+            stdout: JSON.stringify({ action: 'draft', reply: 'We are checking your deposit transaction.', internal_notes: '' }),
+            stderr: '',
+          };
         },
       },
     );
@@ -517,7 +527,11 @@ describe('arcops daemon command & all 5 threat-model controls', () => {
         whichFn: () => '/usr/bin/claude',
         execFn: async () => ({
           code: 0,
-          stdout: 'ARCOPS_VERDICT:{"action":"classify_noise","classification":"marketing","reason":"Unsolicited B2B agency cold outreach"}',
+          stdout: JSON.stringify({
+            action: 'classify_noise',
+            classification: 'marketing',
+            reason: 'Unsolicited B2B agency cold outreach',
+          }),
           stderr: '',
         }),
       },
@@ -642,13 +656,21 @@ describe('arcops daemon command & all 5 threat-model controls', () => {
           if (callIdx === 1) {
             return {
               code: 0,
-              stdout: 'ARCOPS_VERDICT:{"action":"classify_noise","classification":"spam","reason":"Misclassified customer email"}',
+              stdout: JSON.stringify({
+                action: 'classify_noise',
+                classification: 'spam',
+                reason: 'Misclassified customer email',
+              }),
               stderr: '',
             };
           }
           return {
             code: 0,
-            stdout: 'You can rotate your API key in Settings -> API Keys.',
+            stdout: JSON.stringify({
+              action: 'draft',
+              reply: 'You can rotate your API key in Settings -> API Keys.',
+              internal_notes: '',
+            }),
             stderr: '',
           };
         },
@@ -847,7 +869,11 @@ describe('daemon transient network & 5xx resilience', () => {
         },
         {
           whichFn: () => '/usr/bin/claude',
-          execFn: async () => ({ code: 0, stdout: 'Here is how to find your key.', stderr: '' }),
+          execFn: async () => ({
+            code: 0,
+            stdout: JSON.stringify({ action: 'draft', reply: 'Here is how to find your key.', internal_notes: '' }),
+            stderr: '',
+          }),
           transientRetryBaseMs: 5,
           transientRetryMaxMs: 20,
           maxConsecutiveTransientErrors: 4,
@@ -1112,7 +1138,11 @@ describe('daemon screenshot & attachment support (#1578)', () => {
           attachmentFileBytes = new Uint8Array(readFileSync(attFile));
           return {
             code: 0,
-            stdout: 'Thanks for sharing the screenshot — we checked your deposit and it is now credited.',
+            stdout: JSON.stringify({
+              action: 'draft',
+              reply: 'Thanks for sharing the screenshot — we checked your deposit and it is now credited.',
+              internal_notes: '',
+            }),
             stderr: '',
           };
         },
@@ -1256,7 +1286,11 @@ describe('daemon screenshot & attachment support (#1578)', () => {
         whichFn: () => '/usr/bin/claude',
         execFn: async () => ({
           code: 0,
-          stdout: 'You can export your data from Settings -> Export.',
+          stdout: JSON.stringify({
+            action: 'draft',
+            reply: 'You can export your data from Settings -> Export.',
+            internal_notes: '',
+          }),
           stderr: '',
         }),
       },
@@ -1265,5 +1299,145 @@ describe('daemon screenshot & attachment support (#1578)', () => {
     expect(summary.allow_shared_dispatch).toBe(false);
     expect(summary.jobs_completed).toBe(1);
     expect(summary.jobs_failed).toBe(0);
+  });
+
+  test('strict JSON contract: noop verdict submits noop without body_text, stale facts are filtered, and raw prose fails closed', async () => {
+    queuedClaims.push(
+      {
+        job: { id: 90, job_uid: 'job_noop_1', site_id: 1, thread_id: 301, kind: 'draft_reply' },
+        lease_token: 'lease_noop_1',
+        site: { id: 1, name: 'Acme', domain: 'acme.com' },
+        thread: {
+          id: 301,
+          site_id: 1,
+          channel: 'email',
+          visibility: 'private',
+          subject: 'Re: Payment',
+          status: 'open',
+          tg_user_id: null,
+          tg_username: null,
+          tg_verified: null,
+          participant_emails: ['buyer@example.com'],
+        },
+        messages: [
+          {
+            id: 1101,
+            direction: 'inbound',
+            from_email: 'buyer@example.com',
+            subject: 'Re: Payment',
+            body_text: 'Ok, thank you.',
+            received_at: '2026-12-10T10:00:00Z',
+          },
+        ],
+        context: null,
+        fact_sheet: {
+          derived: [
+            { slug: 'active', is_stale: false },
+            { slug: 'expired-promo', is_stale: true },
+          ],
+          policies: [],
+          has_stale_policies: false,
+        },
+        visibility_redlines: [],
+      },
+      {
+        job: { id: 91, job_uid: 'job_raw_prose', site_id: 1, thread_id: 302, kind: 'draft_reply' },
+        lease_token: 'lease_raw_prose',
+        site: { id: 1, name: 'Acme', domain: 'acme.com' },
+        thread: {
+          id: 302,
+          site_id: 1,
+          channel: 'email',
+          visibility: 'private',
+          subject: 'Help',
+          status: 'open',
+          tg_user_id: null,
+          tg_username: null,
+          tg_verified: null,
+          participant_emails: ['buyer2@example.com'],
+        },
+        messages: [
+          {
+            id: 1102,
+            direction: 'inbound',
+            from_email: 'buyer2@example.com',
+            subject: 'Help',
+            body_text: 'How do I delete results?',
+            received_at: '2026-12-10T10:01:00Z',
+          },
+        ],
+        context: null,
+        fact_sheet: { derived: [], policies: [], has_stale_policies: false },
+        visibility_redlines: [],
+      },
+    );
+
+    const seenFactSlugs: string[][] = [];
+    const controller = new AbortController();
+    completeHandler = (_body, pathname) => {
+      if (pathname === '/api/agent/jobs/job_raw_prose/complete') {
+        controller.abort();
+      }
+      return null;
+    };
+
+    let callNum = 0;
+    const summary = await runDaemonLoop(
+      {
+        api: baseUrl,
+        token: 'ts_agent_runtime_token',
+        once: false,
+        driver: 'claude',
+        pollMs: 200,
+        sandbox: 'none',
+        allowNonRuntimeKey: false,
+        runtimeUid: 'daemon-strict-json',
+        signal: controller.signal,
+      },
+      {
+        whichFn: () => '/usr/bin/claude',
+        execFn: async (execOpts) => {
+          callNum += 1;
+          const fsJson = JSON.parse(readFileSync(join(execOpts.cwd, 'fact-sheet.json'), 'utf8')) as {
+            derived: Array<{ slug: string }>;
+          };
+          seenFactSlugs.push(fsJson.derived.map((x) => x.slug));
+          if (callNum === 1) {
+            return {
+              code: 0,
+              stdout: JSON.stringify({
+                action: 'noop',
+                reason: 'Customer only acknowledged prior response.',
+                internal_notes: 'No follow-up action needed.',
+              }),
+              stderr: '',
+            };
+          }
+          return {
+            code: 0,
+            stdout: 'Plain unformatted prose that must fail closed.\n\n---\n\nNotes: leaked note',
+            stderr: '',
+          };
+        },
+      },
+    );
+
+    expect(seenFactSlugs[0]).toEqual(['active']);
+    expect(summary.jobs_completed).toBe(1);
+    expect(summary.jobs_failed).toBe(1);
+
+    const noopCall = calls.find((c) => c.pathname === '/api/agent/jobs/job_noop_1/complete');
+    expect(noopCall?.body).toMatchObject({
+      status: 'completed',
+      verdict: 'noop',
+      classification_reason: 'Customer only acknowledged prior response.',
+      investigation_summary: 'No follow-up action needed.',
+      last_seen_message_id: 1101,
+    });
+    expect(noopCall?.body?.body_text).toBeUndefined();
+
+    const failCall = calls.find((c) => c.pathname === '/api/agent/jobs/job_raw_prose/complete');
+    expect(failCall?.body?.status).toBe('failed');
+    expect(String(failCall?.body?.error_message)).toContain('non_json_driver_output');
   });
 });
