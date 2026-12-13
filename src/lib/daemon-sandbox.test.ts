@@ -12,6 +12,7 @@ import {
   createDaemonSandboxDir,
   detectSafeImageMime,
   downloadAndStageJobAttachments,
+  filterActiveFactSheet,
   findExecutableOnPath,
   parseDaemonDriverOutput,
   resolveSafeAttachmentUrl,
@@ -184,7 +185,7 @@ describe('daemon-sandbox security controls', () => {
     }
   });
 
-  test('phase 2: buildUntrustedDraftPrompt includes ARCOPS_VERDICT instruction for email only and omits it for telegram', () => {
+  test('phase 2: buildUntrustedDraftPrompt requires strict JSON contract and permits classify_noise for email only', () => {
     const emailPrompt = buildUntrustedDraftPrompt({
       siteDomain: 'acme.com',
       channel: 'email',
@@ -200,8 +201,10 @@ describe('daemon-sandbox security controls', () => {
         },
       ],
     });
-    expect(emailPrompt).toContain('ARCOPS_VERDICT:');
+    expect(emailPrompt).toContain('"action":"draft"');
+    expect(emailPrompt).toContain('"action":"noop"');
     expect(emailPrompt).toContain('"action":"classify_noise"');
+    expect(emailPrompt).toContain('internal_notes');
 
     const tgPrompt = buildUntrustedDraftPrompt({
       siteDomain: 'acme.com',
@@ -218,59 +221,173 @@ describe('daemon-sandbox security controls', () => {
         },
       ],
     });
-    expect(tgPrompt).not.toContain('ARCOPS_VERDICT');
+    expect(tgPrompt).toContain('"action":"draft"');
+    expect(tgPrompt).toContain('"action":"noop"');
+    expect(tgPrompt).toContain('Never use classify_noise on Telegram threads');
+    expect(tgPrompt).not.toContain('"action":"classify_noise"');
   });
 
-  test('phase 2: parseDaemonDriverOutput parses email noise verdicts, sanitizes/caps reason, ignores telegram, and falls back safely', () => {
+  test('phase 2: parseDaemonDriverOutput enforces strict JSON contract, noop, internal_notes separation, and fail-closed guards', () => {
+    // 1. Valid draft JSON with and without internal_notes (including single fenced block)
+    expect(
+      parseDaemonDriverOutput(
+        JSON.stringify({
+          action: 'draft',
+          reply: 'You can reset your API key in Dashboard -> API Keys.',
+          internal_notes: 'Verified active org via site-diag; path=/home/kai/.ssh/key skipped',
+        }),
+        'email',
+      ),
+    ).toEqual({
+      ok: true,
+      value: {
+        action: 'draft',
+        bodyText: 'You can reset your API key in Dashboard -> API Keys.',
+        internalNotes: 'Verified active org via site-diag; path=[REDACTED_PATH] skipped',
+      },
+    });
+
+    const fencedDraft = parseDaemonDriverOutput(
+      '```json\n{"action":"draft","reply":"Your remaining unused credits equal $9.28.","internal_notes":""}\n```',
+      'email',
+    );
+    expect(fencedDraft).toEqual({
+      ok: true,
+      value: {
+        action: 'draft',
+        bodyText: 'Your remaining unused credits equal $9.28.',
+        internalNotes: null,
+      },
+    });
+
+    // 2. Valid noop JSON
+    expect(
+      parseDaemonDriverOutput(
+        JSON.stringify({
+          action: 'noop',
+          reason: 'Customer only said Ok, thank you.',
+          internal_notes: 'Thread already answered.',
+        }),
+        'email',
+      ),
+    ).toEqual({
+      ok: true,
+      value: {
+        action: 'noop',
+        reason: 'Customer only said Ok, thank you.',
+        internalNotes: 'Thread already answered.',
+      },
+    });
+
+    // 3. Valid email classify_noise JSON with sanitized/capped reason
     for (const classification of ['marketing', 'spam', 'phishing'] as const) {
       const parsed = parseDaemonDriverOutput(
-        `  ARCOPS_VERDICT:{"action":"classify_noise","classification":"${classification}","reason":"Cold outreach pitching services"}  `,
+        JSON.stringify({
+          action: 'classify_noise',
+          classification,
+          reason: 'Cold outreach pitching services',
+        }),
         'email',
       );
       expect(parsed).toEqual({
-        action: 'classify_noise',
-        classification,
-        reason: 'Cold outreach pitching services',
+        ok: true,
+        value: {
+          action: 'classify_noise',
+          classification,
+          reason: 'Cold outreach pitching services',
+        },
       });
     }
 
     const longReason = `Path /home/kai/.ssh/id_rsa ${'x'.repeat(280)}`;
     const sanitized = parseDaemonDriverOutput(
-      `ARCOPS_VERDICT:${JSON.stringify({
+      JSON.stringify({
         action: 'classify_noise',
         classification: 'spam',
         reason: longReason,
-      })}`,
+      }),
       'email',
     );
-    expect(sanitized.action).toBe('classify_noise');
-    if (sanitized.action === 'classify_noise') {
-      expect(sanitized.reason).not.toContain('/home/kai');
-      expect(sanitized.reason).toContain('[REDACTED_PATH]');
-      expect(sanitized.reason.length).toBeLessThanOrEqual(240);
+    expect(sanitized.ok).toBe(true);
+    if (sanitized.ok && sanitized.value.action === 'classify_noise') {
+      expect(sanitized.value.reason).not.toContain('/home/kai');
+      expect(sanitized.value.reason).toContain('[REDACTED_PATH]');
+      expect(sanitized.value.reason.length).toBeLessThanOrEqual(240);
     }
 
-    // Telegram must ignore ARCOPS_VERDICT even if driver emits it
-    const tgOutput = 'ARCOPS_VERDICT:{"action":"classify_noise","classification":"spam","reason":"promo"}';
-    expect(parseDaemonDriverOutput(tgOutput, 'telegram')).toEqual({
-      action: 'draft',
-      bodyText: tgOutput,
-    });
+    // 4. Telegram must fail closed on classify_noise
+    const tgNoise = parseDaemonDriverOutput(
+      JSON.stringify({ action: 'classify_noise', classification: 'spam', reason: 'promo' }),
+      'telegram',
+    );
+    expect(tgNoise.ok).toBe(false);
+    if (!tgNoise.ok) expect(tgNoise.errorCode).toBe('noise_classification_not_allowed');
 
-    // Malformed JSON, wrong action, invalid enum, empty reason, and plain text all fall back to draft
-    const fallbacks = [
-      'ARCOPS_VERDICT:{not valid json',
-      'ARCOPS_VERDICT:{"action":"other","classification":"spam","reason":"bad action"}',
-      'ARCOPS_VERDICT:{"action":"classify_noise","classification":"unknown","reason":"bad enum"}',
-      'ARCOPS_VERDICT:{"action":"classify_noise","classification":"marketing","reason":"   "}',
+    // 5. Fail closed on raw prose, malformed JSON, leaked internal notes in reply, and invalid schemas
+    const rawProse = parseDaemonDriverOutput(
       'Thanks for reaching out! You can reset your key in Dashboard -> API Keys.',
-    ];
-    for (const raw of fallbacks) {
-      expect(parseDaemonDriverOutput(raw, 'email')).toEqual({
+      'email',
+    );
+    expect(rawProse.ok).toBe(false);
+    if (!rawProse.ok) expect(rawProse.errorCode).toBe('non_json_driver_output');
+
+    const leakedNotes = parseDaemonDriverOutput(
+      JSON.stringify({
         action: 'draft',
-        bodyText: raw.trim(),
-      });
+        reply: 'We checked your account.\n\n---\n\nNotes: Verified in PG; waiting for confirmation.',
+        internal_notes: '',
+      }),
+      'email',
+    );
+    expect(leakedNotes.ok).toBe(false);
+    if (!leakedNotes.ok) expect(leakedNotes.errorCode).toBe('internal_notes_leaked_in_reply');
+
+    const leakedInlineNotes = parseDaemonDriverOutput(
+      JSON.stringify({
+        action: 'draft',
+        reply: 'Thanks for reaching out.\n\n--- Notes: Account flagged for manual review.',
+        internal_notes: '',
+      }),
+      'email',
+    );
+    expect(leakedInlineNotes.ok).toBe(false);
+    if (!leakedInlineNotes.ok) expect(leakedInlineNotes.errorCode).toBe('internal_notes_leaked_in_reply');
+
+    const leakedFencedEnvelope = parseDaemonDriverOutput(
+      JSON.stringify({
+        action: 'draft',
+        reply: '```json\n{"action":"draft","reply":"Hello","internal_notes":"secret note"}\n```',
+        internal_notes: '',
+      }),
+      'email',
+    );
+    expect(leakedFencedEnvelope.ok).toBe(false);
+    if (!leakedFencedEnvelope.ok) expect(leakedFencedEnvelope.errorCode).toBe('nested_json_in_reply');
+
+    const badPayloads = [
+      '{not valid json',
+      'Here is the JSON:\n{"action":"draft","reply":"hi"}',
+      '{"action":"other","reason":"bad action"}',
+      '{"action":"classify_noise","classification":"unknown","reason":"bad enum"}',
+      '{"action":"classify_noise","classification":"marketing","reason":"   "}',
+      '{"action":"noop","reason":"  "}',
+      '{"action":"draft","reply":"   "}',
+    ];
+    for (const raw of badPayloads) {
+      expect(parseDaemonDriverOutput(raw, 'email').ok).toBe(false);
     }
+
+    // 6. filterActiveFactSheet strips entries with is_stale: true
+    const filtered = filterActiveFactSheet({
+      derived: [
+        { slug: 'fresh', is_stale: false },
+        { slug: 'old-promo', is_stale: true },
+      ],
+      policies: [{ slug: 'p1', is_stale: true }, { slug: 'p2', is_stale: false }],
+      has_stale_policies: true,
+    }) as { derived: Array<{ slug: string }>; policies: Array<{ slug: string }> };
+    expect(filtered.derived.map((x) => x.slug)).toEqual(['fresh']);
+    expect(filtered.policies.map((x) => x.slug)).toEqual(['p2']);
   });
 
   test('attachments: validates safe raster image magic bytes, download URLs, and display names', () => {
