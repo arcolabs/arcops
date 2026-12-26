@@ -14,6 +14,7 @@
     "bun.lock",
     "THIRD_PARTY_NOTICES.md",
     "apps/server/eslint.tenant-guard-baseline.mjs",
-    "packages/cli/**"
+    "packages/cli/**",
+    "skills/arcops/SKILL.md"
   ]
 }
