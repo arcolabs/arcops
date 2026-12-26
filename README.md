@@ -1,11 +1,8 @@
 <div align="center">
   <a href="https://arcops.cc">
-    <picture>
-      <source media="(prefers-color-scheme: dark)" srcset="docs/assets/brand/arcops-logo-dark.png" />
-      <source media="(prefers-color-scheme: light)" srcset="docs/assets/brand/arcops-logo.png" />
-      <img src="docs/assets/brand/arcops-logo.png" alt="Arcops" height="44" />
-    </picture>
+    <img src="docs/assets/brand/arcops-icon.png" alt="Arcops" width="64" height="64" />
   </a>
+  <h1>Arcops</h1>
 
   <p><strong>Open-source product ops control plane for AI agents.</strong></p>
   <p>Unify multi-product traffic, search telemetry, server-verified Stripe revenue, and Email + Telegram customer support in one self-hostable workspace with deterministic approval gates.</p>
