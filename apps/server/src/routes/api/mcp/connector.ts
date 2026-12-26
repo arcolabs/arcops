@@ -136,10 +136,13 @@ export function createMcpConnectorHandler(deps: McpConnectorDeps = {}) {
       principal: {
         orgId: resolution.orgId,
         userId: resolution.legacyUserId,
+        baUserId: resolution.baUserId,
+        orgRole: resolution.orgRole ?? null,
         email: resolution.email,
         keyId: resolution.tokenId,
         // OAuth connector never grants `send` scope.
         scope: resolution.scope === 'write' ? 'write' : 'read',
+        oauthScopes: resolution.scopes,
         actor: `mcp:oauth:${resolution.clientId}`,
         siteConstraint: null,
         siteConstraints: null,

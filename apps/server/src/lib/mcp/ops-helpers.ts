@@ -1,8 +1,16 @@
 import { createHash } from 'node:crypto';
-import { and, eq, isNull } from 'drizzle-orm';
-import { inboxDrafts, inboxThreads, sites } from '@/db/schema';
+import { and, desc, eq, isNull, sql } from 'drizzle-orm';
+import {
+  campaigns,
+  funnels,
+  inboxDrafts,
+  inboxThreads,
+  siteGeoCitationGaps,
+  sites,
+} from '@/db/schema';
 import { parseDateRange, previousPeriod } from '@/lib/analytics';
 import { getBingSearchSnapshot } from '@/lib/bing';
+import { buildCampaignUrl } from '@/lib/campaigns';
 import { queryCustomerDossier } from '@/lib/customer-dossier';
 import type {
   PortfolioOverviewPayload,
@@ -11,6 +19,7 @@ import type {
 } from '@/lib/db/portfolio-overview';
 import { systemDb, TenantDB, TenantError } from '@/lib/db/tenant';
 import { resolveSiteForbiddenTerms } from '@/lib/facts';
+import { computeFunnel, normalizeSteps } from '@/lib/funnels';
 import { getThread } from '@/lib/inbox';
 import {
   checkInboxOutboundSafety,
@@ -19,8 +28,11 @@ import {
   type InboxVisibility,
 } from '@/lib/inbox-safety';
 import { formatMikaDraftEnvelope, parseMikaDraftBody } from '@/lib/mika-draft-body';
+import { parseAllowedOrigins } from '@/lib/origin';
+import { buildPollutedReferrerConditionSql } from '@/lib/referrer-filter';
 import { resolveTelegramThreadSafetyContext } from '@/lib/telegram/safety-context';
 import { utcDayKey } from '@/lib/utc-day';
+import { getYandexSearchSnapshot, resolveYandexCalendarWindows } from '@/lib/yandex';
 import { truncateText } from './compliance';
 
 const MAX_OPS_PULSE_APPROVALS = 20;
@@ -59,6 +71,13 @@ export type OpsPulseDeps = {
     siteId: number,
     window: Parameters<typeof getBingSearchSnapshot>[1],
   ) => Promise<Awaited<ReturnType<typeof getBingSearchSnapshot>> | null>;
+  getYandexSearchSnapshotFn?: (
+    siteId: number,
+    orgId: string,
+    window: Parameters<typeof getYandexSearchSnapshot>[2],
+    opts?: Parameters<typeof getYandexSearchSnapshot>[3],
+  ) => Promise<Awaited<ReturnType<typeof getYandexSearchSnapshot>> | null>;
+  computeFunnelFn?: typeof computeFunnel;
   resolveTelegramThreadSafetyContextFn?: typeof resolveTelegramThreadSafetyContext;
   resolveSiteForbiddenTermsFn?: typeof resolveSiteForbiddenTerms;
 };
@@ -302,15 +321,76 @@ export async function buildSearchHealth(
   tdb: TenantDB,
   siteId: number,
   days = 30,
-  deps: Pick<OpsPulseDeps, 'getBingSearchSnapshotFn'> = {},
+  deps: Pick<OpsPulseDeps, 'db' | 'getBingSearchSnapshotFn' | 'getYandexSearchSnapshotFn'> = {},
 ) {
   await tdb.assertSiteInOrg(siteId);
   const bounds = utcWindowBounds(days);
   const range = parseDateRange({ days: String(days) });
   const prev = previousPeriod(range);
   const bingFn = deps.getBingSearchSnapshotFn ?? getBingSearchSnapshot;
+  const yandexFn = deps.getYandexSearchSnapshotFn ?? getYandexSearchSnapshot;
+  const yandexWindow = resolveYandexCalendarWindows({ days: String(days) });
+  const dbHandle = deps.db ?? systemDb;
 
-  const [gscOverview, seoAuditSnapshot, organicOpportunities, bingSnapshot] = await Promise.all([
+  const loadGeoCitationGaps = async () => {
+    const gapWhere = and(
+      eq(siteGeoCitationGaps.orgId, tdb.orgId),
+      eq(siteGeoCitationGaps.siteId, siteId),
+      eq(siteGeoCitationGaps.status, 'open'),
+    );
+    const [topGaps, countRows] = await Promise.all([
+      dbHandle
+        .select({
+          id: siteGeoCitationGaps.id,
+          citedUrl: siteGeoCitationGaps.citedUrl,
+          sourceDomain: siteGeoCitationGaps.sourceDomain,
+          urlClass: siteGeoCitationGaps.urlClass,
+          actionHint: siteGeoCitationGaps.actionHint,
+          citations30d: siteGeoCitationGaps.citations30d,
+          enginesCount: siteGeoCitationGaps.enginesCount,
+          competitorsPresentJson: siteGeoCitationGaps.competitorsPresentJson,
+          brandPresentInAnswer: siteGeoCitationGaps.brandPresentInAnswer,
+          dsAuthority: siteGeoCitationGaps.dsAuthority,
+          priorityScore: siteGeoCitationGaps.priorityScore,
+          status: siteGeoCitationGaps.status,
+        })
+        .from(siteGeoCitationGaps)
+        .where(gapWhere)
+        .orderBy(desc(siteGeoCitationGaps.priorityScore))
+        .limit(15),
+      dbHandle
+        .select({ count: sql<number>`count(*)::int` })
+        .from(siteGeoCitationGaps)
+        .where(gapWhere),
+    ]);
+    const openCount = Number(countRows?.[0]?.count ?? topGaps.length);
+    return {
+      open_citation_gaps_count: openCount,
+      citation_gaps: topGaps.map((g) => ({
+        id: g.id,
+        citedUrl: g.citedUrl,
+        sourceDomain: g.sourceDomain,
+        urlClass: g.urlClass,
+        actionHint: g.actionHint,
+        citations30d: g.citations30d,
+        enginesCount: g.enginesCount,
+        competitorsPresent: Array.isArray(g.competitorsPresentJson) ? g.competitorsPresentJson : [],
+        brandPresentInAnswer: Boolean(g.brandPresentInAnswer),
+        dsAuthority: g.dsAuthority ?? null,
+        priorityScore: g.priorityScore,
+        status: g.status,
+      })),
+    };
+  };
+
+  const [
+    gscOverview,
+    seoAuditSnapshot,
+    organicOpportunities,
+    bingSnapshot,
+    yandexSnapshot,
+    geoAiSearch,
+  ] = await Promise.all([
     tdb.gscEvidenceOverview30d(siteId, bounds).catch(() => null),
     tdb
       .seoAudit(siteId)
@@ -321,6 +401,8 @@ export async function buildSearchHealth(
       current: { fromDt: range.fromDt, toDt: range.toDt },
       previous: prev,
     }).catch(() => null),
+    yandexFn(siteId, tdb.orgId, yandexWindow, { cacheOnly: true }).catch(() => null),
+    loadGeoCitationGaps().catch(() => null),
   ]);
 
   return {
@@ -329,6 +411,8 @@ export async function buildSearchHealth(
     window: { from: bounds.from, toExclusive: bounds.toExclusive },
     google_search_console: gscOverview,
     bing: bingSnapshot,
+    yandex: yandexSnapshot,
+    geo_ai_search: geoAiSearch,
     seo_audit: seoAuditSnapshot
       ? {
           fetchedAt: seoAuditSnapshot.fetchedAt,
@@ -345,6 +429,344 @@ export async function buildSearchHealth(
       ? organicOpportunities.slice(0, 20)
       : [],
   };
+}
+
+export async function buildGrowthAttribution(
+  tdb: TenantDB,
+  siteId: number,
+  days = 30,
+  deps: Pick<OpsPulseDeps, 'db' | 'computeFunnelFn'> = {},
+) {
+  await tdb.assertSiteInOrg(siteId);
+  const dbHandle = deps.db ?? systemDb;
+  const computeFunnelImpl = deps.computeFunnelFn ?? computeFunnel;
+  const range = parseDateRange({ days: String(days) });
+
+  const loadCampaigns = async () => {
+    const campaignRows = await dbHandle
+      .select()
+      .from(campaigns)
+      .where(and(eq(campaigns.siteId, siteId), isNull(campaigns.archivedAt)))
+      .orderBy(desc(campaigns.createdAt))
+      .limit(20);
+
+    if (campaignRows.length === 0) return [];
+
+    const campaignIds = campaignRows.map((c) => c.id);
+    const [sessionByCampaign, convAgg] = await Promise.all([
+      dbHandle.execute(sql`
+        SELECT
+          c.id AS campaign_id,
+          COUNT(DISTINCT s.visitor_id) AS visitors,
+          COUNT(*) AS sessions
+        FROM campaigns c
+        INNER JOIN sessions s
+          ON s.site_id = c.site_id
+          AND s.started_at BETWEEN ${range.fromDt} AND ${range.toDt}
+          AND s.utm_source = c.utm_source
+          AND (NULLIF(BTRIM(COALESCE(c.utm_medium, '')), '') IS NULL OR s.utm_medium = BTRIM(c.utm_medium))
+          AND (NULLIF(BTRIM(COALESCE(c.utm_campaign, '')), '') IS NULL OR s.utm_campaign = BTRIM(c.utm_campaign))
+          AND (NULLIF(BTRIM(COALESCE(c.utm_term, '')), '') IS NULL OR s.utm_term = BTRIM(c.utm_term))
+          AND (NULLIF(BTRIM(COALESCE(c.utm_content, '')), '') IS NULL OR s.utm_content = BTRIM(c.utm_content))
+        WHERE c.site_id = ${siteId}
+          AND c.id IN (${sql.join(
+            campaignIds.map((id) => sql`${id}`),
+            sql`, `,
+          )})
+        GROUP BY c.id
+      `) as Promise<Array<Record<string, unknown>>>,
+      dbHandle.execute(sql`
+        SELECT
+          COALESCE(sc.first_utm_source, '') AS utm_source,
+          COALESCE(sc.first_utm_medium, '') AS utm_medium,
+          COALESCE(sc.first_utm_campaign, '') AS utm_campaign,
+          COUNT(*) AS conversions,
+          COALESCE(SUM(ch.amount_cents), 0) AS revenue
+        FROM stripe_charges ch
+        INNER JOIN stripe_customers sc
+          ON sc.site_id = ch.site_id AND sc.stripe_customer_id = ch.stripe_customer_id
+        WHERE ch.site_id = ${siteId}
+          AND ch.status = 'succeeded'
+          AND sc.first_utm_source IS NOT NULL AND sc.first_utm_source != ''
+          AND ch.captured_at BETWEEN ${range.fromDt} AND ${range.toDt}
+        GROUP BY utm_source, utm_medium, utm_campaign
+      `) as Promise<Array<Record<string, unknown>>>,
+    ]);
+
+    const sessionMap = new Map<number, { visitors: number; sessions: number }>();
+    for (const row of sessionByCampaign) {
+      sessionMap.set(Number(row.campaign_id), {
+        visitors: Number(row.visitors ?? 0),
+        sessions: Number(row.sessions ?? 0),
+      });
+    }
+
+    return campaignRows.map((c) => {
+      const stats = sessionMap.get(c.id) ?? { visitors: 0, sessions: 0 };
+      const visitors = stats.visitors;
+      const sessions = stats.sessions;
+      let conversions = 0;
+      let revenueCents = 0;
+      for (const v of convAgg) {
+        if (v.utm_source !== (c.utmSource ?? '')) continue;
+        if (c.utmMedium && v.utm_medium !== c.utmMedium) continue;
+        if (c.utmCampaign && v.utm_campaign !== c.utmCampaign) continue;
+        conversions += Number(v.conversions ?? 0);
+        revenueCents += Number(v.revenue ?? 0);
+      }
+      const flat = {
+        destination: c.destination,
+        utm_source: c.utmSource,
+        utm_medium: c.utmMedium,
+        utm_campaign: c.utmCampaign,
+        utm_term: c.utmTerm,
+        utm_content: c.utmContent,
+      };
+      return {
+        id: c.id,
+        label: c.label,
+        destination: c.destination,
+        url: buildCampaignUrl(flat as Parameters<typeof buildCampaignUrl>[0]),
+        utm_source: c.utmSource,
+        utm_medium: c.utmMedium,
+        utm_campaign: c.utmCampaign,
+        visitors,
+        sessions,
+        conversions,
+        revenue_cents: revenueCents,
+        conv_rate: sessions > 0 ? conversions / sessions : 0,
+      };
+    });
+  };
+
+  const loadFunnels = async () => {
+    const rows = await dbHandle
+      .select()
+      .from(funnels)
+      .where(and(eq(funnels.siteId, siteId), isNull(funnels.archivedAt)))
+      .orderBy(desc(funnels.createdAt))
+      .limit(10);
+
+    const computeOne = async (f: (typeof rows)[number]) => {
+      const normalized = normalizeSteps(f.steps ?? []);
+      const { results, truncated } = normalized
+        ? await computeFunnelImpl(siteId, normalized, range)
+        : { results: [], truncated: false };
+      const entry = results[0]?.visitors ?? 0;
+      const finalCount = results[results.length - 1]?.visitors ?? 0;
+      return {
+        id: f.id,
+        label: f.label,
+        step_count: normalized?.length ?? 0,
+        entry_visitors: entry,
+        final_visitors: finalCount,
+        overall_conv: entry > 0 ? finalCount / entry : 0,
+        truncated,
+        steps: results.map((step) => ({
+          index: step.index,
+          type: step.type,
+          value: step.value,
+          ...(step.label ? { label: step.label } : {}),
+          visitors: step.visitors,
+          conv_from_first: step.conv_from_first,
+          conv_from_prev: step.conv_from_prev,
+        })),
+      };
+    };
+
+    const out: Awaited<ReturnType<typeof computeOne>>[] = [];
+    const concurrency = 4;
+    for (let i = 0; i < rows.length; i += concurrency) {
+      const batch = await Promise.all(rows.slice(i, i + concurrency).map(computeOne));
+      out.push(...batch);
+    }
+    return out;
+  };
+
+  const loadAttributionHealth = async () => {
+    const [siteRow] = (await dbHandle.execute(
+      sql`SELECT domain, allowed_origins FROM sites WHERE id = ${siteId} AND org_id = ${tdb.orgId} LIMIT 1`,
+    )) as Array<{ domain: string | null; allowed_origins: string | null }>;
+    const siteMeta = {
+      domain: siteRow?.domain ?? null,
+      allowedOrigins: parseAllowedOrigins(siteRow?.allowed_origins),
+    };
+    const customerPolluted = buildPollutedReferrerConditionSql(
+      sql`first_referrer_domain`,
+      siteMeta,
+    );
+    const sessionPolluted = buildPollutedReferrerConditionSql(sql`referrer_domain`, siteMeta);
+
+    const rows = (await dbHandle.execute(sql`
+      WITH c AS (
+        SELECT
+          COUNT(*) AS total,
+          COUNT(*) FILTER (WHERE first_visitor_id IS NOT NULL) AS with_first_visitor,
+          COUNT(*) FILTER (WHERE first_utm_source IS NOT NULL) AS with_first_utm,
+          COUNT(*) FILTER (
+            WHERE first_referrer_domain IS NOT NULL
+              AND first_referrer_domain != ''
+              AND NOT ${customerPolluted}
+          ) AS with_clean_first_referrer
+        FROM stripe_customers
+        WHERE site_id = ${siteId}
+      ),
+      s AS (
+        SELECT
+          COUNT(*) FILTER (WHERE referrer_domain IS NOT NULL AND referrer_domain != '') AS sessions_with_referrer,
+          COUNT(*) FILTER (
+            WHERE referrer_domain IS NOT NULL
+              AND referrer_domain != ''
+              AND ${sessionPolluted}
+          ) AS sessions_polluted_referrer
+        FROM sessions
+        WHERE site_id = ${siteId}
+          AND started_at >= NOW() - make_interval(days => ${days})
+      ),
+      e AS (
+        SELECT COUNT(*) AS total
+        FROM visitor_emails
+        WHERE site_id = ${siteId}
+      ),
+      m AS (
+        SELECT COUNT(*) AS matchable
+        FROM stripe_customers sc
+        WHERE sc.site_id = ${siteId}
+          AND sc.first_visitor_id IS NULL
+          AND sc.email_hash IS NOT NULL
+          AND EXISTS (
+            SELECT 1 FROM visitor_emails ve
+            WHERE ve.site_id = ${siteId}
+              AND ve.email_hash = sc.email_hash
+          )
+      )
+      SELECT
+        c.total::int AS customers_total,
+        c.with_first_visitor::int AS with_first_visitor,
+        c.with_first_utm::int AS with_first_utm,
+        c.with_clean_first_referrer::int AS with_clean_first_referrer,
+        s.sessions_with_referrer::int AS sessions_with_referrer,
+        s.sessions_polluted_referrer::int AS sessions_polluted_referrer,
+        e.total::int AS visitor_emails_total,
+        m.matchable::int AS matchable_unattributed
+      FROM c, s, e, m
+    `)) as Array<{
+      customers_total: number;
+      with_first_visitor: number;
+      with_first_utm: number;
+      with_clean_first_referrer: number;
+      sessions_with_referrer: number;
+      sessions_polluted_referrer: number;
+      visitor_emails_total: number;
+      matchable_unattributed: number;
+    }>;
+
+    const row = rows[0];
+    const roundPct = (num: number, den: number) =>
+      den > 0 ? Math.round((num / den) * 1000) / 10 : 0;
+
+    return {
+      customers_total: Number(row?.customers_total ?? 0),
+      with_first_visitor: Number(row?.with_first_visitor ?? 0),
+      with_first_utm: Number(row?.with_first_utm ?? 0),
+      with_clean_first_referrer: Number(row?.with_clean_first_referrer ?? 0),
+      polluted_self_referrer_pct: roundPct(
+        Number(row?.sessions_polluted_referrer ?? 0),
+        Number(row?.sessions_with_referrer ?? 0),
+      ),
+      visitor_emails_total: Number(row?.visitor_emails_total ?? 0),
+      matchable_unattributed: Number(row?.matchable_unattributed ?? 0),
+    };
+  };
+
+  const [campaignItems, funnelItems, attributionHealth] = await Promise.all([
+    loadCampaigns().catch(() => []),
+    loadFunnels().catch(() => []),
+    loadAttributionHealth().catch(() => null),
+  ]);
+
+  return {
+    siteId,
+    window_days: days,
+    window: { from: range.from, to: range.to },
+    campaigns: campaignItems,
+    funnels: funnelItems,
+    attribution_health: attributionHealth,
+  };
+}
+
+export type CreateSafeSocialDraftResult =
+  | {
+      ok: true;
+      post: Awaited<ReturnType<TenantDB['createSiteSocialDraft']>>['post'];
+    }
+  | {
+      ok: false;
+      code: 'outbound_safety_blocked';
+      message: string;
+      safety: InboxOutboundSafetyResult;
+    };
+
+export async function createSafeSocialDraft(
+  tdb: TenantDB,
+  input: {
+    siteId: number;
+    platform?: 'x' | 'youtube';
+    tweets: string[];
+    campaignSlug?: string;
+  },
+  deps: Pick<OpsPulseDeps, 'db' | 'resolveSiteForbiddenTermsFn'> = {},
+): Promise<CreateSafeSocialDraftResult> {
+  await tdb.assertSiteInOrg(input.siteId);
+  const site = (await tdb.siteWithSignals(input.siteId)) as {
+    id: number;
+    domain: string;
+  } | null;
+  if (!site) {
+    throw new TenantError(404, 'not_found', 'Product not found.');
+  }
+
+  const dbHandle = deps.db ?? systemDb;
+  const resolveForbidden = deps.resolveSiteForbiddenTermsFn ?? resolveSiteForbiddenTerms;
+  const forbiddenTerms = await resolveForbidden(dbHandle, input.siteId);
+
+  const combinedFlags = new Set<string>();
+  const combinedDetails: InboxOutboundSafetyResult['details'] = [];
+  for (const item of input.tweets) {
+    const safety = checkInboxOutboundSafety({
+      body: item,
+      visibility: 'public_group',
+      siteDomain: site.domain,
+      forbiddenTerms,
+    });
+    if (safety.blocked) {
+      for (const flag of safety.safetyFlags) combinedFlags.add(flag);
+      for (const detail of safety.details) combinedDetails.push(detail);
+    }
+  }
+
+  if (combinedFlags.size > 0) {
+    return {
+      ok: false,
+      code: 'outbound_safety_blocked',
+      message: 'Social draft blocked by outbound safety guardrails.',
+      safety: {
+        ok: false,
+        blocked: true,
+        safetyFlags: [...combinedFlags],
+        details: combinedDetails,
+      },
+    };
+  }
+
+  const { post } = await tdb.createSiteSocialDraft(input.siteId, {
+    tweets: input.tweets,
+    platform: input.platform ?? 'x',
+    createdBy: 'user',
+    ...(input.campaignSlug ? { campaignSlug: input.campaignSlug } : {}),
+  });
+
+  return { ok: true, post };
 }
 
 export async function buildSupportThreadResult(

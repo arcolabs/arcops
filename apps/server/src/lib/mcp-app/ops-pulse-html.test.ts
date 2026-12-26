@@ -149,6 +149,6 @@ describe('4-Store Plugin Packaging & Registry Manifests', () => {
     const dockerTools = JSON.parse(
       readFileSync(resolve(repoRoot, 'distribution/registries/docker/tools.json'), 'utf8'),
     );
-    expect(dockerTools).toHaveLength(10);
+    expect(dockerTools).toHaveLength(14);
   });
 });

@@ -25,6 +25,7 @@ export const Route = createFileRoute('/login')({
     invite?: string;
     orgInvite?: string;
     inviteOnly?: true;
+    mode?: 'password';
     reauth?: true;
     returnTo?: string;
   } => ({
@@ -40,6 +41,7 @@ export const Route = createFileRoute('/login')({
       search.inviteOnly === true
         ? true
         : undefined,
+    mode: search.mode === 'password' ? 'password' : undefined,
     reauth:
       search.reauth === '1' ||
       search.reauth === 1 ||
@@ -120,6 +122,7 @@ function CheckIcon() {
 
 export type LoginDialogProps = {
   initialEmail?: string;
+  initialPasswordMode?: boolean;
   invite?: string;
   inviteOnly?: boolean;
   orgInvite?: string;
@@ -142,6 +145,7 @@ export function openLoginModal(detail: { returnTo?: string; email?: string } = {
 
 export function LoginDialogCard({
   initialEmail,
+  initialPasswordMode = false,
   invite,
   inviteOnly,
   orgInvite,
@@ -155,7 +159,13 @@ export function LoginDialogCard({
   const [sessionLoaded, setSessionLoaded] = useState(!standalone);
   const [storedShare, setStoredShare] = useState<ShareAttributionParams>({});
   const [email, setEmail] = useState(initialEmail ?? '');
+  const [passwordMode, setPasswordMode] = useState(initialPasswordMode);
+  const [password, setPassword] = useState('');
   const [sentEmail, setSentEmail] = useState('');
+
+  useEffect(() => {
+    if (initialPasswordMode) setPasswordMode(true);
+  }, [initialPasswordMode]);
   const [otp, setOtp] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -342,6 +352,44 @@ export function LoginDialogCard({
       }
       // Authentication changes the current principal. A deliberate document
       // reset prevents anonymous or previous-account query data surviving it.
+      persistShareAttribution(activeShare);
+      window.location.replace(authContinueHref({ returnTo, orgInvite }));
+    } catch {
+      setError('Network error. Check your connection and try again.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const signInWithPassword = async (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const normalizedEmail = email.trim().toLowerCase();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedEmail)) {
+      setError('Enter a valid email address.');
+      return;
+    }
+    if (!password) {
+      setError('Enter your password.');
+      return;
+    }
+    setError('');
+    setBusy(true);
+    try {
+      const res = await fetch('/api/auth/sign-in/email', {
+        method: 'POST',
+        credentials: 'include',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ email: normalizedEmail, password }),
+      });
+      const data = (await res.json().catch(() => ({}))) as { code?: string; message?: string };
+      if (!res.ok) {
+        setError(
+          res.status === 401
+            ? 'Invalid email or password.'
+            : errorCopy(data.code, data.message ?? 'Invalid email or password.'),
+        );
+        return;
+      }
       persistShareAttribution(activeShare);
       window.location.replace(authContinueHref({ returnTo, orgInvite }));
     } catch {
@@ -538,66 +586,123 @@ export function LoginDialogCard({
             <span>or</span>
           </div>
 
-          <form
-            className="mkt-login-form"
-            onSubmit={(event) => {
-              event.preventDefault();
-              void requestCode(email);
-            }}
-          >
-            <input
-              className="mkt-login-input"
-              id="lg-email"
-              name="email"
-              type="email"
-              aria-label="Email address"
-              autoComplete="email"
-              placeholder="Enter your email address…"
-              value={email}
-              onChange={(event) => setEmail(event.target.value)}
-              required
-            />
-
-            {inviteOn && (
-              <div className="mkt-login-invite-wrap">
-                <input
-                  className={`mkt-login-input${inviteState === 'invalid' ? ' is-error' : ''}`}
-                  id="lg-invite"
-                  name="inviteCode"
-                  aria-label="Invitation code (new accounts only)"
-                  placeholder="Invitation code (optional for existing users)"
-                  value={inviteCode}
-                  onChange={(event) => {
-                    setInviteCode(event.target.value);
-                    setInviteState('idle');
-                    setInviteMsg('');
-                    lastCheckedCode.current = '';
+          {passwordMode ? (
+            <form className="mkt-login-form" onSubmit={(event) => void signInWithPassword(event)}>
+              <input
+                className="mkt-login-input"
+                id="lg-email"
+                name="email"
+                type="email"
+                aria-label="Email address"
+                autoComplete="email"
+                placeholder="Enter your email address…"
+                value={email}
+                onChange={(event) => setEmail(event.target.value)}
+                required
+              />
+              <input
+                className="mkt-login-input"
+                id="lg-password"
+                name="password"
+                type="password"
+                aria-label="Password"
+                autoComplete="current-password"
+                placeholder="Enter your password"
+                value={password}
+                onChange={(event) => setPassword(event.target.value)}
+                required
+              />
+              <button className="mkt-login-submit" type="submit" disabled={busy}>
+                {busy ? 'Signing in…' : 'Sign in'}
+              </button>
+              <div className="mkt-login-mode-toggle">
+                <button
+                  className="mkt-login-text-btn"
+                  type="button"
+                  onClick={() => {
+                    setPasswordMode(false);
+                    setPassword('');
+                    setError('');
                   }}
-                  onBlur={() => {
-                    if (inviteCode.trim()) void validateInvite(inviteCode);
-                  }}
-                  autoComplete="off"
-                  spellCheck={false}
-                  aria-invalid={inviteState === 'invalid'}
-                />
-                {inviteState !== 'idle' && (
-                  <div className="mkt-login-invite-hint">
-                    {inviteState === 'checking' && 'Checking invitation…'}
-                    {inviteState === 'valid' && (
-                      <>
-                        <CheckIcon /> {inviteMsg}
-                      </>
-                    )}
-                    {(inviteState === 'invalid' || inviteState === 'softfail') && inviteMsg}
-                  </div>
-                )}
+                >
+                  Use email code instead
+                </button>
               </div>
-            )}
+            </form>
+          ) : (
+            <form
+              className="mkt-login-form"
+              onSubmit={(event) => {
+                event.preventDefault();
+                void requestCode(email);
+              }}
+            >
+              <input
+                className="mkt-login-input"
+                id="lg-email"
+                name="email"
+                type="email"
+                aria-label="Email address"
+                autoComplete="email"
+                placeholder="Enter your email address…"
+                value={email}
+                onChange={(event) => setEmail(event.target.value)}
+                required
+              />
 
-            <button className="mkt-login-submit" type="submit" disabled={busy}>
-              {busy ? 'Sending code…' : 'Continue with email'}
-            </button>
-          </form>
+              {inviteOn && (
+                <div className="mkt-login-invite-wrap">
+                  <input
+                    className={`mkt-login-input${inviteState === 'invalid' ? ' is-error' : ''}`}
+                    id="lg-invite"
+                    name="inviteCode"
+                    aria-label="Invitation code (new accounts only)"
+                    placeholder="Invitation code (optional for existing users)"
+                    value={inviteCode}
+                    onChange={(event) => {
+                      setInviteCode(event.target.value);
+                      setInviteState('idle');
+                      setInviteMsg('');
+                      lastCheckedCode.current = '';
+                    }}
+                    onBlur={() => {
+                      if (inviteCode.trim()) void validateInvite(inviteCode);
+                    }}
+                    autoComplete="off"
+                    spellCheck={false}
+                    aria-invalid={inviteState === 'invalid'}
+                  />
+                  {inviteState !== 'idle' && (
+                    <div className="mkt-login-invite-hint">
+                      {inviteState === 'checking' && 'Checking invitation…'}
+                      {inviteState === 'valid' && (
+                        <>
+                          <CheckIcon /> {inviteMsg}
+                        </>
+                      )}
+                      {(inviteState === 'invalid' || inviteState === 'softfail') && inviteMsg}
+                    </div>
+                  )}
+                </div>
+              )}
+
+              <button className="mkt-login-submit" type="submit" disabled={busy}>
+                {busy ? 'Sending code…' : 'Continue with email'}
+              </button>
+              <div className="mkt-login-mode-toggle">
+                <button
+                  className="mkt-login-text-btn"
+                  type="button"
+                  onClick={() => {
+                    setPasswordMode(true);
+                    setError('');
+                  }}
+                >
+                  Sign in with password
+                </button>
+              </div>
+            </form>
+          )}
         </>
       )}
 
@@ -613,6 +718,7 @@ export function LoginModal({
   open,
   returnTo,
   initialEmail,
+  initialPasswordMode = false,
   invite,
   inviteOnly,
   orgInvite,
@@ -624,6 +730,7 @@ export function LoginModal({
   open: boolean;
   returnTo?: string;
   initialEmail?: string;
+  initialPasswordMode?: boolean;
   invite?: string;
   inviteOnly?: boolean;
   orgInvite?: string;
@@ -656,6 +763,7 @@ export function LoginModal({
       <LoginDialogCard
         returnTo={returnTo}
         initialEmail={initialEmail}
+        initialPasswordMode={initialPasswordMode}
         invite={invite}
         inviteOnly={inviteOnly}
         orgInvite={orgInvite}
@@ -670,7 +778,7 @@ export function LoginModal({
 
 function LoginPage() {
   const search = Route.useSearch();
-  const { email: initialEmail, invite, inviteOnly, orgInvite, reauth, returnTo } = search;
+  const { email: initialEmail, invite, inviteOnly, mode, orgInvite, reauth, returnTo } = search;
   const share = useMemo(
     () => extractShareAttribution(search as Record<string, unknown>),
     [
@@ -691,6 +799,7 @@ function LoginPage() {
       <LoginModal
         open
         initialEmail={initialEmail}
+        initialPasswordMode={mode === 'password'}
         invite={invite}
         inviteOnly={inviteOnly}
         orgInvite={orgInvite}

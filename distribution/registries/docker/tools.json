@@ -9,7 +9,11 @@
   },
   {
     "name": "get_search_health",
-    "description": "Retrieve Google Search Console performance, Bing Webmaster data when configured, technical SEO audit status, and active organic opportunities for a product."
+    "description": "Retrieve Google Search Console performance, Bing Webmaster data, cached Yandex Webmaster snapshots, technical SEO audit findings, AI Search / GEO citation gaps, and active organic opportunities for a product."
+  },
+  {
+    "name": "get_growth_attribution",
+    "description": "Retrieve UTM campaign performance, conversion funnel progress, and first-touch attribution health diagnostics for a product over 7 to 90 days."
   },
   {
     "name": "get_product_context",
@@ -28,6 +32,10 @@
     "description": "Save a human-approval-gated support reply draft after deterministic outbound safety checks. Never sends messages automatically."
   },
   {
+    "name": "draft_social_post",
+    "description": "Validate X or YouTube copy against public outbound safety guardrails and save a draft for human review. Never publishes automatically."
+  },
+  {
     "name": "list_authority_placements",
     "description": "List external directories, registries, and articles tracked for a product, plus unclaimed channels and summary metrics."
   },
@@ -36,7 +44,15 @@
     "description": "Read cached integration grants, bindings, health status, and freshness checks for Email, Search Console, Bing, and Stripe."
   },
   {
+    "name": "manage_ops_issues",
+    "description": "List operational issues across accessible products or log a new operational issue for a product."
+  },
+  {
+    "name": "manage_product_setup",
+    "description": "Retrieve product tracking snippets, list or create read-only report share links, or register a new product in the workspace."
+  },
+  {
     "name": "site_memory_rules",
-    "description": "List, add, or delete durable product-scoped operational rules."
+    "description": "List or add durable operational preference rules for a product. Remove rules from the Arcops dashboard."
   }
 ]

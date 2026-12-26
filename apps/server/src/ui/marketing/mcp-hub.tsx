@@ -78,7 +78,7 @@ const CLIENTS: readonly ClientConfig[] = [
         steps: [
           'Open Connectors or Plugins in Claude and choose Add custom connector.',
           'Paste the endpoint URL above and click Connect.',
-          'Sign in to Arcops, pick your workspace, and approve arcops:read or arcops:write.',
+          'Sign in to Arcops, pick your workspace, and approve arcops:read, arcops:write, or arcops:manage.',
         ],
       },
       {
@@ -144,7 +144,7 @@ const CLIENTS: readonly ClientConfig[] = [
     tabLabel: 'Antigravity',
     headlineClient: 'Antigravity',
     subtitle:
-      'Install the official Arcops plugin for Google Antigravity to get all 10 tools and the interactive Arcops Pulse side pane (aux_pane).',
+      'Install the official Arcops plugin for Google Antigravity to get all 14 zero-destructive tools and the interactive Arcops Pulse side pane (aux_pane).',
     docSlug: 'mcp-app',
     docLabel: 'MCP App docs',
     setupModes: [
@@ -303,7 +303,7 @@ const TOOL_GROUPS: readonly ToolGroup[] = [
   {
     title: 'Signals & Revenue',
     description:
-      'Server-verified Stripe billing, traffic trends, and integration sync diagnostics.',
+      'Server-verified Stripe billing, traffic trends, operational issues, and integration sync diagnostics.',
     tools: [
       {
         name: 'get_ops_pulse',
@@ -329,20 +329,36 @@ const TOOL_GROUPS: readonly ToolGroup[] = [
         iconSrc: '/brand/providers/cloudflare.svg',
         iconAlt: 'Cloudflare',
       },
+      {
+        name: 'manage_ops_issues',
+        mode: 'Approval-gated',
+        description:
+          'List open operational issues across the workspace or log a new product issue. Creating issues requires write scope.',
+        iconSrc: '/brand/providers/webhook.svg',
+        iconAlt: 'Ops issues',
+      },
     ],
   },
   {
-    title: 'Search & Authority',
+    title: 'Search & Growth',
     description:
-      'Multi-engine organic rankings, AI crawler checks, backlinks, and product context.',
+      'Multi-engine organic rankings, AI Search / GEO citation gaps, funnels, attribution health, and authority placements.',
     tools: [
       {
         name: 'get_search_health',
         mode: 'Read-only',
         description:
-          'Google Search Console metrics, Bing Webmaster data, technical SEO findings, AI crawler checks, and organic opportunities.',
+          'Google Search Console metrics, Bing Webmaster data, cached Yandex snapshots, AI Search / GEO citation gaps, technical SEO findings, and organic opportunities.',
         iconSrc: '/brand/providers/google-search-console.svg',
         iconAlt: 'Google Search Console',
+      },
+      {
+        name: 'get_growth_attribution',
+        mode: 'Read-only',
+        description:
+          'UTM campaign performance, conversion funnel progress, and first-touch attribution health diagnostics over 7 to 90 days.',
+        iconSrc: '/brand/providers/bing.svg',
+        iconAlt: 'Growth attribution',
       },
       {
         name: 'list_authority_placements',
@@ -363,9 +379,9 @@ const TOOL_GROUPS: readonly ToolGroup[] = [
     ],
   },
   {
-    title: 'Support & Guardrails',
+    title: 'Support & Social Drafts',
     description:
-      'Unified Email + Telegram triage and safety-screened drafts waiting for human approval.',
+      'Unified Email + Telegram triage and safety-screened support and social drafts waiting for human review.',
     tools: [
       {
         name: 'list_support_threads',
@@ -392,10 +408,33 @@ const TOOL_GROUPS: readonly ToolGroup[] = [
         iconAlt: 'Approval queue',
       },
       {
+        name: 'draft_social_post',
+        mode: 'Approval-gated',
+        description:
+          'Validates X or YouTube copy against public outbound safety checks and saves a draft for human review. Never publishes automatically.',
+        iconSrc: '/brand/providers/github.svg',
+        iconAlt: 'Social draft',
+      },
+    ],
+  },
+  {
+    title: 'Workspace Setup & Rules',
+    description:
+      'Non-destructive product onboarding, tracking snippets, shareable read-only reports, and durable operational rules.',
+    tools: [
+      {
+        name: 'manage_product_setup',
+        mode: 'Approval-gated',
+        description:
+          'Retrieve first-party tracking snippets, list or create read-only share links, or register a new product in the workspace.',
+        iconSrc: '/brand/providers/cloudflare.svg',
+        iconAlt: 'Product setup',
+      },
+      {
         name: 'site_memory_rules',
         mode: 'Approval-gated',
         description:
-          'List, add, or remove durable product-level memory rules for your team and agents. Mutations require write scope.',
+          'List or add durable product-level operational rules for your team and agents. Remove rules from the Arcops dashboard.',
         iconSrc: '/arcops-icon.png',
         iconAlt: 'Memory rules',
       },
@@ -789,16 +828,16 @@ export function McpHub() {
         </div>
       </section>
 
-      {/* 3. Scannable 10-Tool Editorial Reference on pure white */}
+      {/* 3. Scannable 14-Tool Editorial Reference on pure white */}
       <section className="mcp-section" aria-labelledby="mcp-tools-heading">
         <div className="mcp-rail">
           <div className="mcp-tools-head">
             <h2 id="mcp-tools-heading" className="mcp-section-title">
-              Ten scoped tools, organized by operational loop.
+              Fourteen scoped tools, organized by operational loop.
             </h2>
             <p className="mcp-section-sub">
-              Every call on /api/mcp/connector enforces tenant isolation, explicit read/write
-              annotations, and audit logging.
+              Every call on /api/mcp/connector is zero-destructive and enforces tenant isolation,
+              explicit read/write annotations, and audit logging.
             </p>
           </div>
 
@@ -873,9 +912,10 @@ export function McpHub() {
               </span>
               <h3 className="mcp-security-title">Scoped keys (read &lt; write &lt; send)</h3>
               <p className="mcp-security-desc">
-                Remote MCP connectors cap at <code>arcops:write</code> and never grant raw{' '}
-                <code>send</code>. Org API keys isolate agents per product site ID while credential
-                changes and deletion stay human-admin-gated.
+                Remote MCP connectors separate <code>arcops:read</code>, <code>arcops:write</code>,
+                and owner/admin <code>arcops:manage</code>, and never grant raw <code>send</code>.
+                Org API keys isolate agents per product site ID while share links, credential
+                changes, and deletion stay human-admin-gated.
               </p>
             </div>
 

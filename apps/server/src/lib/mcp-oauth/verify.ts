@@ -70,9 +70,14 @@ export function parseScopeList(scopeString: string): string[] {
     .filter((s) => s.length > 0);
 }
 
-/** Role -> write permission ceiling matching `scopeCeilingForRole` in `lib/auth.ts`. */
+/** Role -> write/manage permission ceiling matching `scopeCeilingForRole` in `lib/auth.ts`. */
 export function roleAllowsWrite(role: string | null | undefined): boolean {
   return role === 'owner' || role === 'admin';
+}
+
+/** True when any requested/granted OAuth scope requires workspace owner/admin role. */
+export function scopesRequireWorkspaceAdmin(scopes: readonly string[]): boolean {
+  return scopes.includes('arcops:write') || scopes.includes('arcops:manage');
 }
 
 /** Map OAuth scopes onto Arcops's read/write scope ladder. Never escalates to `send`. */
@@ -139,6 +144,7 @@ export async function verifyMcpOAuthAccessToken(
   }
 
   let effectiveScopes = parseScopeList(record.scope);
+  let resolvedRole: string | null = null;
   if (deps.resolveOrgRole) {
     const role = await deps.resolveOrgRole(record.userId, record.orgId);
     if (!role) {
@@ -154,8 +160,11 @@ export async function verifyMcpOAuthAccessToken(
         }),
       };
     }
+    resolvedRole = role;
     if (!roleAllowsWrite(role)) {
-      effectiveScopes = effectiveScopes.filter((s) => s !== 'arcops:write');
+      effectiveScopes = effectiveScopes.filter(
+        (s) => s !== 'arcops:write' && s !== 'arcops:manage',
+      );
     }
   } else if (deps.verifyOrgMembership) {
     const memberOk = await deps.verifyOrgMembership(record.userId, record.orgId);
@@ -207,6 +216,7 @@ export async function verifyMcpOAuthAccessToken(
     email: userMeta.email,
     clientId: record.clientId,
     tokenId: record.id ?? record.tokenHash,
+    orgRole: resolvedRole,
     scopes: effectiveScopes,
     scope: scopesToArcopsScope(effectiveScopes),
     resource: record.resource,

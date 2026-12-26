@@ -173,6 +173,14 @@ function createAuth() {
     secret: process.env.BETTER_AUTH_SECRET!,
     database: drizzleAdapter(db, { provider: 'pg', schema }),
     session: { freshAge: AUTH_FRESH_SESSION_SECONDS },
+    // Password sign-up remains permanently disabled so public registration
+    // stays passwordless (Email OTP / OAuth) and invite-only cannot be bypassed.
+    // Password sign-in is enabled strictly for pre-provisioned credential
+    // accounts (e.g., marketplace reviewers).
+    emailAndPassword: {
+      enabled: true,
+      disableSignUp: true,
+    },
     // Cookies are scoped to the host, not the port: any other better-auth app
     // on localhost (e.g. ExampleApp on :5173) shares the default
     // `better-auth.session_token` name and invalidates this session on its own
@@ -232,9 +240,11 @@ function createAuth() {
         rateLimit: { enabled: false },
       }),
       // INV-1 (KEH-178): invitation CRUD/config/validation stays provided by
-      // the plugin. Password auth is disabled; our shim gates both Email OTP
-      // and OAuth new-user creation, atomically consumes the code, and
-      // provisions org + owner membership. Returning users never need a code.
+      // the plugin. Password sign-up is disabled (`disableSignUp: true`) while
+      // password sign-in is allowed only for pre-provisioned credential
+      // accounts (e.g., store reviewers); our shim gates both Email OTP and
+      // OAuth new-user creation, atomically consumes the code, and provisions
+      // org + owner membership. Returning users never need a code.
       // The plugin's oauthCallbacks interception remains disabled because it
       // cannot distinguish sign-in from sign-up on Better Auth 1.6.23.
       // Pinned to exact 1.0.0 (T2 vendor pin); audit notes ship with the PR.
@@ -242,7 +252,8 @@ function createAuth() {
         enabled: () => isInviteOnlyActive(),
         registerPath: INVITE_REGISTER_PATH,
         isAdmin: (user) => isInviteAdmin(user),
-        // Password signup is disabled by Better Auth itself. Point the
+        // Password signup is disabled by Better Auth itself (`disableSignUp: true`),
+        // while password sign-in stays available for provisioned accounts. Point the
         // plugin's legacy email/password interception at an unreachable
         // sentinel so /sign-up/email always reports the canonical disabled
         // error, even while INVITE_ONLY is enabled. Our shim gates Email OTP.

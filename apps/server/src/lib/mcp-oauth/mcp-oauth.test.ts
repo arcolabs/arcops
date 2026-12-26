@@ -176,6 +176,7 @@ function setupTestHarness(opts?: {
     rsaKey,
     router,
     activeMemberships,
+    now: () => new Date(currentNowMs),
     advanceTimeMs,
     registerClient,
     approveAuthorize,
@@ -442,7 +443,8 @@ describe('PKCE S256, RFC 9207 iss, Consent CSP, and Cursor flow', () => {
 
 describe('RFC 8707 resource audience enforcement', () => {
   it('rejects unknown resource indicators and mismatched token audiences', async () => {
-    const { repo, router, registerClient, approveAuthorize, exchangeToken } = setupTestHarness();
+    const { repo, router, now, registerClient, approveAuthorize, exchangeToken } =
+      setupTestHarness();
     const { json: client } = await registerClient({
       client_name: 'Audience Test',
       redirect_uris: [ANTIGRAVITY_CALLBACK],
@@ -498,6 +500,7 @@ describe('RFC 8707 resource audience enforcement', () => {
       origin: ISSUER,
       expectedResource: RESOURCE,
       requiredScopes: ['arcops:read'],
+      now,
     });
     expect(okVerify.ok).toBe(true);
     if (okVerify.ok) {
@@ -511,6 +514,7 @@ describe('RFC 8707 resource audience enforcement', () => {
       origin: ISSUER,
       expectedResource: `${ISSUER}/api/other-resource`,
       requiredScopes: ['arcops:read'],
+      now,
     });
     expect(mismatchVerify.ok).toBe(false);
     if (!mismatchVerify.ok) {
@@ -975,7 +979,7 @@ describe('WWW-Authenticate, membership revocation, OpenAI challenge, and /docs/c
           redirect_uris: ['https://claude.ai/api/mcp/auth_callback'],
           grant_types: ['authorization_code', 'refresh_token'],
           response_types: ['code'],
-          scope: 'arcops:read arcops:write',
+          scope: 'arcops:read arcops:write arcops:manage',
           token_endpoint_auth_method: 'none',
         }),
       }),
@@ -986,7 +990,7 @@ describe('WWW-Authenticate, membership revocation, OpenAI challenge, and /docs/c
     const verifier = 'role-ceiling-pkce-verifier-value-with-43-plus-chars';
     const challenge = sha256Base64Url(verifier);
 
-    // 1. Plain member requesting arcops:write is denied at /oauth/authorize
+    // 1. Plain member requesting arcops:write or arcops:manage is denied at /oauth/authorize
     const memberDenied = await router.handleRequest(
       new Request(
         `${ISSUER}/oauth/authorize?client_id=${encodeURIComponent(clientId)}&redirect_uri=${encodeURIComponent(redirectUri)}&response_type=code&code_challenge=${encodeURIComponent(challenge)}&code_challenge_method=S256&scope=${encodeURIComponent('arcops:read arcops:write')}&state=r1`,
@@ -996,9 +1000,30 @@ describe('WWW-Authenticate, membership revocation, OpenAI challenge, and /docs/c
     expect(new URL(memberDenied.headers.get('location')!).searchParams.get('error')).toBe(
       'access_denied',
     );
+    const memberManageDenied = await router.handleRequest(
+      new Request(
+        `${ISSUER}/oauth/authorize?client_id=${encodeURIComponent(clientId)}&redirect_uri=${encodeURIComponent(redirectUri)}&response_type=code&code_challenge=${encodeURIComponent(challenge)}&code_challenge_method=S256&scope=${encodeURIComponent('arcops:read arcops:manage')}&state=r2`,
+      ),
+    );
+    expect(memberManageDenied.status).toBe(302);
+    expect(new URL(memberManageDenied.headers.get('location')!).searchParams.get('error')).toBe(
+      'access_denied',
+    );
 
-    // 2. Admin obtains arcops:write token, then is demoted to member
+    // 2. Admin sees explicit consent disclosure for arcops:manage, obtains token, then is demoted
     liveRole = 'admin';
+    const consentPage = await router.handleRequest(
+      new Request(
+        `${ISSUER}/oauth/authorize?client_id=${encodeURIComponent(clientId)}&redirect_uri=${encodeURIComponent(redirectUri)}&response_type=code&code_challenge=${encodeURIComponent(challenge)}&code_challenge_method=S256&scope=${encodeURIComponent('arcops:read arcops:write arcops:manage')}&state=r3`,
+      ),
+    );
+    expect(consentPage.status).toBe(200);
+    const consentHtml = await consentPage.text();
+    expect(consentHtml).toContain(
+      'Register new products and list or create read-only report share links',
+    );
+    expect(consentHtml).toContain('save safety-checked social post drafts');
+
     const approved = await router.handleRequest(
       new Request(`${ISSUER}/oauth/authorize`, {
         method: 'POST',
@@ -1009,7 +1034,7 @@ describe('WWW-Authenticate, membership revocation, OpenAI challenge, and /docs/c
           response_type: 'code',
           code_challenge: challenge,
           code_challenge_method: 'S256',
-          scope: 'arcops:read arcops:write',
+          scope: 'arcops:read arcops:write arcops:manage',
           resource: RESOURCE,
           org_id: 'org-role',
           decision: 'approve',
@@ -1035,19 +1060,26 @@ describe('WWW-Authenticate, membership revocation, OpenAI challenge, and /docs/c
     expect(tokRes.status).toBe(200);
     const tokJson = (await tokRes.json()) as { access_token: string; refresh_token: string };
 
-    // Before demotion: write scope granted
+    // Before demotion: write and manage scopes granted + orgRole='admin'
     const asAdmin = await router.verifyAccessToken(`Bearer ${tokJson.access_token}`, {
-      requiredScopes: ['arcops:write'],
+      requiredScopes: ['arcops:write', 'arcops:manage'],
     });
     expect(asAdmin.ok).toBe(true);
+    if (asAdmin.ok) expect(asAdmin.orgRole).toBe('admin');
 
-    // After demotion to member: write scope is stripped on verify & refresh fails
+    // After demotion to member: both write and manage scopes are stripped on verify & refresh fails
     liveRole = 'member';
     const demotedWrite = await router.verifyAccessToken(`Bearer ${tokJson.access_token}`, {
       requiredScopes: ['arcops:write'],
     });
     expect(demotedWrite.ok).toBe(false);
     if (!demotedWrite.ok) expect(demotedWrite.status).toBe(403);
+
+    const demotedManage = await router.verifyAccessToken(`Bearer ${tokJson.access_token}`, {
+      requiredScopes: ['arcops:manage'],
+    });
+    expect(demotedManage.ok).toBe(false);
+    if (!demotedManage.ok) expect(demotedManage.status).toBe(403);
 
     const demotedRead = await router.verifyAccessToken(`Bearer ${tokJson.access_token}`, {
       requiredScopes: ['arcops:read'],

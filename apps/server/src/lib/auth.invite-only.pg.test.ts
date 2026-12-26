@@ -280,28 +280,88 @@ describePg('INV-1 invite-only gate + org provisioning — real Postgres', () => 
 
   // ── 0. INVITE_ONLY default OFF: zero behavior change (hard acceptance) ────
 
-  test('password signup and sign-in endpoints stay disabled', async () => {
-    for (const inviteOnly of [false, true]) {
-      if (inviteOnly) process.env.INVITE_ONLY = '1';
-      else delete process.env.INVITE_ONLY;
+  test('password signup stays disabled; password sign-in rejects OTP-only and unknown accounts', async () => {
+    try {
+      for (const inviteOnly of [false, true]) {
+        if (inviteOnly) process.env.INVITE_ONLY = '1';
+        else delete process.env.INVITE_ONLY;
 
-      const signup = await callAuth('/sign-up/email', {
-        body: {
-          email: `password-signup-${inviteOnly}@test.dev`,
-          password: 'password-123456',
-          name: 'Password',
-        },
-      });
-      expect(signup.status).toBe(400);
-      expect(signup.body.code).toBe('EMAIL_PASSWORD_SIGN_UP_DISABLED');
+        const signup = await callAuth('/sign-up/email', {
+          body: {
+            email: `password-signup-${inviteOnly}@test.dev`,
+            password: 'password-123456',
+            name: 'Password',
+          },
+        });
+        expect(signup.status).toBe(400);
+        expect(signup.body.code).toBe('EMAIL_PASSWORD_SIGN_UP_DISABLED');
 
-      const signin = await callAuth('/sign-in/email', {
-        body: { email: ADMIN_EMAIL, password: 'password-123456' },
-      });
-      expect(signin.status).toBe(400);
-      expect(signin.body.code).toBe('EMAIL_PASSWORD_DISABLED');
+        // OTP-only account has no `credential` row -> 401 and no session cookie.
+        const otpOnlySignin = await callAuth('/sign-in/email', {
+          body: { email: ADMIN_EMAIL, password: 'password-123456' },
+        });
+        expect(otpOnlySignin.status).toBe(401);
+        expect(otpOnlySignin.body.code).toBe('INVALID_EMAIL_OR_PASSWORD');
+        expect(setCookieHeader(otpOnlySignin)).not.toContain('arcops.session_token=');
+
+        // Unknown email -> 401 and no session cookie.
+        const unknownSignin = await callAuth('/sign-in/email', {
+          body: { email: 'nonexistent-reviewer@test.dev', password: 'password-123456' },
+        });
+        expect(unknownSignin.status).toBe(401);
+        expect(unknownSignin.body.code).toBe('INVALID_EMAIL_OR_PASSWORD');
+        expect(setCookieHeader(unknownSignin)).not.toContain('arcops.session_token=');
+      }
+    } finally {
+      delete process.env.INVITE_ONLY;
     }
-    delete process.env.INVITE_ONLY;
+  });
+
+  test('pre-provisioned credential account signs in with password under INVITE_ONLY off and on', async () => {
+    const reviewerUserId = 'provisioned-reviewer-user';
+    const reviewerEmail = 'provisioned-reviewer@test.dev';
+    const reviewerPassword = 'Reviewer-Password-2026!';
+    const ctx = await auth.$context;
+    const passwordHash = await ctx.password.hash(reviewerPassword);
+
+    await sql`
+      INSERT INTO "user" (id, name, email, email_verified, created_at, updated_at)
+      VALUES (${reviewerUserId}, 'Arcops Reviewer', ${reviewerEmail}, true, now(), now())
+    `;
+    await sql`
+      INSERT INTO account (id, account_id, provider_id, user_id, password, created_at, updated_at)
+      VALUES (${crypto.randomUUID()}, ${reviewerUserId}, 'credential', ${reviewerUserId}, ${passwordHash}, now(), now())
+    `;
+
+    try {
+      for (const inviteOnly of [false, true]) {
+        if (inviteOnly) process.env.INVITE_ONLY = '1';
+        else delete process.env.INVITE_ONLY;
+
+        const wrongPw = await callAuth('/sign-in/email', {
+          body: { email: reviewerEmail, password: 'wrong-password-123' },
+        });
+        expect(wrongPw.status).toBe(401);
+        expect(wrongPw.body.code).toBe('INVALID_EMAIL_OR_PASSWORD');
+        expect(setCookieHeader(wrongPw)).not.toContain('arcops.session_token=');
+
+        const ok = await callAuth('/sign-in/email', {
+          body: { email: reviewerEmail, password: reviewerPassword },
+        });
+        expect(ok.status).toBe(200);
+        expect(ok.body.user.email).toBe(reviewerEmail);
+
+        const cookies = setCookieHeader(ok);
+        expect(cookies).toContain('arcops.session_token=');
+        expect(cookies).toContain('arcops_logged_in=1');
+
+        const sessionRes = await callAuth('/get-session', { cookie: cookies });
+        expect(sessionRes.status).toBe(200);
+        expect(sessionRes.body?.user?.id).toBe(reviewerUserId);
+      }
+    } finally {
+      delete process.env.INVITE_ONLY;
+    }
   });
 
   test('INVITE_ONLY off (default): signup without code succeeds, config reports disabled', async () => {

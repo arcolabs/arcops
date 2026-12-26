@@ -27,11 +27,11 @@ This repository ships side-by-side manifests for:
 
 ## What is included
 
-| Component              | Purpose                                                                                                                                                                                                                   |
-| ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Remote connector       | Ten curated tools covering portfolio health, traffic/revenue metrics, search health, product context, authority placements, integration health, support threads, approval-gated reply drafting, and product memory rules. |
-| `Arcops Pulse` MCP App | Interactive `ui://arcops/ops-pulse.html` view for reviewing portfolio metrics and approving, editing, or rejecting pending support drafts in-queue.                                                                       |
-| `arcops` skill         | Provider-neutral workflow guidance and safety boundaries in `skills/arcops/SKILL.md`.                                                                                                                                     |
+| Component              | Purpose                                                                                                                                                                                                                                                                                                                                                                                  |
+| ---------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Remote connector       | Fourteen zero-destructive curated tools covering portfolio health, traffic/revenue metrics, multi-engine search and AI Search (GEO) health, growth attribution and funnels, ops issues, product context, authority placements, integration health, support threads, approval-gated support and social drafting, product setup and share links, and non-destructive product memory rules. |
+| `Arcops Pulse` MCP App | Interactive `ui://arcops/ops-pulse.html` view for reviewing portfolio metrics and approving, editing, or rejecting pending support drafts in-queue.                                                                                                                                                                                                                                      |
+| `arcops` skill         | Provider-neutral workflow guidance and safety boundaries in `skills/arcops/SKILL.md`.                                                                                                                                                                                                                                                                                                    |
 
 ## Setup
 
@@ -45,8 +45,8 @@ Documentation: https://arcops.cc/docs/connector
 
 This plugin contains no local executables, hooks, or scripts. Every tool call sends only the arguments chosen by the assistant and your OAuth access token to `https://arcops.cc/api/mcp/connector`.
 
-- Outbound Email and Telegram replies are never sent automatically; `draft_support_reply` creates a `pending_approval` draft scanned by deterministic safety checks.
-- The connector never grants `send` scope and never mutates Stripe billing or refunds.
+- Outbound Email replies, Telegram replies, and social posts are never sent or published automatically; `draft_support_reply` and `draft_social_post` create drafts scanned by deterministic safety checks.
+- Every connector tool is zero-destructive; the connector never grants `send` scope, never deletes saved rules, and never mutates Stripe billing or refunds.
 - Full details on data sent per tool call: https://arcops.cc/docs/connector
 
 ## Links

@@ -25,7 +25,7 @@
 </div>
 
 <p align="center">
-  <img src="docs/assets/arcops-hero-banner.png" alt="Arcops Control Plane Architecture" width="100%" />
+  <img src="docs/assets/arcops-hero-banner.png" alt="Arcops product ops control plane and AI agent connector preview" width="100%" />
 </p>
 
 ## Why Arcops
@@ -114,7 +114,7 @@ https://arcops.cc/api/mcp/connector
 ```
 
 - Supports Dynamic Client Registration, PKCE S256, and OIDC discovery (`/.well-known/openid-configuration`).
-- Exposes 10 curated operational tools plus the interactive **Arcops Pulse** MCP App (`ui://arcops/ops-pulse.html`). See [`server.json`](server.json).
+- Exposes 14 curated operational tools plus the interactive **Arcops Pulse** MCP App (`ui://arcops/ops-pulse.html`). See [`server.json`](server.json).
 - Legacy API-key MCP clients can use `/api/mcp` with `Authorization: Bearer <api-key>` and scoped workspace or per-product keys (`read < write < send`) created in `/w/<workspace>/agents`.
 - Store-ready plugin bundles live in [`distribution/plugins/`](distribution/plugins/) (Claude, Antigravity, Cursor), [`distribution/openai/`](distribution/openai/) (ChatGPT and Codex), and [`distribution/registries/`](distribution/registries/) (Docker MCP Registry and Cline).
 

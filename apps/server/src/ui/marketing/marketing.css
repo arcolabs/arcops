@@ -7507,6 +7507,12 @@
   margin-top: 4px;
 }
 
+.mkt-login-mode-toggle {
+  display: flex;
+  justify-content: center;
+  margin-top: 4px;
+}
+
 .mkt-login-text-btn {
   padding: 0;
   border: 0;

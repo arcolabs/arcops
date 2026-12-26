@@ -1832,6 +1832,7 @@ describePg('Arcops platform billing ledger (PostgreSQL)', () => {
         price_1U7bzKE9SxlX0Zblhb1vYGwB: { unit_amount: 9_900, interval: 'month', active: false },
       };
 
+      const subPeriodBaseSec = Math.floor(Date.now() / 1_000);
       const v2Stripe = {
         prices: {
           retrieve: async (id: string) => {
@@ -1891,7 +1892,6 @@ describePg('Arcops platform billing ledger (PostgreSQL)', () => {
         },
         subscriptions: {
           retrieve: async (subId: string) => {
-            const nowSec = Math.floor(Date.now() / 1_000);
             if (subId === v2SubId) {
               return subscription(
                 {
@@ -1907,8 +1907,8 @@ describePg('Arcops platform billing ledger (PostgreSQL)', () => {
                     data: [
                       {
                         ...subscription().items.data[0]!,
-                        current_period_start: nowSec - 600,
-                        current_period_end: nowSec + 365 * 24 * 3_600,
+                        current_period_start: subPeriodBaseSec - 600,
+                        current_period_end: subPeriodBaseSec + 365 * 24 * 3_600,
                         price: {
                           id: 'price_studio_v2_y',
                           object: 'price',
@@ -1945,8 +1945,8 @@ describePg('Arcops platform billing ledger (PostgreSQL)', () => {
                   data: [
                     {
                       ...subscription().items.data[0]!,
-                      current_period_start: nowSec - 600,
-                      current_period_end: nowSec + 30 * 24 * 3_600,
+                      current_period_start: subPeriodBaseSec - 600,
+                      current_period_end: subPeriodBaseSec + 30 * 24 * 3_600,
                       price: {
                         id: 'price_1U7bzKE9SxlX0Zblhb1vYGwB',
                         object: 'price',

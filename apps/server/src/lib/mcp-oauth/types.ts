@@ -3,6 +3,7 @@ export const MCP_CONNECTOR_PATH = '/api/mcp/connector';
 export const MCP_OAUTH_SCOPES = [
   'arcops:read',
   'arcops:write',
+  'arcops:manage',
   'openid',
   'email',
   'profile',
@@ -170,6 +171,7 @@ export type McpOAuthResolution =
       email: string | null;
       clientId: string;
       tokenId: string;
+      orgRole?: string | null;
       scopes: string[];
       scope: 'read' | 'write';
       resource: string;

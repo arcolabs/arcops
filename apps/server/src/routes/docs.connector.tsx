@@ -41,9 +41,9 @@ function ConnectorDocsPage() {
         </a>
       </h2>
       <p>
-        The Arcops MCP connector gives your AI client ten scoped operational tools for the workspace
-        you authorize. Every request is isolated to your authorized organization and product
-        boundaries.
+        The Arcops MCP connector gives your AI client fourteen zero-destructive scoped operational
+        tools for the workspace you authorize. Every request is isolated to your authorized
+        organization and product boundaries.
       </p>
       <ul>
         <li>
@@ -58,7 +58,13 @@ function ConnectorDocsPage() {
         </li>
         <li>
           <strong>Get Multi-Engine Search Health</strong> (<code>get_search_health</code>): Google
-          Search Console, Bing Webmaster, and organic opportunity signals for a product.
+          Search Console, Bing Webmaster, cached Yandex Webmaster snapshots, technical SEO audits,
+          AI Search / GEO citation gaps, and organic opportunity signals for a product.
+        </li>
+        <li>
+          <strong>Get Growth Attribution and Funnels</strong> (<code>get_growth_attribution</code>):
+          UTM campaign performance, conversion funnel progress, and first-touch attribution health
+          diagnostics over a selected lookback window.
         </li>
         <li>
           <strong>Get Product Context and Rules</strong> (<code>get_product_context</code>): saved
@@ -79,6 +85,11 @@ function ConnectorDocsPage() {
           tool never sends an email or Telegram message directly.
         </li>
         <li>
+          <strong>Draft Social Post for Approval</strong> (<code>draft_social_post</code>): run
+          public outbound safety checks and save an X or YouTube draft for human review. This tool
+          never publishes directly.
+        </li>
+        <li>
           <strong>List Authority Placements</strong> (<code>list_authority_placements</code>): read
           directory, article, and registry placement records for a product.
         </li>
@@ -87,8 +98,18 @@ function ConnectorDocsPage() {
           connectivity and sync status for email, Search Console, Bing, and Stripe integrations.
         </li>
         <li>
-          <strong>Manage Product Memory Rules</strong> (<code>site_memory_rules</code>): list, add,
-          or delete product-level memory rules for your team and agents.
+          <strong>Manage Product Ops Issues</strong> (<code>manage_ops_issues</code>): list open
+          operational issues across the workspace or log a new operational issue for a product.
+        </li>
+        <li>
+          <strong>Manage Product Setup and Share Links</strong> (<code>manage_product_setup</code>):
+          retrieve tracking snippets, list or create read-only report share links, or register a new
+          product in the workspace.
+        </li>
+        <li>
+          <strong>Manage Product Memory Rules</strong> (<code>site_memory_rules</code>): list or add
+          durable operational preference rules for a product. Remove rules from the Arcops
+          dashboard.
         </li>
       </ul>
 
@@ -139,13 +160,19 @@ function ConnectorDocsPage() {
       </h2>
       <ul>
         <li>
-          <code>arcops:read</code>: read traffic, search health, verified Stripe revenue summaries,
-          product context, integration status, authority placements, and support threads in the
-          authorized workspace.
+          <code>arcops:read</code>: read traffic, search health, GEO citation gaps, growth
+          attribution and funnels, verified Stripe revenue summaries, product context, integration
+          status, authority placements, operational issues, tracking snippets, and support threads
+          in the authorized workspace.
         </li>
         <li>
-          <code>arcops:write</code>: create support reply drafts in the pending approval queue and
-          manage product memory rules.
+          <code>arcops:write</code>: create support reply drafts and social post drafts in the
+          approval queue, log operational issues, and add product memory rules (workspace owner or
+          admin only). Destructive deletion is never exposed over OAuth.
+        </li>
+        <li>
+          <code>arcops:manage</code>: register new products and list or create read-only report
+          share links (workspace owner or admin only; requires explicit consent).
         </li>
         <li>
           <code>openid</code>, <code>email</code>, <code>profile</code>: OpenID Connect identity
@@ -154,9 +181,9 @@ function ConnectorDocsPage() {
         </li>
       </ul>
       <p>
-        External MCP OAuth tokens never receive outbound send permission. Customer replies created
-        by an AI client are screened for outbound safety and saved as drafts waiting for human
-        approval in Arcops.
+        External MCP OAuth tokens never receive outbound send or social publish permission. Customer
+        replies and social drafts created by an AI client are screened for outbound safety and saved
+        as drafts waiting for human review in Arcops.
       </p>
 
       <h2 id="data-sent-and-returned">
@@ -202,9 +229,12 @@ function ConnectorDocsPage() {
       </h2>
       <ul>
         <li>Show me the portfolio ops pulse across all products.</li>
-        <li>Check 30-day traffic and Stripe revenue for product 12.</li>
+        <li>
+          Check 30-day traffic, Stripe revenue, and growth attribution funnels for product 12.
+        </li>
         <li>List unread support threads and draft a reply for thread 48.</li>
-        <li>Check whether Search Console and Stripe integrations are healthy.</li>
+        <li>Check Search Console, Bing, Yandex, and AI Search citation gaps for product 12.</li>
+        <li>List open ops issues or create a read-only share link for product 12.</li>
       </ul>
 
       <h2 id="troubleshooting">

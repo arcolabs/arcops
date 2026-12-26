@@ -12,8 +12,10 @@ import {
   type QuayToolContext,
 } from '@/lib/agent/tool-impl';
 import { logAudit } from '@/lib/audit';
+import { legacyUserMapToBa, resolveBaUserOrgMembership } from '@/lib/auth';
 import type { AuthorityPlacementUpsertInput } from '@/lib/db/site-authority';
 import { TenantDB, TenantError } from '@/lib/db/tenant';
+import { isSelfHosted } from '@/lib/features/contracts';
 import { featureAllowedForOrgId } from '@/lib/features/request-gate';
 import {
   doctorIntegrationReadback,
@@ -28,6 +30,9 @@ import {
   OPS_PULSE_TOOL_META,
   renderOpsPulseAppHtml,
 } from '@/lib/mcp-app';
+import { OPS_ISSUE_KINDS, type OpsIssueKind } from '@/lib/ops-issues';
+import { readPlatformBillingConfig } from '@/lib/platform-billing/contracts';
+import { assertWorkspaceCapability } from '@/lib/platform-billing/service';
 import {
   checkSiteConstraint,
   errorJson,
@@ -41,10 +46,12 @@ import {
   toolErrorResult,
 } from './compliance';
 import {
+  buildGrowthAttribution,
   buildOpsPulsePayload,
   buildProductMetrics,
   buildSearchHealth,
   buildSupportThreadResult,
+  createSafeSocialDraft,
   createSafeSupportDraft,
   formatOpsPulseSummaryText,
   managePendingSupportDraft,
@@ -56,9 +63,12 @@ export type McpServerMode = 'connector' | 'legacy';
 export type McpPrincipal = {
   orgId: string;
   userId: number | null; // legacy users.id (null when unmapped)
+  baUserId?: string | null; // Better Auth user id when authenticated via OAuth
+  orgRole?: string | null; // live workspace role verified at auth time when available
   email: string | null;
   keyId: string | null; // BA key id, ts token id, or OAuth token id
   scope: 'read' | 'write' | 'send';
+  oauthScopes?: readonly string[] | null; // exact OAuth scopes granted in connector mode
   actor: string;
   siteConstraint: number | null;
   siteConstraints?: number[] | null;
@@ -75,6 +85,8 @@ export type McpServerFactoryDeps = {
   proposeContextUpdateImplFn?: typeof proposeContextUpdateImpl;
   listIntegrationReadbackFn?: typeof listIntegrationReadback;
   doctorIntegrationReadbackFn?: typeof doctorIntegrationReadback;
+  assertWorkspaceCapabilityFn?: typeof assertWorkspaceCapability;
+  requireAdminActorFn?: (principal: McpPrincipal) => Promise<boolean>;
   opsDeps?: OpsPulseDeps;
 };
 
@@ -162,7 +174,13 @@ const integrationDoctorShape = {
     .describe('Optional product site id; omit for workspace scope'),
 };
 
-const memoryRulesShape = {
+const connectorMemoryRulesShape = {
+  siteId: z.number().int().positive().describe('Product site id'),
+  action: z.enum(['list', 'add']).describe('Action to perform: list or add'),
+  text: z.string().trim().min(1).max(300).optional().describe('Rule text when action is add'),
+};
+
+const legacyMemoryRulesShape = {
   siteId: z.number().int().positive().describe('Product site id'),
   action: z.enum(['list', 'add', 'delete']).describe('Action to perform: list, add, or delete'),
   text: z.string().trim().min(1).max(300).optional().describe('Rule text when action is add'),
@@ -173,6 +191,35 @@ const memoryRulesShape = {
     .max(120)
     .optional()
     .describe('Rule uid (slr_...) when action is delete'),
+};
+
+const VALID_DOMAIN_RE = /^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)+$/i;
+
+function isSiteDomainConflict(error: unknown): boolean {
+  let current: unknown = error;
+  for (let depth = 0; depth < 4 && current && typeof current === 'object'; depth += 1) {
+    const candidate = current as {
+      code?: unknown;
+      constraint?: unknown;
+      constraint_name?: unknown;
+      cause?: unknown;
+    };
+    const constraint = candidate.constraint ?? candidate.constraint_name;
+    if (
+      candidate.code === '23505' &&
+      (constraint === 'sites_org_domain_uq' || constraint === 'sites_domain_unique')
+    ) {
+      return true;
+    }
+    current = candidate.cause;
+  }
+  return false;
+}
+
+const SEVERITY_ORDER: Record<string, number> = {
+  critical: 0,
+  warning: 1,
+  info: 2,
 };
 
 export function createArcopsMcpServer(input: {
@@ -191,9 +238,46 @@ export function createArcopsMcpServer(input: {
   const proposeContextImpl = deps.proposeContextUpdateImplFn ?? proposeContextUpdateImpl;
   const listIntegrations = deps.listIntegrationReadbackFn ?? listIntegrationReadback;
   const doctorIntegration = deps.doctorIntegrationReadbackFn ?? doctorIntegrationReadback;
+  const assertCapability = deps.assertWorkspaceCapabilityFn ?? assertWorkspaceCapability;
+  const requireAdminActor =
+    deps.requireAdminActorFn ??
+    (async (p: McpPrincipal): Promise<boolean> => {
+      // Mirrors requireCurrentOrgAdminActor (lib/org-admin.ts): org-wide BA API keys
+      // carry no attributable human identity and are always denied.
+      if (p.source === 'ba-key') return false;
+      if (p.source === 'oauth') {
+        if (p.orgRole === 'owner' || p.orgRole === 'admin') return true;
+        if (p.orgRole !== undefined && p.orgRole !== null) return false;
+        if (typeof p.baUserId === 'string' && p.baUserId.length > 0) {
+          const membership = await resolveBaUserOrgMembership(p.baUserId, p.orgId);
+          return membership?.role === 'owner' || membership?.role === 'admin';
+        }
+        return false;
+      }
+      if (typeof p.userId === 'number') {
+        const baUserId = await legacyUserMapToBa(p.userId);
+        if (!baUserId) return false;
+        const membership = await resolveBaUserOrgMembership(baUserId, p.orgId);
+        return membership?.role === 'owner' || membership?.role === 'admin';
+      }
+      return false;
+    });
   const opsDeps = deps.opsDeps ?? {};
 
   const canWrite = principal.scope === 'write' || principal.scope === 'send';
+  const canManage =
+    mode === 'connector' ? Boolean(principal.oauthScopes?.includes('arcops:manage')) : canWrite;
+  const assertWorkspaceAdminActor = async (actionLabel: string) => {
+    if (principal.source === 'ba-key') {
+      throw new McpScopeError(
+        `${actionLabel} requires an attributable workspace owner or admin identity; organization API keys are not permitted.`,
+      );
+    }
+    const isAdmin = await requireAdminActor(principal);
+    if (!isAdmin) {
+      throw new McpScopeError(`${actionLabel} requires a current workspace owner or admin.`);
+    }
+  };
   const siteConstraints = normalizeSiteConstraints(
     principal.siteConstraint,
     principal.siteConstraints,
@@ -264,7 +348,8 @@ export function createArcopsMcpServer(input: {
       isSiteConstrained &&
       tool !== 'list_sites' &&
       tool !== 'get_ops_pulse' &&
-      tool !== 'list_support_threads'
+      tool !== 'list_support_threads' &&
+      tool !== 'manage_ops_issues'
     ) {
       throw new McpSiteConstraintError(
         'This credential is restricted to specific products; provide an authorized siteId.',
@@ -312,7 +397,7 @@ export function createArcopsMcpServer(input: {
     );
   }
 
-  // ── 2. Curated 10 Model-Visible Tools (shared by connector & legacy) ───────
+  // ── 2. Curated 14 Model-Visible Tools (shared by connector & legacy) ───────
 
   server.registerTool(
     'get_ops_pulse',
@@ -390,7 +475,7 @@ export function createArcopsMcpServer(input: {
     {
       title: 'Get Multi-Engine Search Health',
       description:
-        'Returns Google Search Console metrics, Bing Webmaster data when configured, technical SEO audit findings, AI crawler access checks, and organic opportunities for a product.',
+        'Returns Google Search Console metrics, Bing Webmaster data, cached Yandex Webmaster snapshots, technical SEO audit findings, AI Search / GEO citation gaps, AI crawler access checks, and organic opportunities for a product.',
       inputSchema: {
         siteId: z.number().int().positive().describe('Product site id'),
         days: z
@@ -748,7 +833,7 @@ export function createArcopsMcpServer(input: {
     },
   );
 
-  const registerMemoryRulesTool = (
+  const registerLegacyMemoryRulesTool = (
     toolName: 'site_memory_rules' | 'mika_memory_rules',
     title: string,
     description: string,
@@ -758,7 +843,7 @@ export function createArcopsMcpServer(input: {
       {
         title,
         description,
-        inputSchema: memoryRulesShape,
+        inputSchema: legacyMemoryRulesShape,
         annotations: makeAnnotations(title, {
           readOnlyHint: false,
           destructiveHint: true,
@@ -799,10 +884,608 @@ export function createArcopsMcpServer(input: {
     );
   };
 
-  registerMemoryRulesTool(
-    'site_memory_rules',
-    'Manage Product Memory Rules',
-    'Lists, adds, or deletes durable content preference rules for a product. Adding or deleting rules requires write scope.',
+  if (mode === 'connector') {
+    server.registerTool(
+      'site_memory_rules',
+      {
+        title: 'Manage Product Memory Rules',
+        description:
+          'Lists or adds durable operational preference rules for a product. Adding rules requires write scope. Remove rules from the Arcops dashboard.',
+        inputSchema: connectorMemoryRulesShape,
+        annotations: makeAnnotations('Manage Product Memory Rules', {
+          readOnlyHint: false,
+          destructiveHint: false,
+          idempotentHint: false,
+          openWorldHint: false,
+        }),
+      },
+      async (args) => {
+        try {
+          const siteId = effectiveSite(args.siteId);
+          return await track('site_memory_rules', siteId, async () =>
+            atSite(siteId, async () => {
+              if (args.action === 'list') {
+                const rules = await growthDb.listSiteLearnedRules(siteId);
+                return okJson({ rules });
+              }
+              if (!canWrite) {
+                throw new McpScopeError('Adding product memory rules requires write scope.');
+              }
+              if (!args.text?.trim()) {
+                return errorJson('rule_text_invalid', 'Rule text is required.');
+              }
+              const rule = await growthDb.createSiteLearnedRule(siteId, args.text, ctx.actor);
+              return okJson({ ok: true, rule });
+            }),
+          );
+        } catch (err) {
+          return toolErrorResult(err, 'memory_rules_failed');
+        }
+      },
+    );
+  } else {
+    registerLegacyMemoryRulesTool(
+      'site_memory_rules',
+      'Manage Product Memory Rules',
+      'Lists, adds, or deletes durable content preference rules for a product. Adding or deleting rules requires write scope.',
+    );
+  }
+
+  server.registerTool(
+    'manage_ops_issues',
+    {
+      title: 'Manage Product Ops Issues',
+      description:
+        'Lists operational issues across the workspace or for one product, or logs a new operational issue for a product. Creating issues requires write scope.',
+      inputSchema: {
+        action: z.enum(['list', 'create']).describe('Action to perform: list or create'),
+        siteId: z
+          .number()
+          .int()
+          .positive()
+          .optional()
+          .describe(
+            'Product site id; optional for list across accessible products, required for create',
+          ),
+        status: z
+          .enum(['open', 'in_progress', 'verifying', 'resolved', 'dismissed', 'all'])
+          .optional()
+          .describe('Issue status filter for list; defaults to open'),
+        severity: z
+          .enum(['critical', 'warning', 'info'])
+          .optional()
+          .describe('Severity filter for list, or severity when action is create'),
+        title: z
+          .string()
+          .trim()
+          .min(1)
+          .max(300)
+          .optional()
+          .describe('Short issue title when action is create'),
+        summary: z
+          .string()
+          .trim()
+          .min(1)
+          .max(4000)
+          .optional()
+          .describe('Detailed issue summary when action is create'),
+        category: z
+          .string()
+          .trim()
+          .min(1)
+          .max(80)
+          .optional()
+          .describe('Optional issue category or kind'),
+        limit: z
+          .number()
+          .int()
+          .min(1)
+          .max(50)
+          .optional()
+          .describe('Maximum number of issues to return for list; defaults to 20'),
+      },
+      annotations: makeAnnotations('Manage Product Ops Issues', {
+        readOnlyHint: false,
+        destructiveHint: false,
+        idempotentHint: false,
+        openWorldHint: false,
+      }),
+    },
+    async (args) => {
+      try {
+        const matchedKind =
+          args.category && OPS_ISSUE_KINDS.includes(args.category as OpsIssueKind)
+            ? (args.category as OpsIssueKind)
+            : undefined;
+
+        if (args.action === 'list') {
+          const siteId = await resolveOptionalSiteId(args.siteId, {
+            allowPortfolioWhenConstrained: true,
+          });
+          const status = args.status ?? 'open';
+          const limit = args.limit ?? 20;
+
+          return await track('manage_ops_issues', siteId, async () => {
+            if (siteId == null && siteConstraints && siteConstraints.length > 0) {
+              const perSite = await Promise.all(
+                siteConstraints.map((allowedId) =>
+                  growthDb.listOpsIssues({
+                    siteId: allowedId,
+                    status,
+                    ...(args.severity ? { severity: args.severity } : {}),
+                    ...(matchedKind ? { kind: matchedKind } : {}),
+                    limit,
+                  }),
+                ),
+              );
+              const mergedIssues = perSite
+                .flatMap((entry) => entry.issues)
+                .sort((a, b) => {
+                  const sevDiff =
+                    (SEVERITY_ORDER[a.severity] ?? 9) - (SEVERITY_ORDER[b.severity] ?? 9);
+                  if (sevDiff !== 0) return sevDiff;
+                  const timeDiff = Date.parse(b.last_seen_at) - Date.parse(a.last_seen_at);
+                  if (!Number.isNaN(timeDiff) && timeDiff !== 0) return timeDiff;
+                  return b.id - a.id;
+                })
+                .slice(0, limit);
+              const counts = perSite.reduce(
+                (acc, entry) => ({
+                  attention: acc.attention + (entry.counts?.attention ?? 0),
+                  in_progress: acc.in_progress + (entry.counts?.in_progress ?? 0),
+                  verifying: acc.verifying + (entry.counts?.verifying ?? 0),
+                  resolved: acc.resolved + (entry.counts?.resolved ?? 0),
+                }),
+                { attention: 0, in_progress: 0, verifying: 0, resolved: 0 },
+              );
+              return okJson({ issues: mergedIssues, counts });
+            }
+
+            const result = await growthDb.listOpsIssues({
+              ...(siteId != null ? { siteId } : {}),
+              status,
+              ...(args.severity ? { severity: args.severity } : {}),
+              ...(matchedKind ? { kind: matchedKind } : {}),
+              limit,
+            });
+            return okJson(result);
+          });
+        }
+
+        if (!canWrite) {
+          throw new McpScopeError('Creating operational issues requires write scope.');
+        }
+        const requestedSiteId = args.siteId ?? principal.siteConstraint;
+        if (requestedSiteId == null) {
+          return errorJson(
+            'site_id_required',
+            'siteId is required when creating an operational issue.',
+          );
+        }
+        const siteId = effectiveSite(requestedSiteId);
+        return await track('manage_ops_issues', siteId, async () =>
+          atSite(siteId, async () => {
+            const title = args.title?.trim() ?? '';
+            const summary = args.summary?.trim() ?? '';
+            if (!title) {
+              return errorJson('issue_title_required', 'title is required when action is create.');
+            }
+            if (!summary) {
+              return errorJson(
+                'issue_summary_required',
+                'summary is required when action is create.',
+              );
+            }
+            const kind: OpsIssueKind = matchedKind ?? 'manual';
+            const severity = args.severity ?? 'warning';
+            const { issue, created } = await growthDb.createOpsIssue({
+              siteId,
+              kind,
+              severity,
+              title,
+              summary,
+              evidenceJson: args.category && !matchedKind ? { category: args.category.trim() } : {},
+              verificationMode: 'manual',
+            });
+            void audit({
+              req: {
+                org: { orgId: principal.orgId },
+                apiKey: principal.keyId
+                  ? { id: principal.keyId, scope: principal.scope }
+                  : undefined,
+              },
+              user: { userId: principal.userId, email: principal.email },
+              siteId,
+              action: 'ops_issue.created',
+              targetType: 'ops_issue',
+              targetId: String(issue.id),
+              metadata: {
+                kind: issue.kind,
+                severity: issue.severity,
+                category: args.category ?? null,
+                created,
+                via: principal.actor,
+              },
+            });
+            return okJson({ ok: true, created, issue });
+          }),
+        );
+      } catch (err) {
+        return toolErrorResult(err, 'ops_issues_failed');
+      }
+    },
+  );
+
+  server.registerTool(
+    'get_growth_attribution',
+    {
+      title: 'Get Growth Attribution and Funnels',
+      description:
+        'Returns UTM campaign performance, conversion funnel progress, and first-touch attribution health diagnostics for a product over a selected lookback window.',
+      inputSchema: {
+        siteId: z.number().int().positive().describe('Product site id'),
+        days: z
+          .number()
+          .int()
+          .min(7)
+          .max(90)
+          .optional()
+          .describe('Lookback window in days; defaults to 30'),
+      },
+      annotations: makeAnnotations('Get Growth Attribution and Funnels', {
+        readOnlyHint: true,
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: false,
+      }),
+    },
+    async (args) => {
+      try {
+        const siteId = effectiveSite(args.siteId);
+        return await track('get_growth_attribution', siteId, async () =>
+          atSite(siteId, async () =>
+            okJson(await buildGrowthAttribution(growthDb, siteId, args.days ?? 30, opsDeps)),
+          ),
+        );
+      } catch (err) {
+        return toolErrorResult(err, 'growth_attribution_failed');
+      }
+    },
+  );
+
+  if (canWrite) {
+    server.registerTool(
+      'draft_social_post',
+      {
+        title: 'Draft Social Post for Approval',
+        description:
+          'Validates social post copy against public outbound safety guardrails and saves a draft for human review. Never publishes to X or YouTube.',
+        inputSchema: {
+          siteId: z.number().int().positive().describe('Product site id'),
+          platform: z
+            .enum(['x', 'youtube'])
+            .optional()
+            .describe('Target social platform; defaults to x'),
+          tweets: z
+            .array(z.string().trim().min(1).max(4000))
+            .min(1)
+            .max(12)
+            .describe('Post items to validate and store as a draft'),
+          campaignSlug: z
+            .string()
+            .trim()
+            .min(1)
+            .max(80)
+            .optional()
+            .describe('Optional campaign slug associated with the social draft'),
+        },
+        annotations: makeAnnotations('Draft Social Post for Approval', {
+          readOnlyHint: false,
+          destructiveHint: false,
+          idempotentHint: false,
+          openWorldHint: false,
+        }),
+      },
+      async (args) => {
+        try {
+          const siteId = effectiveSite(args.siteId);
+          return await track('draft_social_post', siteId, async () =>
+            atSite(siteId, async () => {
+              const outcome = await createSafeSocialDraft(
+                growthDb,
+                {
+                  siteId,
+                  platform: args.platform ?? 'x',
+                  tweets: args.tweets,
+                  campaignSlug: args.campaignSlug,
+                },
+                opsDeps,
+              );
+              if (!outcome.ok) {
+                return errorJson(outcome.code, outcome.message, {
+                  safetyFlags: outcome.safety.safetyFlags,
+                  details: outcome.safety.details,
+                });
+              }
+              void audit({
+                req: {
+                  org: { orgId: principal.orgId },
+                  apiKey: principal.keyId
+                    ? { id: principal.keyId, scope: principal.scope }
+                    : undefined,
+                },
+                user: { userId: principal.userId, email: principal.email },
+                siteId,
+                action: 'site.social.draft.create',
+                targetType: 'site_social_post',
+                targetId: outcome.post.uid,
+                metadata: {
+                  platform: args.platform ?? 'x',
+                  tweetCount: args.tweets.length,
+                  campaignSlug: args.campaignSlug ?? null,
+                  via: principal.actor,
+                },
+              });
+              return okJson({
+                ok: true,
+                published: false,
+                status: 'draft',
+                post: outcome.post,
+              });
+            }),
+          );
+        } catch (err) {
+          return toolErrorResult(err, 'draft_social_post_failed');
+        }
+      },
+    );
+  }
+
+  server.registerTool(
+    'manage_product_setup',
+    {
+      title: 'Manage Product Setup and Share Links',
+      description:
+        'Retrieves first-party tracking snippets, lists or creates read-only report share links, or registers a new product in the workspace. Creating share links or products requires write scope.',
+      inputSchema: {
+        action: z
+          .enum(['get_snippet', 'list_share_links', 'create_share_link', 'create_product'])
+          .describe('Setup action to perform'),
+        siteId: z
+          .number()
+          .int()
+          .positive()
+          .optional()
+          .describe(
+            'Product site id; required for get_snippet, list_share_links, and create_share_link',
+          ),
+        name: z
+          .string()
+          .trim()
+          .min(1)
+          .max(120)
+          .optional()
+          .describe('Product display name when action is create_product'),
+        domain: z
+          .string()
+          .trim()
+          .min(1)
+          .max(255)
+          .optional()
+          .describe('Product domain when action is create_product'),
+        label: z
+          .string()
+          .trim()
+          .max(80)
+          .optional()
+          .describe('Optional share link label when action is create_share_link'),
+      },
+      annotations: makeAnnotations('Manage Product Setup and Share Links', {
+        readOnlyHint: false,
+        destructiveHint: false,
+        idempotentHint: false,
+        openWorldHint: false,
+      }),
+    },
+    async (args) => {
+      try {
+        const appUrl = (process.env.BETTER_AUTH_URL || 'https://arcops.cc').replace(/\/$/, '');
+
+        if (args.action === 'create_product') {
+          if (isSiteConstrained) {
+            throw new McpSiteConstraintError(
+              'This credential is restricted to specific products and cannot create new products.',
+            );
+          }
+          if (!canManage) {
+            throw new McpScopeError(
+              mode === 'connector'
+                ? 'Creating products requires the arcops:manage scope. Re-authorize to grant product management access.'
+                : 'Creating products requires write scope.',
+            );
+          }
+          const name = args.name?.trim() ?? '';
+          const rawDomain = args.domain?.trim() ?? '';
+          if (!name || !rawDomain) {
+            return errorJson(
+              'invalid_product_input',
+              'Both name and domain are required to create a product.',
+            );
+          }
+          const cleanDomain = rawDomain
+            .toLowerCase()
+            .replace(/^https?:\/\//i, '')
+            .replace(/\/+$/, '');
+          if (!VALID_DOMAIN_RE.test(cleanDomain)) {
+            return errorJson(
+              'invalid_domain',
+              'Provide a valid product domain such as app.example.com.',
+            );
+          }
+
+          return await track('manage_product_setup', null, async () => {
+            let maxProducts: number | undefined;
+            let limitErrorMessage: string | undefined;
+            const enforceCapability =
+              Boolean(deps.assertWorkspaceCapabilityFn) ||
+              (!isSelfHosted() && readPlatformBillingConfig().enforcementEnabled);
+            if (enforceCapability) {
+              const cap = await assertCapability(principal.orgId, 'add_product');
+              if (!cap.allowed) {
+                const limitMessage =
+                  mode === 'connector' ? 'Workspace active product limit reached.' : cap.message;
+                return errorJson(cap.code, limitMessage);
+              }
+              maxProducts = cap.usage.product_limit;
+              limitErrorMessage = 'Workspace active product limit reached.';
+            }
+
+            try {
+              const site = await growthDb.createSite({
+                domain: cleanDomain,
+                name,
+                userId: principal.userId,
+                ...(maxProducts !== undefined ? { maxProducts, limitErrorMessage } : {}),
+              });
+              void audit({
+                req: {
+                  org: { orgId: principal.orgId },
+                  apiKey: principal.keyId
+                    ? { id: principal.keyId, scope: principal.scope }
+                    : undefined,
+                },
+                user: { userId: principal.userId, email: principal.email },
+                siteId: site.id,
+                action: 'site.created',
+                targetType: 'site',
+                targetId: site.id,
+                metadata: { domain: cleanDomain, name, via: principal.actor },
+              });
+              const trackingSnippet = `<!-- Arcops Analytics -->\n<script defer src="${appUrl}/t.js" data-site="${site.id}"></script>`;
+              return okJson({
+                ok: true,
+                site: { id: site.id, name: site.name, domain: site.domain },
+                trackingSnippet,
+              });
+            } catch (err) {
+              if (isSiteDomainConflict(err)) {
+                return errorJson(
+                  'site_domain_exists',
+                  'A product with this domain already exists in this workspace.',
+                );
+              }
+              throw err;
+            }
+          });
+        }
+
+        const requestedSiteId = args.siteId ?? principal.siteConstraint;
+        if (requestedSiteId == null) {
+          return errorJson('site_id_required', `siteId is required for ${args.action}.`);
+        }
+        const siteId = effectiveSite(requestedSiteId);
+
+        if (args.action === 'get_snippet') {
+          return await track('manage_product_setup', siteId, async () =>
+            atSite(siteId, async () => {
+              const site = (await growthDb.siteWithSignals(siteId)) as {
+                id: number;
+                name: string;
+                domain: string;
+              } | null;
+              if (!site) {
+                throw new TenantError(404, 'not_found', 'Product not found.');
+              }
+              const trackingSnippet = `<!-- Arcops Analytics -->\n<script defer src="${appUrl}/t.js" data-site="${site.id}"></script>`;
+              const stripeSnippet = `// Optional: link trusted billing records to visitor attribution & product identity.\nconst customer = await stripe.customers.create({\n  email: currentUser.email,\n  metadata: {\n    ts_visitor_id: req.cookies._ts_vid,\n    ts_session_id: req.cookies._ts_sid,\n    arcops_user_id: currentUser.id,\n    arcops_account_id: currentWorkspace.id,\n  },\n});`;
+              return okJson({
+                site: { id: site.id, name: site.name, domain: site.domain },
+                trackingSnippet,
+                stripeSnippet,
+              });
+            }),
+          );
+        }
+
+        if (args.action === 'list_share_links') {
+          if (mode === 'connector' && !canManage) {
+            throw new McpScopeError(
+              'Listing share links requires the arcops:manage scope. Re-authorize to grant product management access.',
+            );
+          }
+          await assertWorkspaceAdminActor('Listing share links');
+          return await track('manage_product_setup', siteId, async () =>
+            atSite(siteId, async () => {
+              const state = await growthDb.listSiteShareLinks(siteId);
+              // Multi-site share links grant access to every id in link.siteIds.
+              // Hide any link whose covered sites extend beyond a constrained credential.
+              const visibleLinks = isSiteConstrained
+                ? state.links.filter((link) => {
+                    const covered =
+                      Array.isArray(link.siteIds) && link.siteIds.length > 0
+                        ? [siteId, ...link.siteIds]
+                        : [siteId];
+                    return covered.every((coveredId) =>
+                      checkSiteConstraint(siteConstraints, coveredId),
+                    );
+                  })
+                : state.links;
+              return okJson({
+                siteId,
+                links: visibleLinks.map((link) => ({
+                  ...link,
+                  shareUrl: `${appUrl}/s/${link.token}`,
+                })),
+              });
+            }),
+          );
+        }
+
+        if (!canManage) {
+          throw new McpScopeError(
+            mode === 'connector'
+              ? 'Creating share links requires the arcops:manage scope. Re-authorize to grant product management access.'
+              : 'Creating share links requires write scope.',
+          );
+        }
+        await assertWorkspaceAdminActor('Creating share links');
+        return await track('manage_product_setup', siteId, async () =>
+          atSite(siteId, async () => {
+            const created = await growthDb.createSiteShareLink(siteId, {
+              label: args.label,
+            });
+            void audit({
+              req: {
+                org: { orgId: principal.orgId },
+                apiKey: principal.keyId
+                  ? { id: principal.keyId, scope: principal.scope }
+                  : undefined,
+              },
+              user: { userId: principal.userId, email: principal.email },
+              siteId,
+              action: 'site.share_link_created',
+              targetType: 'site_share_link',
+              targetId: created.link.uid,
+              metadata: {
+                label: created.link.label,
+                sections: created.link.sections,
+                siteIds: created.link.siteIds ?? [siteId],
+                maskEmails: created.link.maskEmails,
+                expiresAt: created.link.expiresAt ?? null,
+                via: principal.actor,
+              },
+            });
+            return okJson({
+              ok: true,
+              link: created.link,
+              shareUrl: `${appUrl}/s/${created.link.token}`,
+            });
+          }),
+        );
+      } catch (err) {
+        return toolErrorResult(err, 'product_setup_failed');
+      }
+    },
   );
 
   // ── 3. App-Only Tool for MCP App Pending Drafts (connector mode only) ──────
@@ -1065,7 +1748,7 @@ export function createArcopsMcpServer(input: {
       },
     );
 
-    registerMemoryRulesTool(
+    registerLegacyMemoryRulesTool(
       'mika_memory_rules',
       'Manage Mika Memory Rules (Legacy)',
       "Legacy alias for site_memory_rules. Reads or manages a site's durable learned rules. Add/delete require write scope.",

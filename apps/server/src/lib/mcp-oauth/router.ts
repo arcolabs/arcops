@@ -21,6 +21,7 @@ import {
   normalizeResourceUrl,
   parseScopeList,
   roleAllowsWrite,
+  scopesRequireWorkspaceAdmin,
   verifyMcpOAuthAccessToken,
 } from './verify';
 
@@ -152,12 +153,17 @@ export function renderArcopsConsentPage(ctx: McpOAuthConsentContext): Response {
   const permissions: string[] = [];
   if (ctx.scopes.includes('arcops:read')) {
     permissions.push(
-      'Read product traffic, search health, verified revenue summaries, integration health, and support threads',
+      'Read product traffic, search and AI Search (GEO) health, growth attribution, verified revenue summaries, integration health, ops issues, tracking snippets, and support threads',
     );
   }
   if (ctx.scopes.includes('arcops:write')) {
     permissions.push(
-      'Create, edit, or discard pending support reply drafts (never approves or sends outbound messages) and manage product memory rules',
+      'Create, edit, or discard pending support reply drafts (never approves or sends outbound messages), save safety-checked social post drafts (never publishes), log operational issues, and add product memory rules',
+    );
+  }
+  if (ctx.scopes.includes('arcops:manage')) {
+    permissions.push(
+      'Register new products and list or create read-only report share links (workspace owner or admin only)',
     );
   }
   if (ctx.scopes.includes('email') || ctx.scopes.includes('profile')) {
@@ -884,13 +890,13 @@ export function createMcpOAuthRouter(config: McpOAuthRouterConfig): McpOAuthRout
       );
     }
 
-    const wantsWrite = requestedScopes.includes('arcops:write');
-    const eligibleOrgs = wantsWrite ? orgs.filter((o) => roleAllowsWrite(o.role)) : orgs;
+    const wantsAdminScope = scopesRequireWorkspaceAdmin(requestedScopes);
+    const eligibleOrgs = wantsAdminScope ? orgs.filter((o) => roleAllowsWrite(o.role)) : orgs;
     if (eligibleOrgs.length === 0) {
       return redirectErr(
         redirectUri,
         'access_denied',
-        'Workspace owner or admin role is required for arcops:write',
+        'Workspace owner or admin role is required for write or management scopes',
         state,
       );
     }
@@ -963,10 +969,10 @@ export function createMcpOAuthRouter(config: McpOAuthRouterConfig): McpOAuthRout
           corsEnabled,
         );
       }
-      if (wantsWrite && !roleAllowsWrite(liveRole)) {
+      if (wantsAdminScope && !roleAllowsWrite(liveRole)) {
         return oauthErrorJson(
           'access_denied',
-          'Workspace owner or admin role is required for arcops:write',
+          'Workspace owner or admin role is required for write or management scopes',
           403,
           corsEnabled,
         );
@@ -982,10 +988,10 @@ export function createMcpOAuthRouter(config: McpOAuthRouterConfig): McpOAuthRout
         );
       }
       const listedOrg = orgs.find((o) => o.orgId === chosenOrgId);
-      if (wantsWrite && listedOrg && !roleAllowsWrite(listedOrg.role)) {
+      if (wantsAdminScope && listedOrg && !roleAllowsWrite(listedOrg.role)) {
         return oauthErrorJson(
           'access_denied',
-          'Workspace owner or admin role is required for arcops:write',
+          'Workspace owner or admin role is required for write or management scopes',
           403,
           corsEnabled,
         );
@@ -1191,12 +1197,12 @@ export function createMcpOAuthRouter(config: McpOAuthRouterConfig): McpOAuthRout
           );
         }
         if (
-          parseScopeList(codeRecord.scope).includes('arcops:write') &&
+          scopesRequireWorkspaceAdmin(parseScopeList(codeRecord.scope)) &&
           !roleAllowsWrite(liveRole)
         ) {
           return oauthErrorJson(
             'invalid_grant',
-            'Workspace role no longer permits arcops:write',
+            'Workspace role no longer permits granted write or management scopes',
             400,
             corsEnabled,
           );
@@ -1331,11 +1337,12 @@ export function createMcpOAuthRouter(config: McpOAuthRouterConfig): McpOAuthRout
         if (!liveRole) {
           refreshPermitted = false;
         } else if (
-          parseScopeList(rotated.token.scope).includes('arcops:write') &&
+          scopesRequireWorkspaceAdmin(parseScopeList(rotated.token.scope)) &&
           !roleAllowsWrite(liveRole)
         ) {
           refreshPermitted = false;
-          refreshDenyMessage = 'Workspace role no longer permits arcops:write';
+          refreshDenyMessage =
+            'Workspace role no longer permits granted write or management scopes';
         }
       } else {
         const memberOk = await config.verifyOrgMembership(

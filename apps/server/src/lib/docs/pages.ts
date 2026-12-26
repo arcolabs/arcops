@@ -76,7 +76,7 @@ If you already have an Arcops Cloud workspace, connect Claude, ChatGPT, Codex, G
 https://arcops.cc/api/mcp/connector
 \`\`\`
 
-Your AI client discovers OAuth metadata automatically, opens your browser to sign in and choose a workspace, and receives scoped access to 10 operational tools plus the interactive Ops Pulse MCP App. See the [MCP Connector guide](/docs/connector) for client-specific instructions.
+Your AI client discovers OAuth metadata automatically, opens your browser to sign in and choose a workspace, and receives scoped access to 14 zero-destructive operational tools plus the interactive Ops Pulse MCP App. See the [MCP Connector guide](/docs/connector) for client-specific instructions.
 
 ## Option B: Install the CLI and Agent Skill
 
@@ -160,18 +160,22 @@ Connect Arcops to Claude, ChatGPT, Codex, Antigravity, or Cursor using OAuth 2.1
 
 ## 1. What the connector does
 
-The Arcops MCP connector gives your AI client ten scoped operational tools for the workspace you authorize. Every request is isolated to your authorized organization and product boundaries.
+The Arcops MCP connector gives your AI client fourteen zero-destructive scoped operational tools for the workspace you authorize. Every request is isolated to your authorized organization and product boundaries.
 
 - **Get Portfolio Ops Pulse** (\`get_ops_pulse\`): portfolio health snapshot across your products, including traffic, revenue summaries, search signals, and pending support drafts.
 - **Get Product Traffic and Revenue** (\`get_product_metrics\`): visitor, pageview, and server-verified Stripe revenue metrics for a product over a requested time window.
-- **Get Multi-Engine Search Health** (\`get_search_health\`): Google Search Console, Bing Webmaster, and organic opportunity signals for a product.
+- **Get Multi-Engine Search Health** (\`get_search_health\`): Google Search Console, Bing Webmaster, cached Yandex Webmaster snapshots, technical SEO audits, AI Search / GEO citation gaps, and organic opportunity signals for a product.
+- **Get Growth Attribution and Funnels** (\`get_growth_attribution\`): UTM campaign performance, conversion funnel progress, and first-touch attribution health diagnostics over a selected lookback window.
 - **Get Product Context and Rules** (\`get_product_context\`): saved product profile, context notes, and learned operational rules.
 - **List Support Inbox Threads** (\`list_support_threads\`): list email and Telegram support conversations filtered by product, channel, status, or search query.
 - **Get Support Thread and Customer 360** (\`get_support_thread\`): inspect full messages in a support thread with an optional customer dossier.
 - **Draft Support Reply for Approval** (\`draft_support_reply\`): run outbound safety checks and save a support reply draft to the human approval queue. This tool never sends an email or Telegram message directly.
+- **Draft Social Post for Approval** (\`draft_social_post\`): run public outbound safety checks and save an X or YouTube draft for human review. This tool never publishes directly.
 - **List Authority Placements** (\`list_authority_placements\`): read directory, article, and registry placement records for a product.
 - **Check Integration Health** (\`check_integration_health\`): verify connectivity and sync status for email, Search Console, Bing, and Stripe integrations.
-- **Manage Product Memory Rules** (\`site_memory_rules\`): list, add, or delete product-level memory rules for your team and agents.
+- **Manage Product Ops Issues** (\`manage_ops_issues\`): list open operational issues across the workspace or log a new operational issue for a product.
+- **Manage Product Setup and Share Links** (\`manage_product_setup\`): retrieve tracking snippets, list or create read-only report share links, or register a new product in the workspace.
+- **Manage Product Memory Rules** (\`site_memory_rules\`): list or add durable operational preference rules for a product. Remove rules from the Arcops dashboard.
 
 ## 2. How to connect
 
@@ -184,11 +188,12 @@ The connector uses OAuth 2.1 with Dynamic Client Registration (DCR), mandatory P
 
 ## 3. OAuth scopes and safety boundaries
 
-- \`arcops:read\`: read traffic, search health, verified Stripe revenue summaries, product context, integration status, authority placements, and support threads in the authorized workspace.
-- \`arcops:write\`: create support reply drafts in the pending approval queue and manage product memory rules.
+- \`arcops:read\`: read traffic, search health, GEO citation gaps, growth attribution and funnels, verified Stripe revenue summaries, product context, integration status, authority placements, operational issues, tracking snippets, and support threads in the authorized workspace.
+- \`arcops:write\`: create support reply drafts and social post drafts in the approval queue, log operational issues, and add product memory rules (workspace owner or admin only). Destructive deletion is never exposed over OAuth.
+- \`arcops:manage\`: register new products and list or create read-only report share links (workspace owner or admin only; requires explicit consent).
 - \`openid\`, \`email\`, \`profile\`: OpenID Connect identity claims so the client can display which Arcops account is connected and apply workspace sign-in policies.
 
-External MCP OAuth tokens never receive outbound send permission. Customer replies created by an AI client are screened for outbound safety and saved as drafts waiting for human approval in Arcops.
+External MCP OAuth tokens never receive outbound send or social publish permission. Customer replies and social drafts created by an AI client are screened for outbound safety and saved as drafts waiting for human review in Arcops.
 
 ## 4. Data sent and returned
 
@@ -201,9 +206,10 @@ Review our [Privacy Policy](/privacy-policy), [Terms of Service](/terms-of-servi
 ## 5. Example prompts
 
 - Show me the portfolio ops pulse across all products.
-- Check 30-day traffic and Stripe revenue for product 12.
+- Check 30-day traffic, Stripe revenue, and growth attribution funnels for product 12.
 - List unread support threads and draft a reply for thread 48.
-- Check whether Search Console and Stripe integrations are healthy.
+- Check Search Console, Bing, Yandex, and AI Search citation gaps for product 12.
+- List open ops issues or create a read-only share link for product 12.
 
 ## 6. Troubleshooting
 
@@ -218,7 +224,7 @@ For connector help, security reports, or access revocation requests, email [${br
 
 const MCP_APP_MD = `# Interactive MCP App
 
-When you connect to Arcops over the OAuth 2.1 connector (\`/api/mcp/connector\`), Arcops registers an interactive MCP App alongside its 10 operational tools. Compatible AI hosts render **Arcops Pulse** directly inside the conversation, side pane, or global app view so you can review portfolio health and triage pending support drafts without leaving your client.
+When you connect to Arcops over the OAuth 2.1 connector (\`/api/mcp/connector\`), Arcops registers an interactive MCP App alongside its 14 zero-destructive operational tools. Compatible AI hosts render **Arcops Pulse** directly inside the conversation, side pane, or global app view so you can review portfolio health and triage pending support drafts without leaving your client.
 
 ## Architecture and resource registration
 
@@ -380,7 +386,7 @@ POST https://arcops.cc/api/mcp
 Authorization: Bearer <api-key>
 \`\`\`
 
-\`/api/mcp\` exposes all 10 curated connector tools plus backward-compatible workspace automation tools (\`list_sites\`, \`get_site_context\`, \`list_inbox_threads\`, \`get_inbox_thread\`, \`integration_list\`, \`integration_doctor\`, \`upsert_authority_placements\`, and \`propose_context_update\`).
+\`/api/mcp\` exposes all 14 curated connector tools plus backward-compatible workspace automation tools (\`list_sites\`, \`get_site_context\`, \`list_inbox_threads\`, \`get_inbox_thread\`, \`integration_list\`, \`integration_doctor\`, \`upsert_authority_placements\`, and \`propose_context_update\`).
 `;
 
 const PERMISSIONS_MD = `# Scopes & Guardrails
@@ -398,8 +404,8 @@ Manage API keys in **Workspace Settings -> API Keys** (\`/settings/api-keys\`). 
 
 ## Scope ladder (\`read < write < send\`)
 
-- **\`read\`**: inspect portfolio metrics, traffic, search health, authority placements, product context, integration diagnostics, and support inbox threads.
-- **\`write\`**: everything in \`read\`, plus creating support reply drafts in the approval queue, managing product memory rules (\`site_memory_rules\`), pushing product facts, upserting authority placements, and calling \`POST /api/managed-tools/execute\`.
+- **\`read\`**: inspect portfolio metrics, traffic, search health, GEO citation gaps, growth attribution and funnels, authority placements, operational issues, product context, integration diagnostics, tracking snippets, share links, and support inbox threads.
+- **\`write\`**: everything in \`read\`, plus creating support reply drafts and social post drafts in the approval queue, logging operational issues (\`manage_ops_issues\`), creating share links or registering products (\`manage_product_setup\`), managing product memory rules (\`site_memory_rules\`), pushing product facts, upserting authority placements, and calling \`POST /api/managed-tools/execute\`.
 - **\`send\`**: required for sending outbound inbox messages over API or CLI. External OAuth connector tokens can never request or obtain \`send\`.
 
 ## Per-product key isolation
@@ -809,17 +815,22 @@ const RAW_PAGES: ReadonlyArray<{
       'cursor',
       'arcops:read',
       'arcops:write',
+      'arcops:manage',
     ],
     tools: [
       'get_ops_pulse',
       'get_product_metrics',
       'get_search_health',
+      'get_growth_attribution',
       'get_product_context',
       'list_support_threads',
       'get_support_thread',
       'draft_support_reply',
+      'draft_social_post',
       'list_authority_placements',
       'check_integration_health',
+      'manage_ops_issues',
+      'manage_product_setup',
       'site_memory_rules',
     ],
     markdown: CONNECTOR_MD,
