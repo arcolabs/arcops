@@ -1,0 +1,22 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "arcops-cloudflare-oauth-relay",
+  "main": "src/index.ts",
+  "account_id": "YOUR_CLOUDFLARE_ACCOUNT_ID",
+  "compatibility_date": "2026-08-04",
+  "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
+  "workers_dev": true,
+  "secrets": {
+    "required": [
+      "CLOUDFLARE_OAUTH_CLIENT_ID",
+      "CLOUDFLARE_OAUTH_CLIENT_SECRET",
+      "RELAY_AUTH_SECRET",
+    ],
+  },
+  "observability": {
+    "enabled": true,
+    "logs": {
+      "head_sampling_rate": 1,
+    },
+  },
+}

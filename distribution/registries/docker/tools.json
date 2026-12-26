@@ -1,0 +1,42 @@
+[
+  {
+    "name": "get_ops_pulse",
+    "description": "Retrieve the workspace portfolio ops pulse including product health, traffic, search clicks, verified Stripe revenue, open issues, and pending support drafts."
+  },
+  {
+    "name": "get_product_metrics",
+    "description": "Retrieve first-party traffic, pageviews, MRR, charges, refunds, and churn metrics for one product over 24h, 7d, 30d, or 90d."
+  },
+  {
+    "name": "get_search_health",
+    "description": "Retrieve Google Search Console performance, Bing Webmaster data when configured, technical SEO audit status, and active organic opportunities for a product."
+  },
+  {
+    "name": "get_product_context",
+    "description": "Retrieve a product's accumulated context tree markdown and durable learned operational rules."
+  },
+  {
+    "name": "list_support_threads",
+    "description": "List Email and Telegram support threads filtered by product, channel, status, unread state, or search text."
+  },
+  {
+    "name": "get_support_thread",
+    "description": "Retrieve the full message stream for a support thread with optional Customer 360 dossier context."
+  },
+  {
+    "name": "draft_support_reply",
+    "description": "Save a human-approval-gated support reply draft after deterministic outbound safety checks. Never sends messages automatically."
+  },
+  {
+    "name": "list_authority_placements",
+    "description": "List external directories, registries, and articles tracked for a product, plus unclaimed channels and summary metrics."
+  },
+  {
+    "name": "check_integration_health",
+    "description": "Read cached integration grants, bindings, health status, and freshness checks for Email, Search Console, Bing, and Stripe."
+  },
+  {
+    "name": "site_memory_rules",
+    "description": "List, add, or delete durable product-scoped operational rules."
+  }
+]

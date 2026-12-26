@@ -1,0 +1,7 @@
+{
+  "mcpServers": {
+    "arcops": {
+      "serverUrl": "https://arcops.cc/api/mcp/connector"
+    }
+  }
+}

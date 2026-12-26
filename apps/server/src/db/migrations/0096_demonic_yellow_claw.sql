@@ -1,0 +1,1 @@
+ALTER TABLE "site_git_sources" ADD COLUMN "build_probe" jsonb;

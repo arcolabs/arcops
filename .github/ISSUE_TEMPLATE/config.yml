@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Questions & Community Q&A
+    url: https://github.com/arcolabs/arcops/discussions
+    about: Ask self-hosting, MCP setup, or usage questions in GitHub Discussions.
+  - name: Report a Security Vulnerability
+    url: https://github.com/arcolabs/arcops/security/advisories/new
+    about: Report security issues privately instead of opening a public issue.

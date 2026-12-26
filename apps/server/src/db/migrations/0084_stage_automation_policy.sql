@@ -1,0 +1,1 @@
+ALTER TABLE "site_agent_policies" ADD COLUMN "stage_automation_json" jsonb;

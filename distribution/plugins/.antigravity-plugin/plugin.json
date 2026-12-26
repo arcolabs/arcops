@@ -1,0 +1,18 @@
+{
+  "$schema": "https://antigravity.google/schemas/v1/plugin.json",
+  "name": "arcops",
+  "displayName": "Arcops",
+  "description": "Connect AI agents to Arcops for product traffic, multi-engine search health, verified Stripe revenue, and approval-gated Email and Telegram support.",
+  "version": "1.0.0",
+  "logo": "./assets/logo.png",
+  "author": {
+    "name": "Arcops",
+    "email": "support@arcops.cc",
+    "url": "https://arcops.cc"
+  },
+  "suggestedPrompts": [
+    "Open Arcops Pulse and show which products need attention first.",
+    "Check search health and recent traffic and revenue for my top product.",
+    "List open support threads and draft an approval-gated reply for the oldest unread message."
+  ]
+}

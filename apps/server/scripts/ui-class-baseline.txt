@@ -1,0 +1,2 @@
+# UI class coverage baseline (check-ui-classes.mjs). SHRINK-ONLY:
+# delete a line when its token gains a CSS rule or leaves the codebase.

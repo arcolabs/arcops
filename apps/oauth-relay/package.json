@@ -1,0 +1,14 @@
+{
+  "name": "cloudflare-oauth-relay",
+  "private": true,
+  "scripts": {
+    "deploy": "wrangler deploy",
+    "test": "bun test src/index.test.ts",
+    "typecheck": "tsc --noEmit",
+    "types": "wrangler types --include-runtime false"
+  },
+  "devDependencies": {
+    "typescript": "^5.9.2",
+    "wrangler": "^4.118.0"
+  }
+}

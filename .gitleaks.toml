@@ -1,0 +1,16 @@
+title = "Arcops OSS Gitleaks Config"
+
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Synthetic test fixtures in unit and pg integration tests"
+paths = ['''^apps/server/src/.*\.(?:pg\.)?test\.ts$''', '''^packages/cli/src/.*\.test\.ts$''']
+
+[[allowlists]]
+description = "Public Stripe plan tier enum keys in billing preflight"
+paths = [
+  '''^apps/server/scripts/preflight-platform-billing-live\.ts$''',
+  '''^apps/server/src/lib/platform-billing/preflight\.ts$''',
+]
+regexes = ['''growth_v2_(?:monthly|annual)''']

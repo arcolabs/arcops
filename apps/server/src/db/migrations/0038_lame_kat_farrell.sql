@@ -1,0 +1,1 @@
+ALTER TABLE "indexnow_submissions" ADD COLUMN "completed_at" timestamp with time zone;

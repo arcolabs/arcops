@@ -1,0 +1,108 @@
+{
+  "$comment": [
+    "Expected state of every environment-armed platform switch, for verify:platform-switches.",
+    "",
+    "This file is the single place a human decision about parked autonomy is recorded in a machine-checkable form. It does NOT copy the predicate logic — that stays in src/server/cron.ts, which remains the only source. The `predicate` and `defaultOn` fields are documentation of what cron.ts does, so the `expectedState` below is legible; verify-platform-switches.ts asserts against the live control plane, not against these two fields.",
+    "",
+    "Why expectedState and not an expected env VALUE: several variables are ABSENT from the production service environment (crypto-rotation, weekly-report, inbox-deliveries, organic-observation). Absent is not the same as off — for a `=== '1'` predicate absent means disabled, for a `!== '0'` predicate absent means enabled. Asserting the app's own effective state sidesteps that asymmetry, because the app has already applied the semantics.",
+    "",
+    "Changing an entry here is a deliberate act about what the product does autonomously. Update updatedAt, and record the decision in docs/runbooks/0032-operational-health.md or the subsystem's own runbook."
+  ],
+  "schemaVersion": 1,
+  "updatedAt": "2026-11-01T10:10:00Z",
+  "target": "https://arcops.cc",
+  "switches": [
+    {
+      "component": "organic-discovery",
+      "envVar": "ORGANIC_DISCOVERY_ENABLED",
+      "predicate": "=== '1'",
+      "defaultOn": false,
+      "expectedState": "disabled",
+      "expectedDisabledCode": "kill_switch",
+      "rationale": "Parked by the 2026-09-24 ruling (`ORGANIC_DISCOVERY_ENABLED: '0'` in config/deploy.server.yml). Its real cost is a general-mode deepseek-flash reasoning run per eligible Site on a 24h cadence, additionally gated at runtime by EMPLOYEE_AUTONOMOUS_SPEND_ENABLED and EMPLOYEE_REASONING_ANOMALY_STOP. Reviving a Product does not require opening it — see runbook 0075."
+    },
+    {
+      "component": "crypto-rotation",
+      "envVar": "CRYPTO_ROTATION_ENABLED",
+      "predicate": "=== '1'",
+      "defaultOn": false,
+      "expectedState": "disabled",
+      "expectedDisabledCode": "kill_switch",
+      "rationale": "Default-off and never enabled in production: the variable is absent from the service environment. Ciphertext rotation batches have never run here. Opening it is a data-plane act and should carry its own plan, not ride along with this check."
+    },
+    {
+      "component": "opportunity-patrol",
+      "envVar": "V1_OPPORTUNITY_LOOP_ENABLED",
+      "predicate": "=== '1'",
+      "defaultOn": false,
+      "expectedState": "disabled",
+      "expectedDisabledCode": "kill_switch",
+      "rationale": "Parked in config/deploy.server.yml (`V1_OPPORTUNITY_LOOP_ENABLED: '0'`). Maintains the V1 SEO opportunity pool on a 15-minute sweep when armed."
+    },
+    {
+      "component": "opportunity-start",
+      "envVar": "V1_OPPORTUNITY_LOOP_ENABLED",
+      "predicate": "=== '1'",
+      "defaultOn": false,
+      "expectedState": "disabled",
+      "expectedDisabledCode": "kill_switch",
+      "rationale": "Parked in config/deploy.server.yml (`V1_OPPORTUNITY_LOOP_ENABLED: '0'`). Promotes open opportunities into investigation/coding when capacity is free."
+    },
+    {
+      "component": "platform-billing-reconcile",
+      "envVar": "ARCOPS_PLATFORM_BILLING_RECONCILE_ENABLED",
+      "predicate": "=== '1'",
+      "defaultOn": false,
+      "expectedState": "ok",
+      "rationale": "Armed in config/deploy.server.yml (`ARCOPS_PLATFORM_BILLING_RECONCILE_ENABLED: '1'`). Daily authoritative readback reconciling platform subscriptions in the ledger against Stripe."
+    },
+    {
+      "component": "employee-coding",
+      "envVar": "EMPLOYEE_CODING_DISPATCH_ENABLED",
+      "predicate": "=== '1'",
+      "defaultOn": false,
+      "expectedState": "ok",
+      "rationale": "Default-OFF by predicate but explicitly stored as '1' in config/deploy.server.yml. Arms real sandbox execution for approved coding handoffs."
+    },
+    {
+      "component": "inbox-deliveries",
+      "envVar": "INBOX_DELIVERY_RUNNER_ENABLED",
+      "predicate": "!== '0'",
+      "defaultOn": true,
+      "expectedState": "ok",
+      "rationale": "Default-ON and absent from the service environment, which therefore means enabled. Setting it to '0' freezes durable inbox delivery — a customer-visible outage, so it should only ever be a deliberate incident response."
+    },
+    {
+      "component": "organic-observation",
+      "envVar": "ORGANIC_OBSERVATION_ENABLED",
+      "predicate": "!== '0'",
+      "defaultOn": true,
+      "expectedState": "ok",
+      "rationale": "Default-ON and absent, so enabled. Performs stored-evidence reads only: it never selects new work, spends model credits, or performs a provider write, so it is deliberately left armed."
+    },
+    {
+      "component": "organic-release-verify",
+      "envVar": "ORGANIC_RELEASE_VERIFY_ENABLED",
+      "predicate": "!== '0'",
+      "defaultOn": false,
+      "expectedState": "ok",
+      "rationale": "Armed when GITHUB_RELEASE_ENABLED='1' (set in config/deploy.server.yml) and ORGANIC_RELEASE_VERIFY_ENABLED is not '0'. Re-verifies recent merges against production read-only."
+    },
+    {
+      "component": "organic-milestones",
+      "envVar": "ORGANIC_MILESTONES_ENABLED",
+      "predicate": "=== '1'",
+      "defaultOn": false,
+      "expectedState": "ok",
+      "rationale": "Armed in config/deploy.server.yml (`ORGANIC_MILESTONES_ENABLED: '1'`). Read-only leading-indicator checks (GSC URL Inspection and synced daily pages) between release and readback."
+    },
+    {
+      "component": "ops-expected-events",
+      "envVar": "OPS_EXPECTED_EVENTS_ENABLED",
+      "predicate": "=== '1'",
+      "defaultOn": false,
+      "expectedState": "ok",
+      "rationale": "Armed in config/deploy.server.yml (`OPS_EXPECTED_EVENTS_ENABLED: '1'`). Read-only silence-failure alarm checks for offline agent runtimes, stuck draft jobs, Telegram bot errors, failed/stuck inbox deliveries, and expiring/lapsed workspace feature grants."
+    }
+  ]
+}

@@ -1,0 +1,2 @@
+ALTER TABLE "growth_work_card_milestones" DROP CONSTRAINT "growth_work_card_milestones_kind_ck";--> statement-breakpoint
+ALTER TABLE "growth_work_card_milestones" ADD CONSTRAINT "growth_work_card_milestones_kind_ck" CHECK ("growth_work_card_milestones"."kind" IN ('indexed', 'recrawled', 'first_impression', 'first_click', 'discoverable'));

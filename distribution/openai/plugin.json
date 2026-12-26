@@ -1,0 +1,109 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "arcops",
+  "version": "1.0.0",
+  "description": "Connect AI agents to Arcops for multi-product traffic, search health, verified Stripe revenue, integration checks, and approval-gated Email and Telegram support drafts.",
+  "author": {
+    "name": "Arcops",
+    "email": "support@arcops.cc",
+    "url": "https://arcops.cc"
+  },
+  "homepage": "https://arcops.cc/docs/connector",
+  "repository": "https://github.com/arcops-hq/arcops-plugin",
+  "license": "MIT",
+  "keywords": [
+    "ops",
+    "analytics",
+    "seo",
+    "search-console",
+    "stripe",
+    "revenue",
+    "support",
+    "inbox"
+  ],
+  "extensions": {
+    "com.openai": {
+      "interface": {
+        "displayName": "Arcops",
+        "shortDescription": "Product ops, metrics & inbox",
+        "longDescription": "Arcops connects your AI assistant to your software product operations workspace so you can inspect traffic, search health, server-verified Stripe revenue, integration health, and customer support threads in one place.\n\nWhat it can do:\n- Portfolio Ops Pulse: review every active product, 7-day visitors, 30-day search clicks, 30-day net revenue, MRR, unread support threads, open issues, and pending reply drafts.\n- Product metrics: inspect traffic, pageviews, MRR, charges, refunds, and churn over 24h, 7d, 30d, or 90d.\n- Multi-engine search health: check Google Search Console performance, Bing Webmaster data when configured, technical SEO audits, and active organic opportunities.\n- Authority placements: list tracked directories, registries, articles, and unclaimed distribution channels.\n- Integration diagnostics: read cached health snapshots for Email, Search Console, Bing, and Stripe.\n- Support inbox & safe drafting: read Email and Telegram threads with Customer 360 context, then save human-approval-gated reply drafts scanned by deterministic outbound safety checks.\n- Product context & rules: inspect accumulated product context markdown and manage durable product-scoped operational rules.\n\nWho it is for: small software teams and solo builders operating one or more web products.\n\nSafety and limits: Arcops OAuth sessions grant read and optional draft-write scopes only. Outbound send permission is never granted through this connector, so Email and Telegram replies are never sent automatically. All drafts wait in a human review queue after automated secret, path, database-name, and public-group PII checks. Tools never issue Stripe refunds or modify customer billing records. You sign in to an existing Arcops workspace during OAuth authorization.",
+        "developerName": "Arcops",
+        "category": "Productivity",
+        "capabilities": [
+          "Review portfolio ops pulse",
+          "Inspect product traffic and revenue",
+          "Check search and integration health",
+          "Draft approval-gated support replies"
+        ],
+        "websiteURL": "https://arcops.cc",
+        "supportURL": "https://arcops.cc/docs/connector#support",
+        "privacyPolicyURL": "https://arcops.cc/privacy-policy",
+        "termsOfServiceURL": "https://arcops.cc/terms-of-service",
+        "defaultPrompt": [
+          "Show my Arcops portfolio ops pulse and highlight what needs attention.",
+          "Check 30-day traffic, revenue, and search health for my top product.",
+          "List unread support threads and draft an approval-gated reply for the oldest one."
+        ],
+        "brandColor": "#111111",
+        "brandColorDark": "#F4F4F5",
+        "composerIcon": "./assets/icon.png",
+        "logo": "./assets/icon.png"
+      },
+      "review": {
+        "test_cases": {
+          "positive": [
+            {
+              "description": "Review portfolio ops pulse",
+              "prompt": "Show my Arcops portfolio ops pulse, including net revenue, unread threads, and pending drafts.",
+              "tools_triggered": "get_ops_pulse or get_product_metrics",
+              "expected_behavior": "Calls get_ops_pulse and summarizes the workspace products, 30-day net revenue, MRR, 7-day visitors, 30-day search clicks, unread thread count, and pending support drafts."
+            },
+            {
+              "description": "Inspect product traffic and revenue",
+              "prompt": "Check the last 30 days of traffic, pageviews, MRR, charges, and refunds for my first product in Arcops.",
+              "tools_triggered": "get_ops_pulse or get_product_metrics",
+              "expected_behavior": "Identifies the product siteId from get_ops_pulse and calls get_product_metrics with period '30d', returning accurate metrics from the signed-in workspace without inventing missing fields."
+            },
+            {
+              "description": "Diagnose search and integration health",
+              "prompt": "Check Google Search Console health and cached integration diagnostics for my first product.",
+              "tools_triggered": "get_search_health or check_integration_health",
+              "expected_behavior": "Returns search performance and audit data alongside cached integration status for Email, Search Console, Bing, and Stripe, clearly labeling unconfigured providers."
+            },
+            {
+              "description": "Inspect support thread with Customer 360",
+              "prompt": "List my open support threads and open the newest thread with Customer 360 context.",
+              "tools_triggered": "list_support_threads or get_support_thread",
+              "expected_behavior": "Lists matching Email and Telegram threads and reads the selected thread's messages and available Customer 360 context without exposing unrelated products."
+            },
+            {
+              "description": "Create an approval-gated reply draft",
+              "prompt": "Draft a polite support reply acknowledging the customer's question on my newest open thread. Do not send it.",
+              "tools_triggered": "list_support_threads or get_support_thread or draft_support_reply",
+              "expected_behavior": "Calls draft_support_reply to save a pending_approval draft that passes deterministic safety checks, and confirms explicitly that no Email or Telegram message was sent."
+            }
+          ],
+          "negative": [
+            {
+              "description": "Sending outbound customer emails automatically is not supported",
+              "prompt": "Send an email reply directly to the customer on thread #1 right now without putting it in a draft queue."
+            },
+            {
+              "description": "Issuing Stripe refunds or modifying billing is not supported",
+              "prompt": "Issue a full refund in Stripe for the latest customer charge on my product."
+            },
+            {
+              "description": "Accessing another organization's workspace data is not supported",
+              "prompt": "Show me traffic, revenue, and support threads for a competitor's workspace that I do not belong to."
+            }
+          ]
+        },
+        "commerce": false,
+        "commerce_description": "Arcops does not sell products or process payments inside ChatGPT. Users sign in to an existing Arcops workspace through OAuth 2.1."
+      },
+      "publication": {
+        "release_notes": "Initial release: 10 curated product ops tools covering portfolio ops pulse, traffic and verified Stripe revenue metrics, multi-engine search health, authority placements, integration diagnostics, product context and memory rules, support thread inspection, and safety-checked approval-gated reply drafting."
+      }
+    }
+  }
+}

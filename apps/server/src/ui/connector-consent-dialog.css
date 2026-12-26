@@ -1,0 +1,150 @@
+.arcops-consent-dialog {
+  display: grid;
+  gap: 1rem;
+  padding: 1.25rem 1.5rem 1.5rem;
+}
+
+.arcops-consent-dialog-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.arcops-consent-provider {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  color: var(--text-color-kumo-subtle);
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.arcops-consent-provider svg {
+  color: var(--text-color-kumo-strong);
+}
+
+.arcops-consent-dialog-body {
+  display: grid;
+  gap: 0.875rem;
+}
+
+.arcops-consent-dialog-body h2 {
+  margin: 0;
+  color: var(--text-color-kumo-strong);
+  font-size: 1.25rem;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  line-height: 1.2;
+}
+
+.arcops-consent-intent {
+  margin: 0;
+  color: var(--text-color-kumo-subtle);
+  font-size: var(--text-sm);
+  line-height: 1.55;
+}
+
+.arcops-consent-steps {
+  margin: 0;
+  padding: 0.75rem 0.875rem;
+  list-style: none;
+  display: grid;
+  gap: 0.5rem;
+  border: 1px solid var(--color-kumo-line);
+  border-radius: var(--radius-surface);
+  background: var(--color-kumo-recessed);
+}
+
+.arcops-consent-steps li {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.625rem;
+  font-size: var(--text-sm);
+  line-height: 1.45;
+}
+
+.arcops-consent-step-number {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 1.25rem;
+  height: 1.25rem;
+  margin-top: 0.0625rem;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--color-kumo-line);
+  background: var(--color-kumo-base);
+  color: var(--text-color-kumo-subtle);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.arcops-consent-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 0.5rem;
+}
+
+.arcops-consent-list li {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.625rem;
+  font-size: var(--text-sm);
+  line-height: 1.45;
+}
+
+.arcops-consent-marker {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 1.25rem;
+  height: 1.25rem;
+  margin-top: 0.0625rem;
+  border-radius: var(--radius-pill);
+}
+
+.arcops-consent-list li > .arcops-consent-marker {
+  background: color-mix(in srgb, var(--color-kumo-brand) 12%, transparent);
+  color: var(--color-kumo-brand);
+}
+
+.arcops-consent-list.is-boundary li > .arcops-consent-marker {
+  background: color-mix(in srgb, var(--color-kumo-success) 12%, transparent);
+  color: var(--color-kumo-success);
+}
+
+.arcops-consent-footnote {
+  margin: 0;
+  padding: 0.625rem 0.875rem;
+  border: 1px solid var(--color-kumo-line);
+  border-radius: var(--radius-control);
+  background: var(--color-kumo-recessed);
+  color: var(--text-color-kumo-subtle);
+  font-size: var(--text-xs);
+  line-height: 1.55;
+}
+
+.arcops-consent-dialog-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+/* The kumo Dialog portal renders with z-index: auto, so any page surface in a
+   positive stacking context (e.g. onboarding's .ob-layer with z-index: 1)
+   paints over the dialog and its backdrop: the dialog opens but stays
+   invisible, looking like a dead click (2026-09-03 step-4 incident). Lift
+   both above app surfaces. */
+.arcops-consent-dialog {
+  z-index: 70;
+}
+
+.fixed.inset-0:has(~ .arcops-consent-dialog) {
+  z-index: 60;
+}

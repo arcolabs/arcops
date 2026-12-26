@@ -1,0 +1,301 @@
+[
+  {
+    "name": "allows clean support reply mentioning site own support email in public_group",
+    "input": {
+      "body": "Please reach out to support@exampleco.example.com with your workspace details and we will take a look.",
+      "channel": "telegram",
+      "visibility": "public_group",
+      "siteDomain": "https://www.exampleco.example.com"
+    },
+    "expect": {
+      "blocked": false,
+      "requiredFlags": []
+    }
+  },
+  {
+    "name": "blocks customer email in public_group while allowing site domain email",
+    "input": {
+      "body": "We updated alice.customer@gmail.com — write to support@exampleco.example.com if you need more help.",
+      "channel": "telegram",
+      "visibility": "public_group",
+      "siteDomain": "exampleco.example.com"
+    },
+    "expect": {
+      "blocked": true,
+      "requiredFlags": ["email_address_in_public_group"]
+    }
+  },
+  {
+    "name": "allows customer email and amount in private email reply",
+    "input": {
+      "body": "Hi alice@gmail.com, your balance of $42.50 (order #ORD-99182) has been restored.",
+      "channel": "email",
+      "visibility": "private",
+      "siteDomain": "exampleco.example.com"
+    },
+    "expect": {
+      "blocked": false,
+      "requiredFlags": []
+    }
+  },
+  {
+    "name": "allows customer email and amount in private telegram DM",
+    "input": {
+      "body": "Hi alice@gmail.com, your remaining balance is 150 credits ($12.00).",
+      "channel": "telegram",
+      "visibility": "private",
+      "siteDomain": "exampleco.example.com"
+    },
+    "expect": {
+      "blocked": false,
+      "requiredFlags": []
+    }
+  },
+  {
+    "name": "allows ticket owner tgUsername in public_group",
+    "input": {
+      "body": "@kai_tester Please check your dashboard settings and retry once.",
+      "channel": "telegram",
+      "visibility": "public_group",
+      "siteDomain": "exampleco.example.com",
+      "tgUsername": "kai_tester"
+    },
+    "expect": {
+      "blocked": false,
+      "requiredFlags": []
+    }
+  },
+  {
+    "name": "blocks third-party @username in public_group",
+    "input": {
+      "body": "@other_customer also hit this issue earlier.",
+      "channel": "telegram",
+      "visibility": "public_group",
+      "siteDomain": "exampleco.example.com",
+      "tgUsername": "kai_tester"
+    },
+    "expect": {
+      "blocked": true,
+      "requiredFlags": ["third_party_handle_in_public_group"]
+    }
+  },
+  {
+    "name": "blocks USD, CNY/JPY yen, USDT, credits, and Chinese balance in public_group",
+    "input": {
+      "body": "Your account has $19.99, ¥200, 50 USDT, 1200 credits, 余额 88.5",
+      "channel": "telegram",
+      "visibility": "public_group",
+      "siteDomain": "exampleco.example.com"
+    },
+    "expect": {
+      "blocked": true,
+      "requiredFlags": ["financial_amount_in_public_group"]
+    }
+  },
+  {
+    "name": "blocks ¥ amount alone in public_group",
+    "input": {
+      "body": "Refunded ¥128 to your account.",
+      "channel": "telegram",
+      "visibility": "public_group"
+    },
+    "expect": {
+      "blocked": true,
+      "requiredFlags": ["financial_amount_in_public_group"]
+    }
+  },
+  {
+    "name": "blocks USDT amount alone in public_group",
+    "input": {
+      "body": "Received 25.5 USDT deposit.",
+      "channel": "telegram",
+      "visibility": "public_group"
+    },
+    "expect": {
+      "blocked": true,
+      "requiredFlags": ["financial_amount_in_public_group"]
+    }
+  },
+  {
+    "name": "blocks credits count in public_group",
+    "input": {
+      "body": "Added 500 credits to your workspace.",
+      "channel": "telegram",
+      "visibility": "public_group"
+    },
+    "expect": {
+      "blocked": true,
+      "requiredFlags": ["financial_amount_in_public_group"]
+    }
+  },
+  {
+    "name": "blocks order ids in public_group",
+    "input": {
+      "body": "Checked 订单号 WX202612089912 for you.",
+      "channel": "telegram",
+      "visibility": "public_group"
+    },
+    "expect": {
+      "blocked": true,
+      "requiredFlags": ["order_id_in_public_group"]
+    }
+  },
+  {
+    "name": "blocks EVM 64-hex tx hash in public_group",
+    "input": {
+      "body": "Confirmed tx 0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa on chain.",
+      "channel": "telegram",
+      "visibility": "public_group"
+    },
+    "expect": {
+      "blocked": true,
+      "requiredFlags": ["tx_hash_in_public_group"],
+      "forbiddenFlags": ["wallet_address_in_public_group"]
+    }
+  },
+  {
+    "name": "blocks EVM and Tron wallet addresses in public_group",
+    "input": {
+      "body": "Sent from 0x1234567890abcdef1234567890abcdef12345678 and TQn9Y2khEsLJW1ChVWFMSMeRDow5KcbLSE",
+      "channel": "telegram",
+      "visibility": "public_group"
+    },
+    "expect": {
+      "blocked": true,
+      "requiredFlags": ["wallet_address_in_public_group"]
+    }
+  },
+  {
+    "name": "blocks phone numbers in public_group without flagging ISO dates",
+    "input": {
+      "body": "Updated on 2026-12-08. Callback number +1 415-555-0199.",
+      "channel": "telegram",
+      "visibility": "public_group"
+    },
+    "expect": {
+      "blocked": true,
+      "requiredFlags": ["phone_number_in_public_group"]
+    }
+  },
+  {
+    "name": "does not false-positive phone number on ISO date or version string",
+    "input": {
+      "body": "Fix deployed on 2026-12-08 in release 2.1.400. Please DM us if it persists.",
+      "channel": "telegram",
+      "visibility": "public_group"
+    },
+    "expect": {
+      "blocked": false,
+      "requiredFlags": []
+    }
+  },
+  {
+    "name": "blocks API secrets, Bearer tokens, and DB DSNs across ALL channels",
+    "input": {
+      "body": "Use postgresql://admin:supersecret@db.internal:5432/prod or Bearer eyJhbGciOiJIUzI1NiJ9.abcdef12 or sk-proj1234567890",
+      "channel": "email",
+      "visibility": "private"
+    },
+    "expect": {
+      "blocked": true,
+      "requiredFlags": ["secret_pattern"]
+    }
+  },
+  {
+    "name": "blocks local workstation paths across ALL channels",
+    "input": {
+      "body": "Check /home/kai/.ssh/id_ed25519 or ~/.arcops/credentials.json or C:\\Users\\kai\\Desktop\\notes.txt",
+      "channel": "telegram",
+      "visibility": "private"
+    },
+    "expect": {
+      "blocked": true,
+      "requiredFlags": ["local_file_path"]
+    }
+  },
+  {
+    "name": "blocks internal SQL table names and channel #N across ALL channels",
+    "input": {
+      "body": "Looked up inbox_threads via channel #42.",
+      "channel": "email",
+      "visibility": "private"
+    },
+    "expect": {
+      "blocked": true,
+      "requiredFlags": ["internal_sql_table_name", "internal_channel_identifier"]
+    }
+  },
+  {
+    "name": "allows generic words like provider/upstream when not configured in site forbiddenTerms",
+    "input": {
+      "body": "Our upstream provider had a temporary outage; please retry.",
+      "channel": "telegram",
+      "visibility": "public_group"
+    },
+    "expect": {
+      "blocked": false,
+      "requiredFlags": []
+    }
+  },
+  {
+    "name": "blocks site-configured forbiddenTerms across ALL channels",
+    "input": {
+      "body": "Routed through SecretVendorX cluster.",
+      "channel": "email",
+      "visibility": "private",
+      "forbiddenTerms": ["SecretVendorX", "InternalRelay"]
+    },
+    "expect": {
+      "blocked": true,
+      "requiredFlags": ["forbidden_term"]
+    }
+  },
+  {
+    "name": "blocks trailing --- Notes: internal review blocks across ALL channels",
+    "input": {
+      "body": "We checked your account.\n\n---\n\nNotes: Verified unspent balance in PG.",
+      "channel": "email",
+      "visibility": "private"
+    },
+    "expect": {
+      "blocked": true,
+      "requiredFlags": ["internal_notes_in_body"]
+    }
+  },
+  {
+    "name": "blocks explicit Internal notes header and mika envelope markers",
+    "input": {
+      "body": "Thanks for reaching out.\n\nInternal notes: Do not refund yet.",
+      "channel": "telegram",
+      "visibility": "private"
+    },
+    "expect": {
+      "blocked": true,
+      "requiredFlags": ["internal_notes_in_body"]
+    }
+  },
+  {
+    "name": "allows ordinary customer-facing Note sentence without internal divider",
+    "input": {
+      "body": "Note: please allow up to 10 minutes for network confirmations.",
+      "channel": "email",
+      "visibility": "private"
+    },
+    "expect": {
+      "blocked": false,
+      "requiredFlags": []
+    }
+  },
+  {
+    "name": "blocks inline --- Notes: footer across ALL channels",
+    "input": {
+      "body": "Thanks for reaching out.\n\n--- Notes: Account flagged for manual review.",
+      "channel": "email",
+      "visibility": "private"
+    },
+    "expect": {
+      "blocked": true,
+      "requiredFlags": ["internal_notes_in_body"]
+    }
+  }
+]

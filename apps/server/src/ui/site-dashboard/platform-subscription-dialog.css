@@ -1,0 +1,397 @@
+[role='presentation']:has(+ .arcops-subscription-dialog) {
+  opacity: 0.94;
+}
+
+.arcops-subscription-dialog {
+  display: grid;
+  width: min(calc(100vw - 2rem), 68rem);
+  max-width: none;
+  max-height: calc(100dvh - 2rem);
+  gap: 1.25rem;
+  overflow-y: auto;
+  padding: 1.25rem 1.5rem 1.5rem;
+  border: 0;
+  border-radius: 0;
+  background: var(--color-kumo-recessed);
+  box-shadow: none;
+}
+
+.arcops-subscription-dialog-header,
+.arcops-subscription-dialog-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.arcops-subscription-dialog-header > span {
+  color: var(--text-color-kumo-subtle);
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.arcops-subscription-dialog-intro {
+  display: grid;
+  gap: 0.5rem;
+  justify-items: center;
+  text-align: center;
+}
+
+.arcops-subscription-offer {
+  display: grid;
+  gap: 1.5rem;
+  /* Overall scale-down (Kai, 2026-09-22): every surface showing the offer
+     (billing page, sidebar Upgrade dialog) renders it proportionally
+     smaller. zoom scales every descendant measurement (type, padding, gaps,
+     bands) in one declaration, unlike transform: scale which would leave the
+     original layout box behind. Baseline-supported since 2024. */
+  zoom: 0.8;
+}
+
+.arcops-subscription-dialog-title,
+.arcops-subscription-dialog-description,
+.arcops-subscription-benefits,
+.arcops-subscription-error {
+  margin: 0;
+}
+
+.arcops-subscription-dialog-title {
+  color: var(--text-color-kumo-strong);
+  font-size: clamp(1.75rem, 4vw, 2.25rem);
+  font-weight: 600;
+  letter-spacing: -0.045em;
+  line-height: 1.05;
+}
+
+.arcops-subscription-dialog-description {
+  max-width: 48rem;
+  color: var(--text-color-kumo-subtle);
+  font-size: var(--text-sm);
+  line-height: 1.6;
+  text-wrap: pretty;
+}
+
+.arcops-subscription-comparison {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1rem;
+  align-items: stretch;
+}
+
+.arcops-subscription-card {
+  display: grid;
+  grid-template-rows: auto 1fr;
+  min-height: 42rem;
+  min-width: 0;
+  overflow: hidden;
+  /* Card boundary comes from the tonal step against the white page (Clay
+     reference, 2026-09-22), not from a drawn border. `--sunken-deep` is the
+     palette's deepest recess step, so the edge stays readable. */
+  border-radius: var(--radius-overlay);
+  background: var(--sunken-deep);
+}
+
+.arcops-subscription-card-band {
+  display: grid;
+  align-content: end;
+  min-height: 11rem;
+  gap: 0.4rem;
+  padding: 1.75rem;
+  border-radius: 0 0 var(--radius-overlay) var(--radius-overlay);
+}
+
+.arcops-subscription-card-primary .arcops-subscription-card-band {
+  background: var(--color-kumo-brand);
+  color: white;
+}
+
+.arcops-subscription-card-human .arcops-subscription-card-band {
+  /* Band and body share the one recess tone (Kai, 2026-09-22): the human
+     card is a single quiet slab; the label rows carry the separation. */
+  background: var(--sunken-deep);
+  color: var(--text);
+}
+
+.arcops-subscription-card-band span {
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  letter-spacing: 0.04em;
+  opacity: 0.78;
+  text-transform: uppercase;
+}
+
+.arcops-subscription-card-band h3,
+.arcops-subscription-card-band p {
+  margin: 0;
+}
+
+.arcops-subscription-card-band h3 {
+  font-size: clamp(1.5rem, 3vw, 2rem);
+  font-weight: 600;
+  letter-spacing: -0.04em;
+  line-height: 1.05;
+  text-wrap: balance;
+}
+
+.arcops-subscription-card-band p {
+  max-width: 30rem;
+  font-size: var(--text-sm);
+  line-height: 1.45;
+  opacity: 0.82;
+  text-wrap: pretty;
+}
+
+.arcops-subscription-card-body {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 2rem;
+  padding: 1.75rem;
+}
+
+.arcops-subscription-price {
+  display: flex;
+  min-height: 3.5rem;
+  align-items: flex-end;
+  gap: 0.875rem;
+}
+
+.arcops-subscription-price strong {
+  color: var(--text-color-kumo-strong);
+  font-size: clamp(2.5rem, 5vw, 3.5rem);
+  font-weight: 600;
+  letter-spacing: -0.065em;
+  line-height: 0.9;
+  white-space: nowrap;
+}
+
+.arcops-subscription-price span {
+  color: var(--text-color-kumo-subtle);
+  font-size: var(--text-xs);
+  line-height: 1.4;
+}
+
+.arcops-subscription-price-human strong s {
+  position: relative;
+  text-decoration: none;
+}
+
+.arcops-subscription-price-human strong s::after {
+  position: absolute;
+  top: 50%;
+  right: -0.08em;
+  left: -0.08em;
+  height: 0.075em;
+  background: var(--text-color-kumo-subtle);
+  content: '';
+  transform: rotate(-9deg);
+  transform-origin: center;
+}
+
+.arcops-subscription-benefits {
+  display: grid;
+  align-content: start;
+  gap: 1.25rem;
+  flex: 1;
+  padding: 0;
+  list-style: none;
+}
+
+.arcops-subscription-benefits li {
+  display: grid;
+  grid-template-columns: 1rem minmax(0, 1fr);
+  align-items: start;
+  gap: 0.625rem;
+}
+
+.arcops-subscription-benefits svg {
+  width: 1rem;
+  height: 1rem;
+  margin-top: 0.1rem;
+  color: var(--color-kumo-brand);
+}
+
+.arcops-subscription-benefits-human svg {
+  color: var(--text-color-kumo-subtle);
+}
+
+.arcops-subscription-benefits strong {
+  color: var(--text-color-kumo-strong);
+  font-size: var(--text-sm);
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.arcops-subscription-tool-stack {
+  display: grid;
+  gap: 0.875rem;
+}
+
+.arcops-subscription-tool-stack > header,
+.arcops-subscription-tool-stack li {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.arcops-subscription-tool-stack h4,
+.arcops-subscription-tool-stack ul {
+  margin: 0;
+}
+
+.arcops-subscription-tool-stack h4,
+.arcops-subscription-tool-stack > header > strong {
+  color: var(--text-color-kumo-strong);
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+
+.arcops-subscription-tool-stack ul {
+  display: grid;
+  gap: 0.75rem;
+  padding: 0;
+  list-style: none;
+}
+
+.arcops-subscription-tool-stack li {
+  grid-template-columns: 3.25rem minmax(0, 1fr) auto;
+}
+
+.arcops-subscription-tool-logos {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+}
+
+.arcops-subscription-tool-logos img {
+  width: 1.5rem;
+  height: 1.5rem;
+  flex: none;
+  object-fit: contain;
+}
+
+.arcops-subscription-tool-stack li span,
+.arcops-subscription-tool-stack li strong {
+  color: var(--text-color-kumo-default);
+  font-size: var(--text-xs);
+  line-height: 1.4;
+}
+
+.arcops-subscription-tool-stack li strong {
+  font-family: var(--font-mono);
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.arcops-subscription-card-action {
+  width: 100%;
+  min-height: 2.75rem;
+}
+
+.arcops-trial-button-content {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.625rem;
+}
+
+.arcops-trial-button-grid {
+  display: grid;
+  flex: none;
+  grid-template-columns: repeat(3, 0.25rem);
+  gap: 0.09375rem;
+}
+
+.arcops-trial-button-pixel {
+  width: 0.25rem;
+  height: 0.25rem;
+  /* Deliberately off the ramp: on a 3.5px pixel, `--radius-chip` (4px) would
+     cross the half-box line and render a circle instead of a softened square. */
+  border-radius: 0.0625rem;
+  background: currentColor;
+  opacity: 0.24;
+  animation: arcops-trial-pixel-wave 650ms ease-in-out var(--arcops-trial-pixel-delay) infinite;
+}
+
+.arcops-trial-button-label {
+  background-image: linear-gradient(
+    90deg,
+    rgb(255 255 255 / 62%) 35%,
+    white 50%,
+    rgb(255 255 255 / 62%) 65%
+  );
+  background-position: 100% 0;
+  background-size: 200% 100%;
+  background-clip: text;
+  color: transparent;
+  animation: arcops-trial-label-shimmer 1.4s linear infinite;
+}
+
+@keyframes arcops-trial-pixel-wave {
+  0%,
+  100% {
+    opacity: 0.24;
+  }
+
+  50% {
+    opacity: 1;
+  }
+}
+
+@keyframes arcops-trial-label-shimmer {
+  from {
+    background-position: 100% 0;
+  }
+
+  to {
+    background-position: -100% 0;
+  }
+}
+
+.arcops-subscription-error {
+  padding: 0.75rem;
+  border-radius: var(--radius-control);
+  background: var(--color-kumo-danger-surface, var(--color-kumo-elevated));
+  color: var(--text-color-kumo-danger, var(--text-color-kumo-default));
+  font-size: var(--text-xs);
+  line-height: 1.5;
+}
+
+.arcops-subscription-dialog-actions {
+  justify-content: center;
+}
+
+@media (max-width: 48rem) {
+  .arcops-subscription-dialog {
+    width: min(calc(100vw - 1rem), 38rem);
+    max-height: calc(100dvh - 1rem);
+    padding: 1rem;
+  }
+
+  .arcops-subscription-comparison {
+    grid-template-columns: 1fr;
+  }
+
+  .arcops-subscription-card-band {
+    min-height: 8rem;
+  }
+
+  .arcops-subscription-card {
+    min-height: 36rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .arcops-trial-button-pixel,
+  .arcops-trial-button-label {
+    animation: none;
+  }
+
+  .arcops-trial-button-label {
+    background-image: none;
+    color: inherit;
+  }
+}

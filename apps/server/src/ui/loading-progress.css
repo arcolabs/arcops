@@ -1,0 +1,43 @@
+.arcops-global-progress {
+  position: fixed;
+  z-index: 1000;
+  inset: 0 0 auto;
+  height: 2px;
+  overflow: hidden;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 150ms ease;
+}
+
+.arcops-global-progress[data-phase='running'],
+.arcops-global-progress[data-phase='complete'] {
+  opacity: 1;
+}
+
+.arcops-global-progress-bar {
+  width: 0;
+  height: 100%;
+  background: var(--color-kumo-brand, var(--accent, currentColor));
+  transform-origin: left;
+}
+
+.arcops-global-progress[data-phase='running'] .arcops-global-progress-bar {
+  width: 82%;
+  transition: width 8s ease-out;
+}
+
+.arcops-global-progress[data-phase='complete'] .arcops-global-progress-bar {
+  width: 100%;
+  transition: width 150ms ease-out;
+}
+
+body:has(.arcops-loading-shell) .arcops-global-progress {
+  opacity: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .arcops-global-progress,
+  .arcops-global-progress-bar {
+    transition: none;
+  }
+}

@@ -1,0 +1,1708 @@
+/* Product-level Mika Mail View — Full-Width Single-Line List -> Full-Width Detail */
+
+.arcops-site-route:has(> .arcops-site-workspace-inbox),
+.arcops-site-route:has(> .arcops-site-workspace-mail),
+.arcops-site-route:has(> .arcops-site-workspace-mika) {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  flex: 1;
+}
+
+.arcops-site-route > .arcops-site-workspace-inbox,
+.arcops-site-route > .arcops-site-workspace-mail,
+.arcops-site-route > .arcops-site-workspace-mika,
+.arcops-site-view-inbox,
+.arcops-site-view-mail,
+.arcops-site-view-mika {
+  display: flex;
+  height: 100%;
+  min-height: 0;
+  flex: 1;
+  flex-direction: column;
+}
+
+.arcops-inbox-view {
+  --color-kumo-line: oklch(93% 0.002 260);
+  --border: oklch(92.5% 0.002 260);
+  --border-soft: oklch(94% 0.002 260);
+
+  display: flex;
+  height: 100%;
+  min-height: 0;
+  flex: 1;
+  flex-direction: column;
+  background: var(--surface);
+  overflow: hidden;
+}
+
+/* ─── View 1: Full-Width Gmail-Style Table Stage ────────────────────── */
+
+.mika-gmail-stage {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  flex: 1;
+  background: var(--surface);
+  overflow: hidden;
+}
+
+.mika-gmail-topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 13px 24px;
+  border-bottom: 1px solid oklch(94.2% 0.002 260);
+  flex: none;
+}
+
+.mika-gmail-spam-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 28px;
+  padding: 0 11px;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: oklch(95.5% 0.002 260);
+  color: oklch(44% 0.01 260);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 540;
+  cursor: pointer;
+  transition:
+    background-color 120ms ease,
+    color 120ms ease;
+}
+
+.mika-gmail-spam-toggle:hover {
+  background: oklch(92.8% 0.003 260);
+  color: oklch(16% 0.01 260);
+}
+
+.mika-gmail-spam-toggle.is-active {
+  background: oklch(15% 0.01 260);
+  color: var(--surface);
+}
+
+.mika-gmail-search-pill {
+  position: relative;
+  display: flex;
+  align-items: center;
+  width: min(460px, 100%);
+  height: 38px;
+  padding: 0 34px 0 38px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-pill);
+  background: oklch(95.8% 0.003 255);
+  transition:
+    background-color 140ms ease,
+    border-color 140ms ease,
+    box-shadow 140ms ease;
+}
+
+.mika-gmail-search-pill:focus-within {
+  background: var(--surface);
+  border-color: oklch(88% 0.004 260);
+  box-shadow: 0 2px 8px oklch(0% 0 0 / 0.05);
+}
+
+.mika-gmail-search-icon {
+  position: absolute;
+  left: 14px;
+  color: oklch(48% 0.01 260);
+  pointer-events: none;
+}
+
+.mika-gmail-search-pill > input {
+  width: 100%;
+  border: 0;
+  background: transparent;
+  color: oklch(16% 0.01 260);
+  font: inherit;
+  font-size: 13.5px;
+  outline: none;
+}
+
+.mika-gmail-search-pill > input::placeholder {
+  color: oklch(52% 0.01 260);
+}
+
+.mika-gmail-search-clear {
+  position: absolute;
+  right: 10px;
+  width: 20px;
+  height: 20px;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: oklch(91% 0.003 260);
+  color: oklch(38% 0.01 260);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.mika-gmail-topbar-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: none;
+}
+
+.mika-gmail-range-label {
+  font-size: 12px;
+  color: oklch(52% 0.01 260);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Horizontal Category Tabs (Gmail Primary / Needs review / Spam style) */
+.mika-gmail-tabs {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0 20px;
+  border-bottom: 1px solid oklch(93.8% 0.002 260);
+  flex: none;
+}
+
+.mika-gmail-tab {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 42px;
+  padding: 0 16px;
+  border: 0;
+  background: transparent;
+  color: oklch(48% 0.01 260);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 540;
+  cursor: pointer;
+  transition:
+    color 120ms ease,
+    background-color 120ms ease;
+}
+
+.mika-gmail-tab:hover {
+  color: oklch(18% 0.01 260);
+  background: oklch(97.5% 0.001 260);
+}
+
+.mika-gmail-tab[data-active] {
+  color: oklch(14% 0.01 260);
+  font-weight: 620;
+}
+
+.mika-gmail-tab[data-active]::after {
+  content: '';
+  position: absolute;
+  left: 12px;
+  right: 12px;
+  bottom: 0;
+  height: 2.5px;
+  border-radius: var(--radius-pill) var(--radius-pill) 0 0;
+  background: oklch(15% 0.01 260);
+}
+
+.mika-gmail-tab-badge {
+  display: inline-flex;
+  align-items: center;
+  height: 19px;
+  padding: 0 7px;
+  border-radius: var(--radius-pill);
+  background: oklch(94% 0.003 260);
+  color: oklch(34% 0.01 260);
+  font-size: 11px;
+  font-weight: 580;
+  font-variant-numeric: tabular-nums;
+}
+
+.mika-gmail-tab-badge.is-review {
+  background: oklch(16% 0.01 260);
+  color: var(--surface);
+}
+
+/* Blocklist Strip on Spam Tab */
+.mika-gmail-blocklist-strip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 24px;
+  border-bottom: 1px solid oklch(93.8% 0.002 260);
+  background: oklch(98.5% 0.001 260);
+  flex: none;
+}
+
+.mika-mail-blocklist-form {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.mika-mail-blocklist-form > input {
+  width: 240px;
+  height: 29px;
+  padding: 0 10px;
+  border: 1px solid oklch(89% 0.003 260);
+  border-radius: var(--radius-surface);
+  background: var(--surface);
+  font: inherit;
+  font-size: 12px;
+}
+
+.mika-mail-blocklist-form > button {
+  height: 29px;
+  padding: 0 11px;
+  border: 0;
+  border-radius: var(--radius-surface);
+  background: oklch(16% 0.01 260);
+  color: var(--surface);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 580;
+  cursor: pointer;
+}
+
+.mika-mail-blocklist-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.mika-mail-blocklist-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 22px;
+  padding: 0 5px 0 8px;
+  border: 1px solid oklch(90% 0.003 260);
+  border-radius: var(--radius-pill);
+  background: var(--surface);
+  font-size: 11px;
+  color: oklch(30% 0.01 260);
+}
+
+.mika-mail-blocklist-chip > button {
+  border: 0;
+  background: transparent;
+  color: oklch(52% 0.01 260);
+  display: inline-flex;
+  align-items: center;
+  cursor: pointer;
+  padding: 1px;
+}
+
+/* Full-Width Single-Line Rows */
+.mika-gmail-list {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+}
+
+.mika-gmail-row {
+  display: grid;
+  grid-template-columns: 200px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 16px;
+  height: 44px;
+  min-height: 44px;
+  flex: none;
+  padding: 0 24px;
+  border-bottom: 1px solid oklch(94.4% 0.002 260);
+  background: var(--surface);
+  cursor: pointer;
+  user-select: none;
+  transition:
+    background-color 90ms ease,
+    box-shadow 90ms ease;
+}
+
+.mika-gmail-row.is-read {
+  background: oklch(96.8% 0.003 255);
+}
+
+.mika-gmail-row:hover {
+  background: oklch(97.8% 0.002 260);
+  box-shadow: inset 2px 0 0 oklch(16% 0.01 260 / 0.16);
+}
+
+.mika-gmail-row.is-read:hover {
+  background: oklch(95.2% 0.004 255);
+  box-shadow: inset 2px 0 0 oklch(40% 0.01 260 / 0.14);
+}
+
+.mika-gmail-row:focus-visible {
+  outline: none;
+  background: oklch(96% 0.003 255);
+}
+
+/* Col 1: Sender */
+.mika-gmail-col-sender {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.mika-gmail-status-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: var(--radius-pill);
+  background: transparent;
+  flex: none;
+}
+
+.mika-gmail-status-dot.is-active {
+  background: oklch(16% 0.01 260);
+}
+
+.mika-gmail-sender-name {
+  font-size: 13.5px;
+  font-weight: 440;
+  color: oklch(44% 0.01 260);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mika-gmail-row.is-unread .mika-gmail-sender-name {
+  font-weight: 650;
+  color: oklch(13% 0.01 260);
+}
+
+.mika-gmail-msg-count {
+  font-size: 11px;
+  color: oklch(56% 0.01 260);
+  flex: none;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Col 2: Subject — Inline Snippet */
+.mika-gmail-col-body {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 13.5px;
+}
+
+.mika-gmail-draft-chip {
+  display: inline-flex;
+  align-items: center;
+  height: 18px;
+  padding: 0 6px;
+  margin-right: 6px;
+  border-radius: var(--radius-chip);
+  background: oklch(93% 0.003 260);
+  color: oklch(24% 0.01 260);
+  font-size: 11px;
+  font-weight: 600;
+  vertical-align: middle;
+}
+
+.mika-gmail-product-chip {
+  display: inline-flex;
+  align-items: center;
+  height: 18px;
+  padding: 0 6px;
+  margin-right: 8px;
+  border: 1px solid oklch(90% 0.005 260);
+  border-radius: var(--radius-chip);
+  background: oklch(98.5% 0.002 260);
+  color: oklch(40% 0.01 260);
+  font-size: 10.5px;
+  font-weight: 560;
+  vertical-align: middle;
+}
+
+.mika-gmail-product-filters {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-right: 4px;
+}
+
+.mika-gmail-product-filter-btn {
+  display: inline-flex;
+  align-items: center;
+  height: 28px;
+  padding: 0 10px;
+  border: 1px solid oklch(91% 0.004 260);
+  border-radius: var(--radius-pill);
+  background: var(--surface);
+  color: oklch(40% 0.01 260);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 540;
+  cursor: pointer;
+}
+
+.mika-gmail-product-filter-btn.is-active {
+  background: oklch(18% 0.01 260);
+  border-color: oklch(18% 0.01 260);
+  color: var(--surface);
+}
+
+.mika-gmail-subject {
+  font-weight: 440;
+  color: oklch(42% 0.01 260);
+}
+
+.mika-gmail-row.is-unread .mika-gmail-subject {
+  font-weight: 650;
+  color: oklch(13% 0.01 260);
+}
+
+.mika-gmail-snippet {
+  font-weight: 400;
+  color: oklch(57% 0.01 260);
+}
+
+/* Col 3: Date & Hover Quick Actions */
+.mika-gmail-col-meta {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  min-width: 72px;
+}
+
+.mika-gmail-clip {
+  color: oklch(54% 0.01 260);
+}
+
+.mika-gmail-date {
+  font-size: 12px;
+  font-weight: 440;
+  color: oklch(52% 0.01 260);
+  font-variant-numeric: tabular-nums;
+}
+
+.mika-gmail-row.is-unread .mika-gmail-date {
+  font-weight: 640;
+  color: oklch(16% 0.01 260);
+}
+
+.mika-gmail-hover-action {
+  display: none;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: oklch(44% 0.01 260);
+  cursor: pointer;
+}
+
+.mika-gmail-hover-action:hover {
+  background: oklch(91% 0.004 260);
+  color: oklch(15% 0.01 260);
+}
+
+.mika-gmail-row:hover .mika-gmail-hover-action {
+  display: inline-flex;
+}
+
+.mika-gmail-load-more-row {
+  display: flex;
+  justify-content: center;
+  padding: 18px;
+  flex: none;
+}
+
+/* ─── View 2: Full-Width Thread Detail Screen ────────────────────────── */
+
+.mika-gmail-detail-stage {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  flex: 1;
+  background: var(--surface);
+  overflow: hidden;
+}
+
+.mika-gmail-detail-topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  height: 50px;
+  padding: 0 24px;
+  border-bottom: 1px solid oklch(94% 0.002 260);
+  flex: none;
+}
+
+.mika-gmail-detail-left,
+.mika-gmail-detail-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.mika-gmail-back-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 30px;
+  padding: 0 10px 0 8px;
+  border: 0;
+  border-radius: var(--radius-surface);
+  background: transparent;
+  color: oklch(26% 0.01 260);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 560;
+  cursor: pointer;
+  transition: background-color 110ms ease;
+}
+
+.mika-gmail-back-btn:hover {
+  background: oklch(95.5% 0.002 260);
+}
+
+.mika-gmail-detail-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 20px 28px 64px;
+}
+
+.mika-gmail-detail-container {
+  width: 100%;
+}
+
+.mika-gmail-subject-header {
+  padding: 0 0 18px 50px;
+}
+
+.mika-gmail-subject-top {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.mika-gmail-subject-top > h1 {
+  margin: 0;
+  font-size: 21px;
+  font-weight: 490;
+  letter-spacing: -0.015em;
+  color: oklch(14% 0.01 260);
+  line-height: 1.34;
+}
+
+.mika-gmail-thread-badge {
+  display: inline-flex;
+  align-items: center;
+  height: 20px;
+  padding: 0 8px;
+  border-radius: var(--radius-chip);
+  background: oklch(93.5% 0.002 260);
+  color: oklch(34% 0.01 260);
+  font-size: 11px;
+  font-weight: 560;
+  white-space: nowrap;
+  flex: none;
+}
+
+.mika-gmail-thread-badge.is-draft {
+  background: oklch(92% 0.003 260);
+  color: oklch(18% 0.01 260);
+}
+
+.mika-mail-quiet-action {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 30px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: var(--radius-surface);
+  background: transparent;
+  color: oklch(44% 0.01 260);
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 530;
+  cursor: pointer;
+  transition:
+    background-color 110ms ease,
+    color 110ms ease;
+}
+
+.mika-mail-quiet-action:hover:not(:disabled) {
+  background: oklch(95.5% 0.002 260);
+  color: oklch(16% 0.01 260);
+}
+
+/* Editorial Timeline inside Detail Screen (Zero Divider Lines, Pure Whitespace) */
+.mika-mail-timeline {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.mika-mail-msg-item {
+  padding: 12px 0 18px;
+  border: 0;
+}
+
+.mika-mail-msg-item:first-of-type {
+  padding-top: 4px;
+}
+
+.mika-mail-msg-head {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  width: 100%;
+}
+
+.mika-mail-msg-avatar {
+  width: 36px;
+  height: 36px;
+  border-radius: var(--radius-pill);
+  object-fit: cover;
+  flex: none;
+}
+
+.mika-mail-msg-initial {
+  width: 36px;
+  height: 36px;
+  border-radius: var(--radius-pill);
+  background: oklch(93.5% 0.004 260);
+  color: oklch(28% 0.01 260);
+  font-size: 14px;
+  font-weight: 620;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+}
+
+.mika-mail-msg-head-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.mika-mail-msg-sender-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+.mika-mail-msg-sender-row {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  min-width: 0;
+}
+
+.mika-mail-msg-sender-row > strong {
+  font-size: 14px;
+  font-weight: 630;
+  color: oklch(14% 0.01 260);
+}
+
+.mika-mail-msg-addr {
+  font-size: 12.2px;
+  color: oklch(54% 0.01 260);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mika-mail-msg-to-row {
+  font-size: 12px;
+  color: oklch(56% 0.01 260);
+}
+
+.mika-mail-msg-time {
+  font-size: 12px;
+  color: oklch(52% 0.01 260);
+  flex: none;
+  font-variant-numeric: tabular-nums;
+  padding-top: 2px;
+}
+
+.mika-mail-msg-content {
+  width: 100%;
+  min-width: 0;
+  margin: 14px 0 8px;
+  padding: 0 0 0 50px;
+  font-size: 14.2px;
+  line-height: 1.68;
+  color: oklch(18% 0.01 260);
+}
+
+.mika-mail-msg-content iframe {
+  width: 100%;
+  border: 0;
+  display: block;
+}
+
+.mika-mail-msg-plaintext {
+  max-width: 78ch;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.mika-mail-attachments {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 14px;
+}
+
+.mika-mail-attachment-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 26px;
+  padding: 0 10px;
+  border: 1px solid oklch(90% 0.003 260);
+  border-radius: var(--radius-surface);
+  background: oklch(98% 0.001 260);
+  color: oklch(26% 0.01 260);
+  font-size: 12px;
+  text-decoration: none;
+}
+
+/* Screenshot 1: Gmail-Native [ ↩ Reply ] Pill Row */
+.mika-gmail-reply-action-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 14px 0 24px 50px;
+}
+
+.mika-gmail-reply-pill-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  height: 36px;
+  padding: 0 20px;
+  border: 1px solid oklch(78% 0.005 260);
+  border-radius: var(--radius-pill);
+  background: var(--surface);
+  color: oklch(26% 0.01 260);
+  font: inherit;
+  font-size: 13.5px;
+  font-weight: 550;
+  cursor: pointer;
+  transition:
+    background-color 120ms ease,
+    border-color 120ms ease;
+}
+
+.mika-gmail-reply-pill-btn:hover {
+  background: oklch(96.5% 0.002 260);
+  border-color: oklch(70% 0.006 260);
+  color: oklch(14% 0.01 260);
+}
+
+/* Screenshot 2: Left 36px Avatar + Right Full-Width Floating Composer Card */
+.mika-gmail-composer-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+  width: 100%;
+  margin: 12px 0 28px;
+}
+
+.mika-gmail-composer-card {
+  flex: 1;
+  min-width: 0;
+  padding: 14px 20px 14px;
+  border: 1px solid oklch(89.5% 0.003 260);
+  border-radius: var(--radius-overlay);
+  background: var(--surface);
+  box-shadow:
+    0 1px 4px oklch(0% 0 0 / 0.05),
+    0 6px 24px oklch(0% 0 0 / 0.045);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  transition:
+    border-color 200ms ease,
+    box-shadow 200ms ease,
+    background-color 300ms ease;
+}
+
+.mika-gmail-composer-card:focus-within {
+  border-color: oklch(82% 0.005 260);
+  box-shadow:
+    0 2px 8px oklch(0% 0 0 / 0.06),
+    0 10px 30px oklch(0% 0 0 / 0.06);
+}
+
+.mika-gmail-composer-card.is-rewriting {
+  border-color: oklch(78% 0.01 260);
+  box-shadow: 0 8px 30px oklch(0% 0 0 / 0.065);
+}
+
+.mika-gmail-composer-card.is-just-updated {
+  animation: mika-draft-updated-flash 900ms ease-out;
+}
+
+.mika-gmail-composer-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.mika-gmail-composer-recipient {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: oklch(34% 0.01 260);
+  font-size: 13px;
+  font-weight: 480;
+}
+
+.mika-gmail-composer-caret {
+  color: oklch(52% 0.01 260);
+  margin-right: 2px;
+}
+
+.mika-gmail-composer-note {
+  padding: 4px 10px;
+  border-radius: var(--radius-pill);
+  background: oklch(96.8% 0.002 260);
+  color: oklch(44% 0.01 260);
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+.mika-gmail-composer-body {
+  min-width: 0;
+}
+
+.mika-gmail-composer-bottom {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding-top: 6px;
+}
+
+.mika-gmail-composer-bottom-left {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex: 1;
+  min-width: 0;
+  max-width: 640px;
+}
+
+.mika-gmail-send-pill-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  height: 36px;
+  padding: 0 20px;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: oklch(15% 0.01 260);
+  color: var(--surface);
+  font: inherit;
+  font-size: 13.5px;
+  font-weight: 590;
+  cursor: pointer;
+  flex: none;
+  transition: background-color 120ms ease;
+}
+
+.mika-gmail-send-pill-btn:hover:not(:disabled) {
+  background: oklch(25% 0.01 260);
+}
+
+.mika-gmail-send-pill-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.mika-gmail-trash-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: oklch(46% 0.01 260);
+  cursor: pointer;
+  flex: none;
+  transition:
+    background-color 120ms ease,
+    color 120ms ease;
+}
+
+.mika-gmail-trash-btn:hover {
+  background: oklch(94.5% 0.003 260);
+  color: oklch(16% 0.01 260);
+}
+
+@keyframes mika-draft-updated-flash {
+  0% {
+    background: oklch(97.5% 0.006 250);
+  }
+  100% {
+    background: var(--surface);
+  }
+}
+
+.mika-mail-draft-rewriting-status {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  color: oklch(24% 0.01 260);
+}
+
+.mika-mail-thinking-dots {
+  display: inline-flex;
+  align-items: center;
+  gap: 3.5px;
+}
+
+.mika-mail-thinking-dots > i {
+  width: 5px;
+  height: 5px;
+  border-radius: var(--radius-pill);
+  background: oklch(22% 0.01 260);
+  animation: mika-dot-pulse 1.2s infinite ease-in-out;
+}
+
+.mika-mail-thinking-dots > i:nth-child(2) {
+  animation-delay: 0.18s;
+}
+
+.mika-mail-thinking-dots > i:nth-child(3) {
+  animation-delay: 0.36s;
+}
+
+@keyframes mika-dot-pulse {
+  0%,
+  80%,
+  100% {
+    opacity: 0.25;
+    transform: scale(0.85);
+  }
+  40% {
+    opacity: 1;
+    transform: scale(1.1);
+  }
+}
+
+.mika-mail-draft-shimmer {
+  display: flex;
+  flex-direction: column;
+  gap: 11px;
+  padding: 10px 0 14px;
+  min-height: 140px;
+}
+
+.mika-mail-shimmer-line {
+  height: 13px;
+  border-radius: var(--radius-control);
+  background: linear-gradient(
+    90deg,
+    oklch(95.5% 0.002 260) 0%,
+    oklch(91.5% 0.004 260) 50%,
+    oklch(95.5% 0.002 260) 100%
+  );
+  background-size: 200% 100%;
+  animation: mika-shimmer-sweep 1.35s infinite linear;
+}
+
+.mika-mail-shimmer-line.is-greeting {
+  width: 24%;
+  margin-bottom: 4px;
+}
+
+.mika-mail-shimmer-line.is-full {
+  width: 96%;
+}
+
+.mika-mail-shimmer-line.is-wide {
+  width: 88%;
+}
+
+.mika-mail-shimmer-line.is-medium {
+  width: 68%;
+}
+
+.mika-mail-shimmer-line.is-signoff {
+  width: 18%;
+  margin-top: 6px;
+}
+
+@keyframes mika-shimmer-sweep {
+  0% {
+    background-position: 200% 0;
+  }
+  100% {
+    background-position: -200% 0;
+  }
+}
+
+.mika-mail-draft-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.mika-mail-draft-reasoning-pill {
+  padding: 9px 13px;
+  border-radius: var(--radius-overlay);
+  background: oklch(97.2% 0.002 260);
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: oklch(44% 0.01 260);
+}
+
+.mika-mail-draft-seamless-editor {
+  display: block;
+  width: 100%;
+  field-sizing: content;
+  min-height: 140px;
+  padding: 4px 0;
+  border: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  color: oklch(16% 0.01 260);
+  font: inherit;
+  font-size: 14.2px;
+  line-height: 1.66;
+  resize: none;
+  outline: none !important;
+}
+
+.mika-mail-draft-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding-top: 6px;
+}
+
+.mika-mail-instruct-pill {
+  flex: 1;
+  min-width: 0;
+  height: 36px;
+  padding: 0 6px 0 14px;
+  border: 1px solid oklch(91.5% 0.003 260);
+  border-radius: var(--radius-pill);
+  background: oklch(97.5% 0.002 260);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  transition:
+    background-color 120ms ease,
+    border-color 120ms ease;
+}
+
+.mika-mail-instruct-pill:focus-within {
+  background: var(--surface);
+  border-color: oklch(82% 0.005 260);
+}
+
+.mika-mail-instruct-pill > input {
+  flex: 1;
+  min-width: 0;
+  border: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  outline: none !important;
+  color: oklch(16% 0.01 260);
+  font: inherit;
+  font-size: 13px;
+}
+
+.mika-mail-instruct-pill > input::placeholder {
+  color: oklch(54% 0.01 260);
+}
+
+.mika-mail-instruct-submit {
+  width: 24px;
+  height: 24px;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: oklch(15% 0.01 260);
+  color: var(--surface);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex: none;
+}
+
+.mika-mail-approve-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 36px;
+  padding: 0 16px;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: oklch(15% 0.01 260);
+  color: var(--surface);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 590;
+  cursor: pointer;
+  flex: none;
+  transition: background-color 120ms ease;
+}
+
+.mika-mail-approve-btn:hover:not(:disabled) {
+  background: oklch(25% 0.01 260);
+}
+
+.mika-mail-approve-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.mika-mail-secondary-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 30px;
+  padding: 0 12px;
+  border: 1px solid oklch(89% 0.003 260);
+  border-radius: var(--radius-pill);
+  background: var(--surface);
+  color: oklch(24% 0.01 260);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 550;
+  cursor: pointer;
+}
+
+.mika-mail-ghost-btn {
+  height: 26px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: oklch(46% 0.01 260);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.mika-mail-icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: oklch(46% 0.01 260);
+  cursor: pointer;
+}
+
+.mika-mail-icon-btn:hover:not(:disabled) {
+  background: oklch(95% 0.002 260);
+  color: oklch(16% 0.01 260);
+}
+
+.mika-mail-icon-btn:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+.mika-mail-followup-dock {
+  width: min(42rem, 100%);
+  margin: 24px auto 0;
+  padding: 0 12px;
+}
+
+.mika-mail-followup-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 36px;
+  padding: 0 18px;
+  border: 1px solid oklch(86% 0.003 260);
+  border-radius: var(--radius-pill);
+  background: var(--surface);
+  color: oklch(24% 0.01 260);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 550;
+  cursor: pointer;
+}
+
+.mika-mail-empty-pane {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  gap: 6px;
+  padding: 48px 24px;
+  flex: 1;
+  color: oklch(50% 0.01 260);
+}
+
+.mika-mail-empty-pane > strong {
+  font-size: 14px;
+  font-weight: 610;
+  color: oklch(18% 0.01 260);
+}
+
+.mika-mail-empty-pane > p {
+  margin: 0;
+  max-width: 300px;
+  font-size: 12.5px;
+  line-height: 1.5;
+}
+
+.mika-mail-error-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 9px 14px;
+  margin: 8px 36px 0;
+  border-radius: var(--radius-surface);
+  background: oklch(95% 0.03 25);
+  color: oklch(38% 0.12 25);
+  font-size: 12px;
+}
+
+@media (max-width: 720px) {
+  .mika-gmail-row {
+    grid-template-columns: 130px minmax(0, 1fr) auto;
+    padding: 0 14px;
+  }
+
+  .mika-gmail-detail-scroll {
+    padding: 18px 18px 36px;
+  }
+
+  .mika-gmail-subject-header,
+  .mika-mail-msg-content,
+  .mika-gmail-reply-action-row {
+    padding-left: 0;
+  }
+}
+
+.mika-mail-search-input {
+  height: 36px;
+  padding: 0 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+  outline: none;
+  transition: border-color 140ms ease;
+}
+
+.mika-mail-search-input:focus {
+  border-color: var(--border-strong);
+}
+
+.mika-mail-primary-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 30px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: oklch(18% 0.01 260);
+  color: var(--surface);
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 580;
+  cursor: pointer;
+}
+.mika-mail-primary-btn:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+.mika-mail-domain-modal {
+  width: min(560px, calc(100vw - 32px));
+  max-height: calc(100vh - 64px);
+  overflow: auto;
+}
+.mika-mail-domain-modal-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 16px 20px;
+  border-bottom: 1px solid oklch(92% 0.003 260);
+  font-size: 15px;
+  font-weight: 620;
+  color: oklch(18% 0.01 260);
+}
+.mika-mail-domain-modal-body {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 18px 20px 22px;
+}
+.mika-mail-domain-tier {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 14px 16px;
+  border: 1px solid oklch(92% 0.003 260);
+  border-radius: var(--radius-overlay);
+}
+.mika-mail-domain-tier-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.mika-mail-domain-tier-desc {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: oklch(46% 0.01 260);
+}
+.mika-mail-tier-badge {
+  display: inline-flex;
+  align-items: center;
+  height: 22px;
+  padding: 0 9px;
+  border-radius: var(--radius-pill);
+  background: oklch(95.5% 0.003 260);
+  color: oklch(34% 0.01 260);
+  font-size: 11.5px;
+  font-weight: 580;
+}
+.mika-mail-copy-box {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 10px 8px 12px;
+  border-radius: var(--radius-overlay);
+  background: oklch(97.5% 0.002 260);
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: 12px;
+  color: oklch(24% 0.01 260);
+  overflow: hidden;
+}
+.mika-mail-provider-options {
+  display: grid;
+  gap: 8px;
+}
+.mika-mail-provider-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 14px;
+  border: 1px solid oklch(92% 0.003 260);
+  border-radius: var(--radius-overlay);
+}
+.mika-mail-provider-info {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  font-size: 13px;
+  color: oklch(20% 0.01 260);
+}
+.mika-mail-msg-snippet {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.5;
+  color: oklch(42% 0.01 260);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mika-mail-composer-file-input {
+  display: none;
+}
+
+.mika-mail-composer-attach-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-pill);
+  background: var(--surface);
+  color: var(--text-2);
+  cursor: pointer;
+  flex: none;
+  transition:
+    background-color 120ms ease,
+    border-color 120ms ease,
+    color 120ms ease;
+}
+
+.mika-mail-composer-attach-btn:hover:not(:disabled) {
+  background: var(--hover);
+  border-color: var(--border-strong);
+  color: var(--text);
+}
+
+.mika-mail-composer-attach-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.mika-mail-composer-attachments {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.mika-mail-composer-attachment-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.mika-mail-composer-attachment-chip {
+  padding: 0 6px 0 9px;
+  max-width: 100%;
+  border-color: var(--border);
+  background: var(--surface-inset);
+  color: var(--text);
+}
+
+.mika-mail-attachment-name {
+  max-width: 180px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mika-mail-attachment-size {
+  color: var(--text-2);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  flex: none;
+}
+
+.mika-mail-attachment-remove {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--text-2);
+  cursor: pointer;
+  flex: none;
+  transition:
+    background-color 120ms ease,
+    color 120ms ease;
+}
+
+.mika-mail-attachment-remove:hover:not(:disabled) {
+  background: var(--ink-wash);
+  color: var(--text);
+}
+
+.mika-mail-attachment-remove:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.mika-mail-attachment-warning {
+  padding: 7px 10px;
+  border-radius: var(--radius-surface);
+  background: var(--warn-bg);
+  color: var(--warn);
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.mika-gmail-detail-stage.is-focus-draft {
+  min-height: 100dvh;
+}
+
+.mika-gmail-detail-stage.is-focus-draft .mika-gmail-detail-container {
+  max-width: 820px;
+}
+
+.mika-draft-focus-bar {
+  position: sticky;
+  top: 0;
+  z-index: 10;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 18px;
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
+}
+
+.mika-draft-focus-bar-meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  flex-wrap: wrap;
+}
+
+.mika-draft-focus-bar-site {
+  font-weight: 600;
+  font-size: 0.84rem;
+  color: var(--text);
+}
+
+.mika-draft-focus-exit-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+  padding: 6px 12px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  font-size: 0.78rem;
+  font-weight: 550;
+  cursor: pointer;
+}
+
+.mika-draft-focus-exit-btn:hover {
+  background: var(--ink-wash);
+}
+
+.mika-draft-earlier-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  align-self: flex-start;
+  margin: 6px 0;
+  padding: 5px 11px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--border);
+  background: var(--ink-wash);
+  color: var(--text-2);
+  font-size: 0.76rem;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.mika-draft-earlier-toggle:hover {
+  background: var(--ink-wash-strong);
+  color: var(--text);
+}
+
+.mika-draft-readonly-receipt {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 10px 0 14px;
+  padding: 14px 16px;
+  border-radius: var(--radius-overlay);
+  background: var(--surface-inset);
+  border: 1px solid var(--border);
+  font-size: 0.84rem;
+  color: var(--text);
+}
+
+.mika-draft-readonly-receipt.is-success {
+  background: var(--ok-bg);
+  border-color: var(--border);
+  color: var(--ok);
+}
+
+.mika-draft-readonly-receipt-body {
+  padding: 10px 12px;
+  border-radius: var(--radius-surface);
+  background: var(--surface);
+  border: 1px solid var(--border-soft);
+  color: var(--text-2);
+  white-space: pre-wrap;
+  font-size: 0.8rem;
+  line-height: 1.5;
+  max-height: 160px;
+  overflow-y: auto;
+}
+
+.mika-draft-readonly-receipt-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.mika-draft-next-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 14px;
+  border-radius: var(--radius-pill);
+  border: 0;
+  background: oklch(15% 0.01 260);
+  color: var(--surface);
+  font-size: 0.8rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.mika-draft-next-btn:hover {
+  background: oklch(25% 0.01 260);
+}
+
+.mika-gmail-composer-bottom.is-focus-sticky {
+  position: sticky;
+  bottom: 0;
+  z-index: 6;
+  background: var(--surface);
+  border-top: 1px solid var(--border);
+}
+
+@media (max-width: 768px) {
+  .mika-draft-focus-bar {
+    padding: 8px 12px;
+  }
+
+  .mika-gmail-detail-stage.is-focus-draft .mika-gmail-detail-container {
+    padding-left: 12px;
+    padding-right: 12px;
+  }
+
+  .mika-gmail-composer-card.is-focus-draft .mika-gmail-composer-top {
+    padding: 10px 12px;
+  }
+}

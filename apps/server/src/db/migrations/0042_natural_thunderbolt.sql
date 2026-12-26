@@ -1,0 +1,1 @@
+ALTER TABLE "stripe_account_claim_confirmations" ADD CONSTRAINT "stripe_claim_confirmations_candidate_ck" CHECK ("stripe_account_claim_confirmations"."role" <> 'candidate' OR "stripe_account_claim_confirmations"."candidate_id" IS NOT NULL);

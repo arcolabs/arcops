@@ -1,0 +1,283 @@
+name: CI
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  typecheck:
+    name: typecheck
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+      - run: bun install --frozen-lockfile --ignore-scripts
+      - run: bun run typecheck
+
+  lint:
+    name: lint
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+      - run: bun install --frozen-lockfile --ignore-scripts
+      - run: bun run lint
+
+  test:
+    name: test
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+      - run: bun install --frozen-lockfile --ignore-scripts
+      - run: bun run test
+      - run: bun run check:pg-coverage
+        working-directory: apps/server
+
+  format:
+    name: format
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+      - run: bun install --frozen-lockfile --ignore-scripts
+      - run: bun run format:check
+
+  build:
+    name: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+      - run: bun install --frozen-lockfile --ignore-scripts
+      - run: bun run build
+
+  docker:
+    name: docker image
+    runs-on: ubuntu-latest
+    if: github.event_name == 'workflow_dispatch'
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build -t arcops-server-ci .
+      - run: |
+          docker run --rm --entrypoint sh arcops-server-ci \
+            -c 'test -f /app/.output/server/index.mjs && echo "artifact ok"'
+
+  tenant-guard:
+    name: tenant-guard
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: oven-sh/setup-bun@v2
+      - run: bun install --frozen-lockfile --ignore-scripts
+      - run: bun run tenant-guard
+      - run: bun run audit-archive-guard
+      - run: bun run ui-class-guard
+
+  tracker-budget:
+    name: tracker-budget
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - run: node scripts/check-tracker-budget.mjs
+
+  cli:
+    name: cli
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: packages/cli
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+      - run: bun install --frozen-lockfile
+      - run: bun run typecheck
+      - run: bun test
+      - run: bun run build
+      - run: bun run check:skill
+
+  oss-hygiene:
+    name: oss-hygiene
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node scripts/oss-hygiene-check.mjs --root . --check-git
+
+  gitleaks:
+    name: gitleaks
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Run gitleaks
+        run: |
+          docker run --rm -v "${{ github.workspace }}:/repo" zricethezav/gitleaks:latest \
+            detect --source=/repo --config=/repo/.gitleaks.toml --verbose --redact
+
+  license-audit:
+    name: license-audit
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+      - run: bun install --frozen-lockfile --ignore-scripts
+      - run: node scripts/check-oss-licenses.mjs
+
+  tenant-isolation:
+    name: tenant-isolation
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      BUN_OPTIONS: '--timeout=30000'
+    defaults:
+      run:
+        working-directory: apps/server
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: ci
+          POSTGRES_USER: ci
+          POSTGRES_DB: ci
+        ports:
+          - 5432
+        options: >-
+          --health-cmd "pg_isready -U ci"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+      - run: bun install --frozen-lockfile --ignore-scripts
+        working-directory: ${{ github.workspace }}
+      - run: bun test src/tests/cross-tenant.test.ts
+        env:
+          TEST_DATABASE_URL: postgresql://ci:ci@localhost:${{ job.services.postgres.ports[5432] }}/ci
+          BETTER_AUTH_URL: http://localhost:8080
+          BETTER_AUTH_SECRET: ci-tenant-isolation-dummy
+          ARCOPS_STRIPE_SECRET_KEY: sk_test_ci_dummy_key_tenant_isolation
+      - name: pg-suites (empty schema)
+        run: |
+          set -e
+          for suite in \
+            src/tests/gsc-tenant-boundary.test.ts \
+            src/lib/inbox-delivery-runner.pg.test.ts \
+            src/lib/inbox-decision-runner.pg.test.ts \
+            src/lib/email-integrations/addresses.pg.test.ts \
+            src/lib/email-integrations/migration-upgrade.pg.test.ts \
+            src/lib/growth/product-user-created.pg.test.ts \
+            src/lib/external-founder-first-value.pg.test.ts \
+            src/lib/payments-charge-succeeded.pg.test.ts \
+            src/lib/stripe-charge-dedupe.pg.test.ts \
+            src/lib/account-deletion.pg.test.ts \
+            src/lib/stripe-control-plane.pg.test.ts \
+            src/lib/crypto-rotation.pg.test.ts \
+            src/lib/features/gate.pg.test.ts \
+            src/lib/features/manage-workspace-features.pg.test.ts \
+            src/lib/db/tenant.move.pg.test.ts \
+            src/lib/org-admin.pg.test.ts \
+            src/lib/site-domain-scope.pg.test.ts \
+            src/lib/db/site-authority.pg.test.ts \
+            src/lib/geo/geo.pg.test.ts \
+            src/lib/ops-expected-events.pg.test.ts \
+            src/lib/ops-alerts.pg.test.ts \
+            src/lib/email-integrations/reauthorization.pg.test.ts \
+            src/lib/auth.invite-only.pg.test.ts \
+            src/lib/invite-admin.pg.test.ts \
+            src/lib/platform-billing/service.pg.test.ts \
+            src/tests/server-events.pg.test.ts \
+            src/lib/funnels.pg.test.ts \
+            src/lib/idempotency-store.pg.test.ts \
+            src/lib/site-context.repro.pg.test.ts \
+            src/tests/revenue-cohort-tz.pg.test.ts \
+            src/tests/analytics-overview-pageviews.pg.test.ts \
+            src/tests/revenue-journey-pageviews.pg.test.ts \
+            src/tests/evidence-overview-reconciliation.pg.test.ts \
+            src/tests/url-guard-e2e.pg.test.ts \
+            src/tests/attention-record-resolve-actor.pg.test.ts; do
+            echo "=== $suite ==="
+            out=$(bun scripts/run-pg-suite.ts "$suite" empty 2>&1) || { echo "$out"; exit 1; }
+            echo "$out"
+            if echo "$out" | grep -Eq '^ *[1-9][0-9]* skip'; then
+              echo "$suite skipped cases" >&2
+              exit 1
+            fi
+          done
+        env:
+          ARCOPS_TEST_PG_URL: postgresql://ci:ci@localhost:${{ job.services.postgres.ports[5432] }}/ci
+          DATABASE_URL: postgresql://ci:ci@localhost:${{ job.services.postgres.ports[5432] }}/ci
+          TEST_DATABASE_URL: postgresql://ci:ci@localhost:${{ job.services.postgres.ports[5432] }}/ci
+          BETTER_AUTH_URL: http://localhost:8080
+          BETTER_AUTH_SECRET: ci-tenant-isolation-dummy
+          ENCRYPTION_KEY: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+          ARCOPS_STRIPE_SECRET_KEY: sk_test_ci_dummy_key_tenant_isolation
+          PROVIDER_FINGERPRINT_KEY: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+          ARCOPS_PLATFORM_ADMIN_BA_IDS: stripe-s5-platform-user
+          CF_EMAIL_ACCOUNT_ID: ci-account
+          CF_EMAIL_API_TOKEN: ci-token
+      - name: pg-suites (migrated schema)
+        run: |
+          set -e
+          for suite in \
+            src/lib/site-context.pg.test.ts \
+            src/lib/integration-control-plane/readback.pg.test.ts \
+            'src/routes/api/sites/$id/source-mapping/archive.pg.test.ts' \
+            src/tests/attention-records.pg.test.ts \
+            src/tests/audit-events.pg.test.ts \
+            src/tests/audit-adapter.pg.test.ts \
+            src/tests/audit-backfill.pg.test.ts \
+            src/tests/audit-legacy-parity.pg.test.ts \
+            src/tests/events-emit.pg.test.ts \
+            src/tests/inbox-reply-send-replay-audit.pg.test.ts \
+            src/lib/agent-jobs.pg.test.ts \
+            src/lib/telegram/takeover.pg.test.ts \
+            src/lib/ops-issues.pg.test.ts \
+            src/lib/phase2-dispatch-tools.pg.test.ts \
+            src/lib/multi-workspace-oauth.pg.test.ts \
+            src/lib/runtime-permissions.pg.test.ts; do
+            echo "=== $suite ==="
+            out=$(bun scripts/run-pg-suite.ts "$suite" migrate 2>&1) || { echo "$out"; exit 1; }
+            echo "$out"
+            if echo "$out" | grep -Eq '^ *[1-9][0-9]* skip'; then
+              echo "$suite skipped cases" >&2
+              exit 1
+            fi
+          done
+        env:
+          ARCOPS_TEST_PG_URL: postgresql://ci:ci@localhost:${{ job.services.postgres.ports[5432] }}/ci
+          DATABASE_URL: postgresql://ci:ci@localhost:${{ job.services.postgres.ports[5432] }}/ci
+          TEST_DATABASE_URL: postgresql://ci:ci@localhost:${{ job.services.postgres.ports[5432] }}/ci
+          BETTER_AUTH_URL: http://localhost:8080
+          BETTER_AUTH_SECRET: ci-tenant-isolation-dummy
+          ENCRYPTION_KEY: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+          ARCOPS_STRIPE_SECRET_KEY: sk_test_ci_dummy_key_tenant_isolation
+          CF_EMAIL_ACCOUNT_ID: ci-account
+          CF_EMAIL_API_TOKEN: ci-token

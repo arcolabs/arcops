@@ -1,0 +1,22 @@
+name: arcops
+type: remote
+dynamic:
+  tools: true
+meta:
+  category: productivity
+  tags:
+    - ops
+    - analytics
+    - seo
+    - stripe
+    - support
+    - remote
+about:
+  title: Arcops
+  description: Open-source product ops control plane for search health, verified Stripe revenue, and approval-gated support.
+  icon: https://arcops.cc/favicon/android-chrome-512x512.png
+source:
+  project: https://github.com/arcolabs/arcops
+remote:
+  transport_type: streamable-http
+  url: https://arcops.cc/api/mcp/connector

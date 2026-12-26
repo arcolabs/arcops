@@ -1,0 +1,2 @@
+ALTER TABLE "platform_billing_events" DROP CONSTRAINT "platform_billing_events_status_ck";--> statement-breakpoint
+ALTER TABLE "platform_billing_events" ADD CONSTRAINT "platform_billing_events_status_ck" CHECK ("platform_billing_events"."status" IN ('processing', 'processed', 'ignored', 'failed', 'rejected'));

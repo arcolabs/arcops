@@ -1,0 +1,5 @@
+ALTER TABLE "agent_evidence_ledger" ADD COLUMN "promoted_to_run_id" integer;--> statement-breakpoint
+ALTER TABLE "agent_evidence_ledger" ADD COLUMN "promoted_at" timestamp with time zone;--> statement-breakpoint
+ALTER TABLE "agent_evidence_ledger" ADD CONSTRAINT "agent_evidence_ledger_promotion_fk" FOREIGN KEY ("org_id","site_id","promoted_to_run_id") REFERENCES "public"."agent_runs"("org_id","site_id","id") ON DELETE restrict ON UPDATE cascade;--> statement-breakpoint
+CREATE INDEX "idx_agent_evidence_ledger_promoted" ON "agent_evidence_ledger" USING btree ("org_id","site_id","promoted_to_run_id") WHERE "agent_evidence_ledger"."promoted_to_run_id" IS NOT NULL;--> statement-breakpoint
+ALTER TABLE "agent_evidence_ledger" ADD CONSTRAINT "agent_evidence_ledger_promotion_ck" CHECK (("agent_evidence_ledger"."promoted_to_run_id" IS NULL) = ("agent_evidence_ledger"."promoted_at" IS NULL));

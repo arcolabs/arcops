@@ -1,0 +1,75 @@
+.delivery-badge {
+  align-items: center;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-pill);
+  color: var(--text-2);
+  display: inline-flex;
+  flex: 0 0 auto;
+  font-size: 11px;
+  font-weight: 650;
+  line-height: 1;
+  padding: 4px 7px;
+}
+
+.delivery-badge.sent,
+.delivery-badge.delivered {
+  border-color: color-mix(in srgb, var(--ok) 32%, var(--border));
+  color: var(--ok);
+}
+
+.delivery-badge.failed,
+.delivery-badge.unknown,
+.delivery-badge.bounced,
+.delivery-badge.complained {
+  border-color: color-mix(in srgb, var(--err) 32%, var(--border));
+  color: var(--err);
+}
+
+.delivery-state {
+  align-items: center;
+  background: var(--sunken);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-surface);
+  color: var(--text-2);
+  display: flex;
+  flex-wrap: wrap;
+  font-size: 12px;
+  gap: 8px 12px;
+  justify-content: space-between;
+  margin-bottom: 12px;
+  padding: 9px 10px;
+}
+
+.delivery-state strong {
+  color: var(--text);
+}
+
+.delivery-state.failed,
+.delivery-state.unknown,
+.delivery-state.bounced,
+.delivery-state.complained {
+  background: color-mix(in srgb, var(--err) 6%, var(--surface));
+  border-color: color-mix(in srgb, var(--err) 24%, var(--border));
+}
+
+.delivery-state small {
+  color: var(--err);
+  flex-basis: 100%;
+}
+
+.delivery-retry {
+  flex: 0 0 auto;
+  min-height: 30px;
+  padding-block: 5px;
+}
+
+@media (max-width: 720px) {
+  .delivery-badge {
+    display: none;
+  }
+
+  .delivery-state {
+    align-items: stretch;
+    flex-direction: column;
+  }
+}

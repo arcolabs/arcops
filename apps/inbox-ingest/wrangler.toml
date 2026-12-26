@@ -1,0 +1,9 @@
+name = "inbox-ingest"
+main = "src/index.ts"
+compatibility_date = "2026-04-01"
+
+# INBOX_API_URL and INBOX_INGEST_SECRET are set per-account via:
+#   wrangler secret put INBOX_API_URL
+#   wrangler secret put INBOX_INGEST_SECRET
+# (or in the dashboard). No email() binding is declared here — the
+# handler is discovered automatically via the export.

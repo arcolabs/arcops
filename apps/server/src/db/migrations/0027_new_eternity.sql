@@ -1,0 +1,1 @@
+ALTER TABLE "inbox_drafts" ADD COLUMN "body_html" text;

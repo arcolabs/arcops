@@ -1,0 +1,1 @@
+CREATE UNIQUE INDEX "email_receive_addresses_org_desired_address_uq" ON "email_receive_addresses" USING btree ("org_id",lower("address")) WHERE "email_receive_addresses"."desired_enabled";

@@ -1,0 +1,14 @@
+{
+  "id": "arcops",
+  "name": "Arcops",
+  "description": "Open-source product ops control plane for traffic, search health, verified Stripe revenue, and approval-gated support.",
+  "url": "https://arcops.cc/api/mcp/connector",
+  "homepage": "https://arcops.cc/docs/connector",
+  "repository": "https://github.com/arcolabs/arcops",
+  "tags": ["analytics", "seo", "stripe", "support", "productivity"],
+  "install": {
+    "args": ["arcops", "--transport", "http", "https://arcops.cc/api/mcp/connector"]
+  },
+  "verified": false,
+  "featured": false
+}

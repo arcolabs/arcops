@@ -1,0 +1,77 @@
+services:
+  postgres:
+    image: postgres:17
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-arcops}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-arcops}
+      POSTGRES_DB: ${POSTGRES_DB:-arcops}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U ${POSTGRES_USER:-arcops} -d ${POSTGRES_DB:-arcops}']
+      interval: 5s
+      timeout: 5s
+      retries: 12
+      start_period: 10s
+
+  arcops-server:
+    # Prebuilt multi-arch GHCR image (linux/amd64, linux/arm64).
+    # Pull with `docker compose pull` or build from source with `docker compose up -d --build`.
+    image: ${ARCOPS_IMAGE:-ghcr.io/arcolabs/arcops:latest}
+    build:
+      context: .
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    env_file:
+      - path: .env
+        required: false
+    ports:
+      - '${PORT:-8080}:8080'
+    environment:
+      NODE_ENV: production
+      PORT: '8080'
+      ARCOPS_SELF_HOSTED: ${ARCOPS_SELF_HOSTED:-1}
+      DATABASE_URL: ${DATABASE_URL:-postgres://${POSTGRES_USER:-arcops}:${POSTGRES_PASSWORD:-arcops}@postgres:5432/${POSTGRES_DB:-arcops}}
+      BETTER_AUTH_URL: ${BETTER_AUTH_URL:-http://localhost:8080}
+      BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET:-}
+      ENCRYPTION_KEY: ${ENCRYPTION_KEY:-}
+      INVITE_ONLY: ${INVITE_ONLY:-1}
+      AUTH_OTP_TRANSPORT: ${AUTH_OTP_TRANSPORT:-}
+      AUTH_EMAIL_FROM: ${AUTH_EMAIL_FROM:-Arcops <noreply@localhost>}
+      SMTP_URL: ${SMTP_URL:-}
+      RESEND_API_KEY: ${RESEND_API_KEY:-}
+      AUTH_EMAIL_WEBHOOK_URL: ${AUTH_EMAIL_WEBHOOK_URL:-}
+      AUTH_COOKIE_DOMAIN: ${AUTH_COOKIE_DOMAIN:-}
+      CANONICAL_HOST: ${CANONICAL_HOST:-}
+      CANONICAL_WWW_REDIRECT_HOST: ${CANONICAL_WWW_REDIRECT_HOST:-}
+      INBOX_GENERIC_WEBHOOK_SECRET: ${INBOX_GENERIC_WEBHOOK_SECRET:-}
+      INBOX_GENERIC_WEBHOOK_SITE_SECRETS: ${INBOX_GENERIC_WEBHOOK_SITE_SECRETS:-}
+      NOUS_LOCAL_TRIAGE_DOMAINS: ${NOUS_LOCAL_TRIAGE_DOMAINS:-}
+    volumes:
+      - arcops_data:/app/data
+    command:
+      - /bin/sh
+      - -c
+      - >
+        bun -e "import postgres from 'postgres'; import { drizzle } from 'drizzle-orm/postgres-js'; import { migrate } from 'drizzle-orm/postgres-js/migrator'; const sql = postgres(process.env.DATABASE_URL, { max: 1 }); await migrate(drizzle(sql), { migrationsFolder: process.env.ARCOPS_MIGRATIONS_FOLDER || '/app/ops/migrations' }); await sql.end();"
+        && exec bun .output/server/index.mjs
+    healthcheck:
+      test:
+        [
+          'CMD',
+          'bun',
+          '-e',
+          "fetch('http://127.0.0.1:8080/healthz').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))",
+        ]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+
+volumes:
+  postgres_data:
+  arcops_data:

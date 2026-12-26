@@ -1,0 +1,6 @@
+[install]
+# Hoisted during the 2026-08 monorepo migration: preserves the pre-workspace
+# flat node_modules resolution semantics (the server historically imports a few
+# transitive deps it does not declare). A later hardening slice can declare
+# those deps and switch to the isolated linker.
+linker = "hoisted"

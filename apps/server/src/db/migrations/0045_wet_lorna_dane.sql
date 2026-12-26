@@ -1,0 +1,2 @@
+ALTER TABLE "gsc_oauth_sessions" ADD COLUMN "authorization_version" integer DEFAULT 0 NOT NULL;--> statement-breakpoint
+ALTER TABLE "gsc_oauth_sessions" ADD CONSTRAINT "gsc_oauth_sessions_authorization_version_ck" CHECK ("gsc_oauth_sessions"."authorization_version" >= 0);

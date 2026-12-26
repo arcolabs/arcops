@@ -1,0 +1,2 @@
+ALTER TABLE "product_users" ADD COLUMN "signed_up_at" timestamp with time zone;--> statement-breakpoint
+CREATE INDEX "product_users_site_signed_up" ON "product_users" USING btree ("site_id","signed_up_at","id");

@@ -1,0 +1,1 @@
+ALTER TABLE "email_receive_addresses" ADD COLUMN "pending_disable_rule_json" jsonb;

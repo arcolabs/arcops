@@ -1,0 +1,18 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.arcolabs/arcops",
+  "title": "Arcops",
+  "description": "Open-source product ops control plane for search, Stripe revenue, and approval-gated support.",
+  "version": "1.0.0",
+  "websiteUrl": "https://arcops.cc",
+  "repository": {
+    "url": "https://github.com/arcolabs/arcops",
+    "source": "github"
+  },
+  "remotes": [
+    {
+      "type": "streamable-http",
+      "url": "https://arcops.cc/api/mcp/connector"
+    }
+  ]
+}

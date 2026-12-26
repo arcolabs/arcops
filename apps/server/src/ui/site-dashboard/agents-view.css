@@ -1,0 +1,844 @@
+.arcops-agents-shell {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  overflow-y: auto;
+  background: var(--surface);
+}
+
+.arcops-agents-container {
+  width: 100%;
+  max-width: 1180px;
+  margin: 0 auto;
+  padding: 28px 32px 48px;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.arcops-agents-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.arcops-agents-header-copy {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.arcops-agents-title-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.arcops-agents-title {
+  margin: 0;
+  font-size: 22px;
+  font-weight: 620;
+  letter-spacing: -0.02em;
+  color: var(--text-color-kumo-strong);
+}
+
+.arcops-agents-subtitle {
+  margin: 0;
+  font-size: 13px;
+  color: var(--text-color-kumo-subtle);
+}
+
+.arcops-agents-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.arcops-agents-section {
+  border: 1px solid var(--arcops-layout-line);
+  border-radius: var(--radius-surface);
+  background: var(--surface);
+  overflow: hidden;
+}
+
+.arcops-agents-section-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 14px;
+  flex-wrap: wrap;
+  padding: 16px 20px;
+  border-bottom: 1px solid var(--arcops-layout-line);
+}
+
+.arcops-agents-section-title {
+  margin: 0;
+  font-size: 14.5px;
+  font-weight: 610;
+  color: var(--text-color-kumo-strong);
+}
+
+.arcops-agents-section-desc {
+  margin: 3px 0 0;
+  font-size: 12.5px;
+  color: var(--text-color-kumo-subtle);
+}
+
+.arcops-agents-section-meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.arcops-agents-loading {
+  padding: 24px 20px;
+  font-size: 13px;
+  color: var(--text-color-kumo-subtle);
+}
+
+.arcops-agents-empty {
+  padding: 28px 20px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.arcops-agents-empty-icon {
+  width: 36px;
+  height: 36px;
+  border-radius: var(--radius-control);
+  border: 1px solid var(--arcops-layout-line);
+  background: var(--sunken);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--text-color-kumo-subtle);
+  flex: none;
+}
+
+.arcops-agents-empty-copy {
+  flex: 1;
+  min-width: 220px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.arcops-agents-empty-copy > strong {
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--text-color-kumo-strong);
+}
+
+.arcops-agents-empty-copy > span {
+  font-size: 12.5px;
+  color: var(--text-color-kumo-subtle);
+}
+
+.arcops-agents-runtime-grid {
+  padding: 16px 20px 20px;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.arcops-agents-runtime-card {
+  border: 1px solid var(--arcops-layout-line);
+  border-radius: var(--radius-control);
+  background: var(--surface);
+  padding: 14px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.arcops-agents-runtime-card[data-online='true'] {
+  background: oklch(98.6% 0.008 155);
+  border-color: oklch(89% 0.04 155);
+}
+
+.arcops-agents-runtime-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.arcops-agents-runtime-badges {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.arcops-agents-runtime-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  font-size: 13.5px;
+  font-weight: 610;
+  color: var(--text-color-kumo-strong);
+}
+
+.arcops-agents-runtime-name > span:last-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.arcops-agents-status-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: var(--radius-pill);
+  flex: none;
+  background: oklch(72% 0.01 260);
+}
+
+.arcops-agents-status-dot[data-online='true'] {
+  background: oklch(56% 0.16 150);
+}
+
+.arcops-agents-runtime-stats {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  font-size: 12px;
+  color: var(--text-color-kumo-subtle);
+  font-variant-numeric: tabular-nums;
+}
+
+.arcops-agents-runtime-caps {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.arcops-agents-runtime-domains {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.arcops-agents-runtime-owner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  font-size: 12px;
+  color: var(--text-color-kumo-subtle);
+}
+
+.arcops-agents-runtime-owner strong {
+  color: var(--text-color-kumo-strong);
+  font-weight: 580;
+}
+
+.arcops-agents-runtime-actions {
+  margin-top: auto;
+  padding-top: 6px;
+  border-top: 1px solid var(--arcops-layout-line);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.arcops-agents-runtime-claim-hint {
+  font-size: 11.5px;
+  color: var(--text-color-kumo-subtle);
+}
+
+.arcops-agents-site-checkboxes {
+  border: 1px solid var(--arcops-layout-line);
+  border-radius: var(--radius-control);
+  background: var(--surface);
+  padding: 10px 12px;
+  max-height: 180px;
+  overflow-y: auto;
+}
+
+.arcops-agents-policy-dialog-form {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.arcops-agents-policy-runtime-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: 10px 12px;
+  border: 1px solid var(--arcops-layout-line);
+  border-radius: var(--radius-control);
+  background: var(--sunken);
+  font-size: 12.5px;
+  color: var(--text-color-kumo-subtle);
+}
+
+.arcops-agents-policy-runtime-meta strong {
+  color: var(--text-color-kumo-strong);
+}
+
+.arcops-agents-policy-members {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px;
+  border: 1px solid var(--arcops-layout-line);
+  border-radius: var(--radius-control);
+  background: var(--surface);
+}
+
+.arcops-agents-policy-hint {
+  margin: 0;
+  font-size: 12px;
+  color: var(--text-color-kumo-subtle);
+}
+
+.arcops-agents-warning-box {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 12px 14px;
+  border: 1px solid oklch(84% 0.08 70);
+  border-radius: var(--radius-control);
+  background: oklch(97.5% 0.025 75);
+  color: oklch(36% 0.1 60);
+  font-size: 12.5px;
+  line-height: 1.5;
+}
+
+.arcops-agents-warning-box strong {
+  display: block;
+  margin-bottom: 2px;
+  color: oklch(30% 0.11 58);
+}
+
+.arcops-agents-danger-box {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 12px 14px;
+  border: 1px solid oklch(84% 0.08 25);
+  border-radius: var(--radius-control);
+  background: oklch(96.8% 0.022 25);
+  color: oklch(42% 0.16 25);
+  font-size: 12.5px;
+  line-height: 1.5;
+}
+
+.arcops-agents-danger-box strong {
+  display: block;
+  margin-bottom: 2px;
+  color: oklch(34% 0.16 25);
+}
+
+.arcops-agents-dialog-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.arcops-agents-key-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.arcops-agents-key-meta > small {
+  font-size: 11.5px;
+  color: var(--text-color-kumo-subtle);
+}
+
+.arcops-agents-cap-chip {
+  display: inline-flex;
+  align-items: center;
+  height: 20px;
+  padding: 0 7px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--arcops-layout-line);
+  background: var(--sunken);
+  font-family: var(--font-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
+  font-size: 11px;
+  color: var(--text-color-kumo-default);
+}
+
+.arcops-agents-wizard-tabs {
+  flex: none;
+}
+
+.arcops-agents-wizard-body {
+  padding: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.arcops-agents-wizard-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr);
+  gap: 16px;
+  align-items: start;
+}
+
+.arcops-agents-wizard-panel {
+  border: 1px solid var(--arcops-layout-line);
+  border-radius: var(--radius-control);
+  background: oklch(98.8% 0.002 260);
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+
+.arcops-agents-wizard-panel-title {
+  margin: 0;
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--text-color-kumo-strong);
+}
+
+.arcops-agents-wizard-panel-copy {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--text-color-kumo-subtle);
+}
+
+.arcops-agents-form {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.arcops-agents-form-row {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 12px;
+}
+
+.arcops-agents-field-grow {
+  width: 100%;
+  min-width: 0;
+}
+
+.arcops-agents-select-trigger {
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+}
+
+.arcops-agents-role-notice {
+  border: 1px solid oklch(88% 0.04 65);
+  border-radius: var(--radius-control);
+  background: oklch(97% 0.02 75);
+  padding: 10px 12px;
+  font-size: 12.5px;
+  color: oklch(40% 0.1 60);
+}
+
+.arcops-agents-form-error {
+  border: 1px solid oklch(86% 0.07 25);
+  border-radius: var(--radius-control);
+  background: oklch(96.5% 0.02 25);
+  padding: 9px 12px;
+  font-size: 12.5px;
+  color: oklch(45% 0.16 25);
+}
+
+.arcops-agents-secret-box {
+  border: 1px solid oklch(84% 0.06 155);
+  border-radius: var(--radius-control);
+  background: oklch(98% 0.015 155);
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.arcops-agents-secret-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  font-size: 12px;
+  color: oklch(34% 0.08 150);
+}
+
+.arcops-agents-secret-value {
+  display: block;
+  padding: 8px 10px;
+  border-radius: var(--radius-chip);
+  border: 1px solid oklch(88% 0.03 155);
+  background: var(--surface);
+  font-family: var(--font-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
+  font-size: 12px;
+  color: var(--text-color-kumo-strong);
+  word-break: break-all;
+}
+
+.arcops-agents-secret-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.arcops-agents-step-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.arcops-agents-step-item {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.arcops-agents-step-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12.5px;
+  font-weight: 580;
+  color: var(--text-color-kumo-strong);
+}
+
+.arcops-agents-code-block {
+  border: 1px solid var(--arcops-layout-line);
+  border-radius: var(--radius-control);
+  background: var(--surface);
+  padding: 10px 12px;
+}
+
+.arcops-agents-code-pre {
+  margin: 0;
+  font-family: var(--font-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--text-color-kumo-strong);
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.arcops-agents-details {
+  border: 1px solid var(--arcops-layout-line);
+  border-radius: var(--radius-control);
+  background: var(--surface);
+}
+
+.arcops-agents-details-summary {
+  padding: 9px 12px;
+  font-size: 12.5px;
+  font-weight: 560;
+  color: var(--text-color-kumo-strong);
+  cursor: pointer;
+  user-select: none;
+}
+
+.arcops-agents-details-body {
+  padding: 0 12px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  font-size: 12px;
+  color: var(--text-color-kumo-subtle);
+}
+
+.arcops-agents-heartbeat-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 10px 12px;
+  border: 1px solid var(--arcops-layout-line);
+  border-radius: var(--radius-control);
+  background: var(--surface);
+  font-size: 12.5px;
+  color: var(--text-color-kumo-default);
+}
+
+.arcops-agents-heartbeat-bar[data-connected='true'] {
+  border-color: oklch(86% 0.05 155);
+  background: oklch(98.2% 0.01 155);
+}
+
+.arcops-agents-heartbeat-pulse {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 560;
+}
+
+.arcops-agents-security-locks {
+  border: 1px solid var(--arcops-layout-line);
+  border-radius: var(--radius-control);
+  background: var(--surface);
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.arcops-agents-security-locks-head {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--text-color-kumo-strong);
+}
+
+.arcops-agents-security-locks-list {
+  margin: 0;
+  padding-left: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--text-color-kumo-subtle);
+}
+
+.arcops-agents-security-locks-list strong {
+  color: var(--text-color-kumo-strong);
+}
+
+.arcops-agents-tool-usage-body {
+  padding: 16px 20px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.arcops-agents-tool-usage-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.arcops-agents-tool-stat {
+  border: 1px solid var(--arcops-layout-line);
+  border-radius: var(--radius-control);
+  background: var(--surface-inset);
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.arcops-agents-tool-stat-label {
+  font-size: 12px;
+  font-weight: 550;
+  color: var(--text-color-kumo-subtle);
+}
+
+.arcops-agents-tool-stat-value {
+  font-size: 20px;
+  font-weight: 640;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-color-kumo-strong);
+}
+
+.arcops-agents-tool-stat-sub {
+  font-size: 12px;
+  color: var(--text-color-kumo-subtle);
+  font-variant-numeric: tabular-nums;
+}
+
+.arcops-agents-tool-breakdown {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.arcops-agents-table-wrap {
+  width: 100%;
+  overflow-x: auto;
+}
+
+.arcops-agents-product-cell {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.arcops-agents-product-meta {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.arcops-agents-product-meta > strong {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-color-kumo-strong);
+}
+
+.arcops-agents-product-meta > small {
+  font-size: 12px;
+  color: var(--text-color-kumo-subtle);
+}
+
+.arcops-agents-autodraft-cell {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.arcops-agents-facts-cell {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.arcops-agents-facts-meta {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  font-size: 12px;
+  color: var(--text-color-kumo-subtle);
+  font-variant-numeric: tabular-nums;
+}
+
+.arcops-agents-inline-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12.5px;
+  font-weight: 560;
+  color: var(--text-color-kumo-strong);
+  text-decoration: none;
+}
+
+.arcops-agents-inline-link:hover {
+  text-decoration: underline;
+}
+
+.arcops-agents-thread-link {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  text-decoration: none;
+  color: var(--text-color-kumo-strong);
+  min-width: 0;
+}
+
+.arcops-agents-target-cell {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  min-width: 0;
+}
+
+.arcops-agents-thread-link:hover strong {
+  text-decoration: underline;
+}
+
+.arcops-agents-thread-link > strong {
+  font-size: 13px;
+  font-weight: 580;
+  color: var(--text-color-kumo-strong);
+}
+
+.arcops-agents-thread-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  font-size: 11.5px;
+  color: var(--text-color-kumo-subtle);
+}
+
+.arcops-agents-job-detail-row {
+  background: oklch(98.5% 0.002 260);
+}
+
+.arcops-agents-job-detail {
+  padding: 6px 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.arcops-agents-job-error {
+  padding: 8px 10px;
+  border-radius: var(--radius-chip);
+  border: 1px solid oklch(86% 0.07 25);
+  background: oklch(96.5% 0.02 25);
+  color: oklch(45% 0.16 25);
+  font-size: 12px;
+}
+
+.arcops-agents-job-summary {
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--text-color-kumo-default);
+}
+
+.arcops-agents-job-log {
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: var(--radius-chip);
+  border: 1px solid var(--arcops-layout-line);
+  background: var(--surface);
+  font-family: var(--font-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
+  font-size: 11.5px;
+  line-height: 1.5;
+  color: var(--text-color-kumo-default);
+  white-space: pre-wrap;
+  word-break: break-word;
+  max-height: 220px;
+  overflow-y: auto;
+}
+
+@media (max-width: 1024px) {
+  .arcops-agents-runtime-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .arcops-agents-wizard-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 640px) {
+  .arcops-agents-container {
+    padding: 20px 16px 36px;
+  }
+
+  .arcops-agents-runtime-grid,
+  .arcops-agents-tool-usage-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

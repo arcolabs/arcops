@@ -1,0 +1,22 @@
+[variables]
+main_domain = "${domain}"
+postgres_password = "${password:32}"
+better_auth_secret = "${password:64}"
+encryption_key = "${password:64}"
+
+[config]
+[[config.domains]]
+serviceName = "arcops"
+port = 8080
+host = "${main_domain}"
+
+[config.env]
+ARCOPS_SELF_HOSTED = "1"
+INVITE_ONLY = "1"
+POSTGRES_USER = "arcops"
+POSTGRES_PASSWORD = "${postgres_password}"
+POSTGRES_DB = "arcops"
+BETTER_AUTH_URL = "https://${main_domain}"
+BETTER_AUTH_SECRET = "${better_auth_secret}"
+ENCRYPTION_KEY = "${encryption_key}"
+AUTH_EMAIL_FROM = "Arcops <noreply@${main_domain}>"

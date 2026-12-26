@@ -1,0 +1,26 @@
+{
+  "name": "arcops",
+  "displayName": "Arcops",
+  "version": "1.0.0",
+  "description": "Connect AI agents to Arcops for product traffic, multi-engine search health, verified Stripe revenue, and approval-gated Email and Telegram support.",
+  "author": {
+    "name": "Arcops",
+    "email": "support@arcops.cc",
+    "url": "https://arcops.cc"
+  },
+  "logo": "./assets/logo.png",
+  "keywords": [
+    "ops",
+    "analytics",
+    "seo",
+    "search-console",
+    "stripe",
+    "revenue",
+    "support",
+    "inbox"
+  ],
+  "license": "MIT",
+  "homepage": "https://arcops.cc/docs/connector",
+  "repository": "https://github.com/arcops-hq/arcops-plugin",
+  "mcpServers": "./.cursor-plugin/mcp.json"
+}

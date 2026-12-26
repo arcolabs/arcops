@@ -1,0 +1,56 @@
+name: Bug Report
+description: Report a reproducible bug in Arcops server, CLI, tracker, or MCP connector.
+title: '[Bug]: '
+labels: ['bug']
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting an issue. For security vulnerabilities, please follow `SECURITY.md` instead of opening a public issue.
+  - type: dropdown
+    id: component
+    attributes:
+      label: Component
+      options:
+        - Self-Hosted Server (`apps/server`)
+        - Companion CLI (`@arcolab/arcops`)
+        - Remote MCP Connector / Plugins
+        - First-Party Tracker (`t.js`)
+        - Docker / Deployment
+        - Documentation
+    validations:
+      required: true
+  - type: textarea
+    id: summary
+    attributes:
+      label: What happened?
+      description: Clear description of the bug and expected behavior.
+    validations:
+      required: true
+  - type: textarea
+    id: repro
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Start Arcops with ...
+        2. Run command or call endpoint ...
+        3. Observe error ...
+    validations:
+      required: true
+  - type: textarea
+    id: environment
+    attributes:
+      label: Environment
+      description: Version/commit SHA, deployment mode (Docker / Cloud / local Bun), OS, and browser or MCP client.
+      placeholder: |
+        - Arcops version / image tag:
+        - Runtime (Docker / Bun / Node):
+        - MCP Client / CLI version (if applicable):
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Relevant logs or screenshots
+      description: Redact any secrets, API keys, or customer PII before pasting.
+      render: shell
