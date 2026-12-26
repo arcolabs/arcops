@@ -1,17 +1,26 @@
 ---
 name: arcops
-description: Drive the Arcops agent-native GTM control plane CLI (@arcolab/arcops) from any AI coding agent. Observe and act on acquisition, traffic, revenue, attribution, Search Console, Stripe, integrations, and the customer inbox.
+description: Drive the Arcops open-source product ops control plane CLI (@arcolab/arcops) from any AI coding agent. Observe and act on analytics, revenue, attribution, Search Console, Bing, IndexNow, Yandex, webhooks, events, billing, channels, ops issues, and the customer inbox.
 ---
 
-# arcops — agent-native GTM control plane CLI
+# arcops — open-source product ops control plane CLI
 
 `arcops` is the terminal interface to [Arcops](https://github.com/arcolabs/arcops):
-the deterministic data and action layer that lets a founder's coding agent read
-acquisition, traffic, revenue, attribution, Search Console, Stripe, and
-integration health, and work the customer inbox, as structured, scriptable
-commands.
+the deterministic data and action layer that lets an AI agent monitor product
+health, traffic, revenue, attribution, search indexing (GSC, Bing, IndexNow,
+Yandex), outbound webhooks and events, workspace billing, email/Telegram
+channels, ops issues, and the customer inbox as structured, scriptable commands.
 
 This skill teaches AI coding agents how to install, authenticate, and drive `arcops` without human hand-holding. The verb reference below is generated from the same registry that `arcops verbs --json` serializes, so it can never drift from the binary.
+
+## Choose Remote MCP vs Local CLI
+
+| Surface | Endpoint / Package | Auth | Best for |
+| --- | --- | --- | --- |
+| **Remote MCP** | `https://arcops.cc/api/mcp/connector` | OAuth 2.1 (browser consent) | Remote chat/agent clients (Claude, ChatGPT, hosted agents) using **14 zero-destructive tools** with no local install |
+| **Local CLI** | `@arcolab/arcops` (`arcops`) | Org-scoped API key (`~/.arcops/credentials.json`) | Local coding and automation agents needing full parity across all read/write/send verbs, pipes, `--output json`, scripts, and `arcops daemon` |
+
+Rule of thumb: use Remote MCP when the agent runs in a hosted chat interface or only needs safe, OAuth-scoped tools. Use the local CLI when working in a terminal, CI, or repository where you need full verb coverage, structured JSON piping, or outbound send/webhook management.
 
 ## Install
 
@@ -20,7 +29,7 @@ npm install -g @arcolab/arcops
 arcops --version
 ```
 
-Requires Node 20+. The published binary is a single ~115 KB ESM bundle with one runtime dependency (`picocolors`).
+Requires Node 20+. The published binary is a single ESM bundle with one runtime dependency (`picocolors`).
 
 ## Authenticate
 
@@ -28,11 +37,11 @@ API keys are minted server-side; the CLI never creates them. A key is scoped to 
 
 Three scope tiers (`read` < `write` < `send`):
 
-| Scope   | Allows                                                                                                      | Typical use                   |
-| ------- | ----------------------------------------------------------------------------------------------------------- | ----------------------------- |
-| `read`  | All `read` verbs (`site ls`, `revenue`, `gsc query`, `inbox show`, …)                                       | Dashboards, monitoring agents |
-| `write` | `read` + state mutations (`campaign create`, `inbox archive/spam/assign/snooze`, `attribution backfill`, …) | Ops automation                |
-| `send`  | `read` + `write` + outbound email (`inbox send`, `inbox reply`, `inbox draft send`)                         | Full postmaster automation    |
+| Scope | Allows | Typical use |
+| --- | --- | --- |
+| `read` | All `read` verbs (`site ls`, `revenue`, `gsc query`, `inbox show`, …) | Dashboards, monitoring agents |
+| `write` | `read` + state mutations (`campaign create`, `inbox archive/spam/assign/snooze`, `attribution backfill`, …) | Ops automation |
+| `send` | `read` + `write` + outbound email (`inbox send`, `inbox reply`, `inbox draft send`) | Full postmaster automation |
 
 A higher scope implies every lower scope. The server enforces; the CLI does not pre-filter - a `403 Insufficient scope` comes back as a structured error (see [Output contract](#output-contract)).
 
@@ -57,44 +66,34 @@ ARCOPS_API=https://arcops.cc arcops site ls                # per-command overrid
 
 `ARCOPS_API` is the canonical env override; `QUAY_API` is read as a one-version backward-compat shim. **Never put the token in an env var** - the CLI only accepts `--token` or the credentials file, by design (avoid ambient secrets in shells). On first run an existing `~/.quay/` dir is migrated to `~/.arcops/` automatically (the legacy dir is left as a backup).
 
-## Cold start (invite code -> first data)
+## Quickstart (Arcops V2)
 
-Onboarding is invite-gated and self-service: given a valid invite code you provision your own org and mint your own key over public routes — no admin hand-off, no DB access, no server-side scripts. The CLI is the read/send surface; account/org/key creation happens against the Arcops server auth API (`https://arcops.cc`). Five steps, invite code in hand:
+Get from a new workspace to live telemetry and agent automation in four steps:
 
-1. **Get an invite code.** An existing Arcops invite admin issues one with `arcops invite create --org-name "<Your Org>"` — you cannot mint your own: the invite-admin routes refuse org-scoped BA api-keys (`403 invite_admin_required`); minting is restricted to invite-admin humans (in the CLI: their legacy `ts_` token; see [Invite administration](#invite-administration)). `--org-name` provisions a **new org on redeem** and makes the redeemer its owner — required for cold start. The plaintext code is shown once. (A code minted without `--org-name` only creates a user, no org — you would have nothing to see.)
+1. **Sign in to Arcops.** Open `https://arcops.cc/login` in a browser and continue with Email OTP or Google (or your self-hosted instance). Authentication is an intentional human boundary; an agent must never ask for, scrape, or persist OTP codes or Google credentials.
 
-2. **Sign in with the code.** Open `https://arcops.cc/login?invite=<code>` in a browser and continue with an Email OTP or Google. Arcops has no password signup or password login. The invite provisions the new account and organization; returning users can sign in without an invite.
+2. **Mint an org-scoped API key.** Open **Agents** (`/w/<workspace>/agents` → **Coding Agent** tab), create a key with the minimum scope needed (`read`, `write`, or `send`), and copy the plaintext value **exactly once**. Newly issued keys are Better Auth organization keys; legacy `ts_…` tokens remain accepted via dual-read for compatibility.
 
-   Authentication is an intentional human boundary. An agent may open the login page, but it must not ask for, scrape, or persist the one-time email code or Google credentials.
-
-3. **Mint an org-scoped API key.** In Arcops, open **Agents** (`/w/<workspace>/agents` → **Coding Agent** tab), create a key named for the agent or machine, choose a scope (`read` or `write`), and copy the plaintext value **exactly once**. Cold start needs `write` if the agent will create a site or push facts. Use `send` only when the agent must send customer email. Do not assume a prefix; newly issued keys are Better Auth organization keys, while legacy `ts_…` tokens are accepted only for compatibility.
-
-4. **Install + authenticate (CLI).**
-
+3. **Install and authenticate the CLI.**
    ```bash
    npm install -g @arcolab/arcops
-   arcops auth login --token <api-key>   # saved to ~/.arcops/credentials.json
+   arcops auth login --token <api-key>   # saved to ~/.arcops/credentials.json (0600)
    arcops auth status --output json      # { authenticated, api, site_count }
    ```
 
-5. **Create your first site and see data.** A brand-new org has no site yet, so create one, then install the `/t.js` collect snippet on that domain and watch first-party analytics flow in.
+4. **Create a site, install `/t.js`, and inspect data.**
    ```bash
-   arcops site create acme.com --output json   # 201 -> the created site + its embed tag
-   # the create/show output includes the tracking snippet (embed_snippet in JSON,
-   # an `embed:` line in text) — paste it into your site's <head>:
-   #   <script src="https://arcops.cc/t.js" data-site="<id>" defer></script>
-   arcops site show acme.com --output json     # .embed_snippet reprints the tag anytime
-   # once the snippet is live, check first value:
-   arcops site ls --output json                # your new site now listed
-   arcops traffic acme.com --days 7            # first-party analytics once the snippet is live
-   arcops revenue acme.com --days 30           # Stripe revenue (empty until you connect a key)
-   arcops verbs --json                         # full capability catalog
+   arcops site create acme.com --output json
+   arcops site snippet acme.com --output json   # tracking + optional Stripe attribution snippets
+   arcops site ls --output json
+   arcops traffic acme.com --days 7
+   arcops revenue acme.com --days 30
+   arcops billing status --output json
+   arcops verbs --json                          # full capability catalog
    ```
-   `--name` is optional (defaults to the domain); pass it for a friendlier display label. The snippet's `data-site` is the numeric site id; the collector script reads it and POSTs pageviews to `/api/collect`.
+   `--name` is optional (defaults to the domain). `<site>` accepts either the exact domain or a numeric site id; the CLI resolves it against your workspace site list and exits non-zero when nothing matches.
 
-`<site>` may be the exact domain or a numeric site id; the CLI resolves it against your org's site list and exits non-zero (naming the available domains) when nothing matches.
-
-> Legacy `ts_…` tokens minted server-side are still accepted via dual-read but are no longer issued; the invite flow above is the supported path for new orgs.
+> Some sensitive operations (approving/rejecting pending actions via `/api/actions/:id/{approve,reject}`, Stripe deep diagnostics, search-engine property linking/submissions, and share-link management) are intentionally browser-admin-only and refuse org-scoped API keys. Use `arcops action ls` to inspect pending approvals, then approve/reject in the browser.
 
 ## Onboard a new product
 
@@ -156,11 +155,11 @@ When a founder asks you to onboard a new product repository into Arcops, follow 
 
 Exit codes:
 
-| Code | Meaning                                                     |
-| ---- | ----------------------------------------------------------- |
-| `0`  | Success (for send verbs: outbound message confirmed landed) |
-| `1`  | Runtime / API error (rendered via the error envelope below) |
-| `2`  | Argument / usage error                                      |
+| Code | Meaning |
+| --- | --- |
+| `0` | Success (for send verbs: outbound message confirmed landed) |
+| `1` | Runtime / API error (rendered via the error envelope below) |
+| `2` | Argument / usage error |
 
 Error envelope (stderr, JSON mode):
 
@@ -246,14 +245,13 @@ Use `arcops issue` (alias `arcops issues`) to triage, claim, fix, and verify wor
 ```bash
 arcops issue ls --status attention --output json                    # 1. inspect open/attention issues
 arcops issue show <issueId>                                         # 2. read evidence, playbook steps & commands, handoff_prompt
-arcops issue claim <issueId> --label agent-worker --output json      # 3. claim before editing code
+arcops issue claim <issueId> --label claude-maco --output json      # 3. claim before editing code
 # 4. fix the root cause in the target product repo and open a PR
 arcops issue submit <issueId> --pr <pr-url> --note "Short summary"  # 5. attach PR & trigger verification
 arcops issue verify <issueId> --output json                         # 6. re-run probe / check verification
 ```
 
 Other lifecycle verbs:
-
 - `arcops issue dismiss <issueId> --snooze 24 --reason "..."` — snooze (`1..720` hours) or permanently dismiss false positives.
 - `arcops issue create <site> --title "..." --summary "..." [--kind ...] [--severity ...]` — log a new issue manually or from a probe.
 
@@ -267,10 +265,9 @@ arcops daemon --coding --coding-only --repos-file ~/.arcops/repos.json --driver 
 ```
 
 Safety invariants:
-
 - `fix_issue` is disabled unless `--coding` is explicitly passed (`--coding-only` requires `--coding`).
 - **Zero-trust shared dispatch guard**: By default (`--allow-shared-dispatch` is `false`), `arcops daemon` fails closed (`error_message: "shared_dispatch_refused_locally"`) before touching git or creating any worktree if `runtime_owner_user_id` is missing/unverified OR `dispatched_by_user_id !== runtime_owner_user_id`. Even with `--allow-shared-dispatch`, unowned runtimes (`!runtime_owner_user_id`) are always refused locally. When `--allow-shared-dispatch` runs a teammate-dispatched job, the prompt includes `Dispatched by <name> <<email>>` and instructs the Draft PR body to attribute the dispatcher.
-- Heartbeats send `bound_domains` (lowercase domains ONLY — local paths never leave the machine) and auto-detected `driver` (`auto` / `codex` / `opencode` / coding agent CLI).
+- Heartbeats send `bound_domains` (lowercase domains ONLY — local paths never leave the machine) and auto-detected `driver` (`claude` / `codex` / `opencode`).
 - Each `fix_issue` job runs inside an isolated temporary `git worktree` (`arcops/issue-<id>-<shortuid>`), never modifying the primary checkout, and removes the temporary worktree in `finally`.
 - Prompts instruct Draft PR creation (`gh pr create --draft`) and forbid auto-merge or deploys; `--max-turns` is capped at `50` and `--coding-timeout` at `1800`s.
 
@@ -293,25 +290,26 @@ The table below is generated from `src/verbs/registry.ts` - the same source `arc
 
 ### Auth (local)
 
-| Command              | Scope   | Kind  | Summary                                      |
-| -------------------- | ------- | ----- | -------------------------------------------- |
-| `arcops auth login`  | `write` | local | Save API token to ~/.arcops/credentials.json |
-| `arcops auth status` | `read`  | local | Show current auth state                      |
-| `arcops auth logout` | `write` | local | Clear stored credentials                     |
+| Command | Scope | Kind | Summary |
+| --- | --- | --- | --- |
+| `arcops auth login` | `write` | local | Save API token to ~/.arcops/credentials.json |
+| `arcops auth status` | `read` | local | Show current auth state |
+| `arcops auth logout` | `write` | local | Clear stored credentials |
 
 ### Sites & overview
 
-| Command                   | Scope   | Kind   | Summary                                                                   |
-| ------------------------- | ------- | ------ | ------------------------------------------------------------------------- |
-| `arcops site ls`          | `read`  | remote | List all sites                                                            |
-| `arcops overview`         | `read`  | remote | Show overview analytics                                                   |
-| `arcops site show`        | `read`  | remote | Show a single site                                                        |
-| `arcops site profile`     | `read`  | remote | Show the site marketing profile                                           |
-| `arcops site submissions` | `read`  | remote | Show directory submission status (deprecated: use authority placement ls) |
-| `arcops site create`      | `write` | remote | Create a site in your org                                                 |
-| `arcops site onboard`     | `read`  | remote | Show tiered onboarding status and next steps for a site                   |
-| `arcops site move`        | `write` | remote | Move a site to another organization (human-admin only)                    |
-| `arcops directory ls`     | `read`  | remote | List the global directory catalog                                         |
+| Command | Scope | Kind | Summary |
+| --- | --- | --- | --- |
+| `arcops site ls` | `read` | remote | List all sites |
+| `arcops overview` | `read` | remote | Show overview analytics |
+| `arcops site show` | `read` | remote | Show a single site |
+| `arcops site profile` | `read` | remote | Show the site marketing profile |
+| `arcops site submissions` | `read` | remote | Show directory submission status (deprecated: use authority placement ls) |
+| `arcops site create` | `write` | remote | Create a site in your org |
+| `arcops site onboard` | `read` | remote | Show tiered onboarding status and next steps for a site |
+| `arcops site move` | `write` | remote | Move a site to another organization (human-admin only) |
+| `arcops directory ls` | `read` | remote | List the global directory catalog |
+| `arcops site snippet` | `read` | remote | Print the /t.js tracking tag and optional Stripe attribution snippet for a site |
 
 **`arcops site show`**: Shows a single site (id, domain, integration fields) plus `embed_snippet`: the copy-pasteable first-party tracking tag `<script src="<api>/t.js" data-site="<id>" defer></script>` for the site's <head> (KEH-201). The collector script reads `data-site` and POSTs pageviews/events to /api/collect; the snippet src follows the resolved API base (`--api` / ARCOPS_API).
 **`arcops site submissions`**: Deprecated: use `arcops authority placement ls <site>` for the unified placement ledger.
@@ -321,73 +319,92 @@ The table below is generated from `src/verbs/registry.ts` - the same source `arc
 
 ### Analytics
 
-| Command          | Scope  | Kind   | Summary                |
-| ---------------- | ------ | ------ | ---------------------- |
+| Command | Scope | Kind | Summary |
+| --- | --- | --- | --- |
 | `arcops revenue` | `read` | remote | Show revenue analytics |
 | `arcops traffic` | `read` | remote | Show traffic analytics |
 
 ### Campaigns & funnels
 
-| Command                  | Scope   | Kind   | Summary                                                           |
-| ------------------------ | ------- | ------ | ----------------------------------------------------------------- |
-| `arcops campaign ls`     | `read`  | remote | List campaigns for a site                                         |
-| `arcops campaign show`   | `read`  | remote | Show a campaign                                                   |
-| `arcops campaign create` | `write` | remote | Create tracked campaign URL                                       |
-| `arcops funnel ls`       | `read`  | remote | List funnels for a site                                           |
-| `arcops funnel show`     | `read`  | remote | Show a funnel                                                     |
-| `arcops funnel create`   | `write` | remote | Create a conversion funnel for a site                             |
-| `arcops funnel suggest`  | `read`  | remote | Suggest starter funnels from observed site events and entry pages |
+| Command | Scope | Kind | Summary |
+| --- | --- | --- | --- |
+| `arcops campaign ls` | `read` | remote | List campaigns for a site |
+| `arcops campaign show` | `read` | remote | Show a campaign |
+| `arcops campaign create` | `write` | remote | Create tracked campaign URL |
+| `arcops funnel ls` | `read` | remote | List funnels for a site |
+| `arcops funnel show` | `read` | remote | Show a funnel |
+| `arcops funnel create` | `write` | remote | Create a conversion funnel for a site |
+| `arcops funnel suggest` | `read` | remote | Suggest starter funnels from observed site events and entry pages |
 
 ### Search (GSC)
 
-| Command                   | Scope  | Kind   | Summary                                                                |
-| ------------------------- | ------ | ------ | ---------------------------------------------------------------------- |
-| `arcops gsc query`        | `read` | remote | GSC top queries (use --page to verify cannibalization)                 |
-| `arcops gsc page`         | `read` | remote | GSC top pages                                                          |
-| `arcops gsc country`      | `read` | remote | GSC top countries                                                      |
-| `arcops gsc anomalies`    | `read` | remote | Check deterministic 7d-vs-28d GSC drops and URL indexability anomalies |
-| `arcops gsc sitemaps`     | `read` | remote | Show GSC sitemap status, submitted/indexed counts, and errors          |
+| Command | Scope | Kind | Summary |
+| --- | --- | --- | --- |
+| `arcops gsc query` | `read` | remote | GSC top queries (use --page to verify cannibalization) |
+| `arcops gsc page` | `read` | remote | GSC top pages |
+| `arcops gsc country` | `read` | remote | GSC top countries |
+| `arcops gsc anomalies` | `read` | remote | Check deterministic 7d-vs-28d GSC drops and URL indexability anomalies |
+| `arcops gsc sitemaps` | `read` | remote | Show GSC sitemap status, submitted/indexed counts, and errors |
 | `arcops gsc index-health` | `read` | remote | Show stratified GSC URL Inspection index health and coverage breakdown |
+
+### Search (Bing, IndexNow & Yandex)
+
+| Command | Scope | Kind | Summary |
+| --- | --- | --- | --- |
+| `arcops bing data` | `read` | remote | Show Bing Webmaster search performance snapshot for a site |
+| `arcops bing doctor` | `read` | remote | Check Bing Webmaster integration grant, binding, and health |
+| `arcops bing quota` | `read` | remote | Show Bing URL submission daily and monthly quota for a site |
+| `arcops indexnow doctor` | `read` | remote | Check IndexNow credential status and health for a site |
+| `arcops yandex data` | `read` | remote | Show Yandex Webmaster search snapshot for a site |
+| `arcops yandex doctor` | `read` | remote | Check Yandex Webmaster integration grant, binding, and health |
+| `arcops yandex quota` | `read` | remote | Show Yandex Webmaster recrawl quota for a site |
 
 ### Integrations
 
-| Command                     | Scope  | Kind   | Summary                                                 |
-| --------------------------- | ------ | ------ | ------------------------------------------------------- |
-| `arcops integration ls`     | `read` | remote | List integration grants, bindings, and effective routes |
-| `arcops integration doctor` | `read` | remote | Read a cached Integration Doctor snapshot               |
+| Command | Scope | Kind | Summary |
+| --- | --- | --- | --- |
+| `arcops integration ls` | `read` | remote | List integration grants, bindings, and effective routes |
+| `arcops integration doctor` | `read` | remote | Read a cached Integration Doctor snapshot |
 
 **`arcops integration ls`**: Read-only workspace or site integration inventory. It never refreshes credentials, calls a provider, or executes remediation.
 **`arcops integration doctor`**: Returns deterministic grant, binding, route, health, and freshness checks. Credential writes and remediation remain Web-only human-admin actions.
 
+### Channels
+
+| Command | Scope | Kind | Summary |
+| --- | --- | --- | --- |
+| `arcops channel email ls` | `read` | remote | List configured inbound/outbound email channels and effective routing for a site |
+| `arcops channel telegram ls` | `read` | remote | List configured Telegram support bots for a site |
+
 ### Customers & attribution
 
-| Command                       | Scope   | Kind   | Summary                                                |
-| ----------------------------- | ------- | ------ | ------------------------------------------------------ |
-| `arcops customer ls`          | `read`  | remote | List customers                                         |
-| `arcops attribution diag`     | `read`  | remote | Attribution coverage health for a site                 |
+| Command | Scope | Kind | Summary |
+| --- | --- | --- | --- |
+| `arcops customer ls` | `read` | remote | List customers |
+| `arcops attribution diag` | `read` | remote | Attribution coverage health for a site |
 | `arcops attribution backfill` | `write` | remote | Retroactive first-touch UTM for unattributed customers |
 
 ### Inbox lifecycle
 
-| Command                       | Scope   | Kind   | Summary                                                                        |
-| ----------------------------- | ------- | ------ | ------------------------------------------------------------------------------ |
-| `arcops inbox ls`             | `read`  | remote | List inbox threads (cursor-paginated via --cursor)                             |
-| `arcops inbox search`         | `read`  | local  | Search thread subjects across all sites (subject match)                        |
-| `arcops inbox show`           | `read`  | remote | Show thread + messages (does not mark read; use `inbox read`)                  |
-| `arcops inbox read`           | `write` | remote | Mark thread as read (clears unread_for_ops)                                    |
-| `arcops inbox snooze`         | `write` | remote | Snooze thread until --until (3d / tomorrow / ISO)                              |
-| `arcops inbox assign`         | `write` | remote | Assign thread to operator email                                                |
-| `arcops inbox unassign`       | `write` | remote | Clear thread assignee                                                          |
-| `arcops inbox archive`        | `write` | remote | Archive (close) an inbox thread                                                |
-| `arcops inbox unarchive`      | `write` | remote | Reopen a closed thread                                                         |
-| `arcops inbox spam`           | `write` | remote | Mark an inbox thread as spam (undo: inbox unarchive)                           |
-| `arcops inbox block`          | `write` | remote | Block a sender email or @domain and mark its threads spam (workspace admin)    |
-| `arcops inbox unblock`        | `write` | remote | Remove a sender email or @domain from the blocklist (workspace admin)          |
-| `arcops inbox blocklist`      | `read`  | remote | List blocked sender patterns for a site                                        |
-| `arcops inbox reply`          | `send`  | remote | Queue reply (send scope; preview + typed-confirm unless --yes)                 |
-| `arcops inbox send`           | `send`  | remote | Queue a new email - creates a fresh thread (send scope)                        |
-| `arcops inbox delivery show`  | `read`  | remote | Show durable outbound delivery state                                           |
-| `arcops inbox delivery retry` | `send`  | remote | Retry a failed delivery or explicitly retry an uncertain delivery (send scope) |
+| Command | Scope | Kind | Summary |
+| --- | --- | --- | --- |
+| `arcops inbox ls` | `read` | remote | List inbox threads (cursor-paginated via --cursor) |
+| `arcops inbox search` | `read` | local | Search thread subjects across all sites (subject match) |
+| `arcops inbox show` | `read` | remote | Show thread + messages (does not mark read; use `inbox read`) |
+| `arcops inbox read` | `write` | remote | Mark thread as read (clears unread_for_ops) |
+| `arcops inbox snooze` | `write` | remote | Snooze thread until --until (3d / tomorrow / ISO) |
+| `arcops inbox assign` | `write` | remote | Assign thread to operator email |
+| `arcops inbox unassign` | `write` | remote | Clear thread assignee |
+| `arcops inbox archive` | `write` | remote | Archive (close) an inbox thread |
+| `arcops inbox unarchive` | `write` | remote | Reopen a closed thread |
+| `arcops inbox spam` | `write` | remote | Mark an inbox thread as spam (undo: inbox unarchive) |
+| `arcops inbox block` | `write` | remote | Block a sender email or @domain and mark its threads spam (workspace admin) |
+| `arcops inbox unblock` | `write` | remote | Remove a sender email or @domain from the blocklist (workspace admin) |
+| `arcops inbox blocklist` | `read` | remote | List blocked sender patterns for a site |
+| `arcops inbox reply` | `send` | remote | Queue reply (send scope; preview + typed-confirm unless --yes) |
+| `arcops inbox send` | `send` | remote | Queue a new email - creates a fresh thread (send scope) |
+| `arcops inbox delivery show` | `read` | remote | Show durable outbound delivery state |
+| `arcops inbox delivery retry` | `send` | remote | Retry a failed delivery or explicitly retry an uncertain delivery (send scope) |
 
 **`arcops inbox spam`**: Sets the thread status to spam, clears unread and snooze, and retires unsent drafts (retired drafts stay retired). Affects only this thread; a later message on it reopens it. To block the sender for future mail use `inbox block` (workspace admin). `inbox unarchive <site> <thread-id>` reopens a spam thread.
 **`arcops inbox block`**: Adds the pattern to the site inbox blocklist: future mail from it lands as spam. By default existing threads from the sender are marked spam too; --keep-existing leaves them. Requires an identified workspace owner/admin (browser session or a legacy ts_ token mapped to one); org-scoped API keys always get workspace_admin_required.
@@ -395,52 +412,76 @@ The table below is generated from `src/verbs/registry.ts` - the same source `arc
 
 ### Inbox drafts
 
-| Command                      | Scope   | Kind   | Summary                                                               |
-| ---------------------------- | ------- | ------ | --------------------------------------------------------------------- |
-| `arcops inbox draft create`  | `write` | remote | Save a draft reply                                                    |
-| `arcops inbox draft ls`      | `read`  | remote | List pending drafts on a thread                                       |
-| `arcops inbox draft show`    | `read`  | remote | Print a draft body                                                    |
-| `arcops inbox draft send`    | `send`  | remote | Queue a draft as an outbound reply (send scope)                       |
-| `arcops inbox draft approve` | `send`  | remote | Approve (and optionally send) a draft with safety checks (send scope) |
-| `arcops inbox draft reject`  | `write` | remote | Reject a pending draft                                                |
-| `arcops inbox draft rm`      | `write` | remote | Discard a draft                                                       |
+| Command | Scope | Kind | Summary |
+| --- | --- | --- | --- |
+| `arcops inbox draft create` | `write` | remote | Save a draft reply |
+| `arcops inbox draft ls` | `read` | remote | List pending drafts on a thread |
+| `arcops inbox draft show` | `read` | remote | Print a draft body |
+| `arcops inbox draft send` | `send` | remote | Queue a draft as an outbound reply (send scope) |
+| `arcops inbox draft approve` | `send` | remote | Approve (and optionally send) a draft with safety checks (send scope) |
+| `arcops inbox draft reject` | `write` | remote | Reject a pending draft |
+| `arcops inbox draft rm` | `write` | remote | Discard a draft |
+
+### Webhooks & events
+
+| Command | Scope | Kind | Summary |
+| --- | --- | --- | --- |
+| `arcops webhook ls` | `read` | remote | List org outbound webhook, Lark, and Slack event destinations |
+| `arcops webhook show` | `read` | remote | Show a single outbound event destination (secret is never returned) |
+| `arcops webhook create` | `write` | remote | Create an outbound webhook, Lark, or Slack destination (secret shown once) |
+| `arcops webhook update` | `write` | remote | Update an event destination, toggle status, or rotate its signing secret |
+| `arcops webhook delete` | `write` | remote | Delete an outbound event destination (confirm unless --yes) |
+| `arcops webhook ping` | `write` | remote | Send a synchronous test ping event to verify an endpoint end-to-end |
+| `arcops event ls` | `read` | remote | List org outbound events (newest first, cursor-paginated) |
+| `arcops event show` | `read` | remote | Show an outbound event envelope and its per-endpoint deliveries |
+| `arcops event deliveries` | `read` | remote | List delivery attempts for a webhook endpoint |
+| `arcops event retry` | `write` | remote | Re-arm a failed or dead webhook delivery for retry |
+
+### Actions & billing
+
+| Command | Scope | Kind | Summary |
+| --- | --- | --- | --- |
+| `arcops action ls` | `read` | remote | List actions awaiting human approval (approve/reject is browser-admin-only) |
+| `arcops billing status` | `read` | remote | Show current workspace plan, billing status, and usage summary |
+
+**`arcops action ls`**: Lists actions in the workspace approval queue via GET /api/actions?status=required[&siteId=...]. Approve and reject (/api/actions/:id/{approve,reject}) are intentionally browser-admin-only by security design and are not exposed via CLI API keys.
 
 ### Templates (local)
 
-| Command                | Scope  | Kind  | Summary                                       |
-| ---------------------- | ------ | ----- | --------------------------------------------- |
-| `arcops template ls`   | `read` | local | List reply templates in ~/.arcops/templates   |
-| `arcops template show` | `read` | local | Print a template body                         |
+| Command | Scope | Kind | Summary |
+| --- | --- | --- | --- |
+| `arcops template ls` | `read` | local | List reply templates in ~/.arcops/templates |
+| `arcops template show` | `read` | local | Print a template body |
 | `arcops template edit` | `read` | local | Open template in $EDITOR (creates if missing) |
 
 ### Capability discovery (local)
 
-| Command        | Scope  | Kind  | Summary                                                           |
-| -------------- | ------ | ----- | ----------------------------------------------------------------- |
+| Command | Scope | Kind | Summary |
+| --- | --- | --- | --- |
 | `arcops verbs` | `read` | local | Print the verb registry (use --json for machine-readable catalog) |
 
 ### Audit
 
-| Command           | Scope  | Kind   | Summary                                                       |
-| ----------------- | ------ | ------ | ------------------------------------------------------------- |
+| Command | Scope | Kind | Summary |
+| --- | --- | --- | --- |
 | `arcops audit ls` | `read` | remote | Show send/write scope operations for a site (what agents did) |
 
 ### Invite administration
 
-| Command                | Scope   | Kind   | Summary                                        |
-| ---------------------- | ------- | ------ | ---------------------------------------------- |
-| `arcops invite create` | `write` | remote | Create an invite code (plaintext shown once)   |
-| `arcops invite ls`     | `read`  | remote | List invite codes (code plaintext never shown) |
-| `arcops invite revoke` | `write` | remote | Revoke an invite code (idempotent)             |
-| `arcops invite stats`  | `read`  | remote | Aggregate invite-code counts by status         |
+| Command | Scope | Kind | Summary |
+| --- | --- | --- | --- |
+| `arcops invite create` | `write` | remote | Create an invite code (plaintext shown once) |
+| `arcops invite ls` | `read` | remote | List invite codes (code plaintext never shown) |
+| `arcops invite revoke` | `write` | remote | Revoke an invite code (idempotent) |
+| `arcops invite stats` | `read` | remote | Aggregate invite-code counts by status |
 
 **`arcops invite create`**: Codes are single-use per email by default. v1 form limits: (1) max-uses>1 is bound to the invitation email - only that address can spend the uses on the email signup path (others get EMAIL_MISMATCH), so multi-use is only meaningful for repeated signups of the SAME email; (2) the OAuth redeem path does NOT enforce email binding - whoever holds the invite cookie consumes the code. --org-name provisions a new org on redeem (redeemer becomes owner); omit it for a user-only code.
 
 ### Organizations
 
-| Command             | Scope   | Kind   | Summary                                            |
-| ------------------- | ------- | ------ | -------------------------------------------------- |
-| `arcops org ls`     | `read`  | remote | List orgs you own or admin                         |
+| Command | Scope | Kind | Summary |
+| --- | --- | --- | --- |
+| `arcops org ls` | `read` | remote | List orgs you own or admin |
 | `arcops org create` | `write` | remote | Create an org with you as owner (human-admin only) |
 
 **`arcops org ls`**: Lists organizations where the caller is an owner or admin member via the org-admin wrap endpoint (GET /api/orgs, arcops-server #35 / KEH-197). The server requires an IDENTIFIED HUMAN admin - a ts_ token bridged to a Better Auth user, or a browser/CF-Access session; org-scoped BA api-keys are refused with 403 org_admin_required (no attributable user to list orgs for) - so this verb uses the normal `arcops auth login` human token, not an org-scoped key. Cross-tenant safe by construction: the query JOINs on the caller's member rows, so a non-member's org is never returned (no existence leak); plain-member orgs are excluded - only orgs you own/admin appear. Returns id, name, slug, your role (owner/admin), and createdAt.
@@ -448,77 +489,77 @@ The table below is generated from `src/verbs/registry.ts` - the same source `arc
 
 ### Product identity
 
-| Command                         | Scope   | Kind   | Summary                                                      |
-| ------------------------------- | ------- | ------ | ------------------------------------------------------------ |
+| Command | Scope | Kind | Summary |
+| --- | --- | --- | --- |
 | `arcops growth identity upsert` | `write` | remote | Upsert product user/account identity and trusted Stripe link |
 
 **`arcops growth identity upsert`**: Creates or updates stable product users/accounts, optional account membership, anonymous visitor linkage, and an authenticated Stripe customer link.
 
 ### Product facts & daemon
 
-| Command             | Scope   | Kind   | Summary                                                                      |
-| ------------------- | ------- | ------ | ---------------------------------------------------------------------------- |
-| `arcops facts show` | `read`  | remote | Show Product Fact Sheet (derived facts and policy cards)                     |
-| `arcops facts push` | `write` | remote | Push auto-derived facts from a JSON or Markdown file                         |
-| `arcops daemon`     | `write` | local  | Run sandboxed local agent daemon for draft_reply and optional fix_issue jobs |
+| Command | Scope | Kind | Summary |
+| --- | --- | --- | --- |
+| `arcops facts show` | `read` | remote | Show Product Fact Sheet (derived facts and policy cards) |
+| `arcops facts push` | `write` | remote | Push auto-derived facts from a JSON or Markdown file |
+| `arcops daemon` | `write` | local | Run sandboxed local agent daemon for draft_reply and optional fix_issue jobs |
 
 ### Ops issues
 
-| Command                | Scope   | Kind   | Summary                                       |
-| ---------------------- | ------- | ------ | --------------------------------------------- |
-| `arcops issue ls`      | `read`  | remote | List workspace ops issues                     |
-| `arcops issue show`    | `read`  | remote | Show an ops issue and its handoff prompt      |
-| `arcops issue claim`   | `write` | remote | Claim an ops issue for local agent work       |
-| `arcops issue submit`  | `write` | remote | Submit a fix (PR URL / note) for an ops issue |
-| `arcops issue verify`  | `write` | remote | Run verification probe on an ops issue        |
-| `arcops issue dismiss` | `write` | remote | Dismiss or snooze an ops issue                |
-| `arcops issue create`  | `write` | remote | Create an ops issue for a site                |
+| Command | Scope | Kind | Summary |
+| --- | --- | --- | --- |
+| `arcops issue ls` | `read` | remote | List workspace ops issues |
+| `arcops issue show` | `read` | remote | Show an ops issue and its handoff prompt |
+| `arcops issue claim` | `write` | remote | Claim an ops issue for local agent work |
+| `arcops issue submit` | `write` | remote | Submit a fix (PR URL / note) for an ops issue |
+| `arcops issue verify` | `write` | remote | Run verification probe on an ops issue |
+| `arcops issue dismiss` | `write` | remote | Dismiss or snooze an ops issue |
+| `arcops issue create` | `write` | remote | Create an ops issue for a site |
 
 ### Authority & SEO tools
 
-| Command                             | Scope   | Kind   | Summary                                                                  |
-| ----------------------------------- | ------- | ------ | ------------------------------------------------------------------------ |
-| `arcops authority snapshot`         | `read`  | remote | Show latest authority & backlink snapshot (pass --refresh to fetch live) |
-| `arcops authority broken`           | `read`  | remote | List verified broken backlink targets from authority snapshot            |
-| `arcops authority placement ls`     | `read`  | remote | List authority placements and unclaimed channels for a site              |
-| `arcops authority placement upsert` | `write` | remote | Create or update one or more authority placements                        |
-| `arcops authority placement verify` | `write` | remote | Run live verification probes on authority placements                     |
-| `arcops authority placement retire` | `write` | remote | Retire an authority placement by placement key                           |
-| `arcops seo audit`                  | `read`  | remote | Show latest site SEO audit snapshot and findings                         |
-| `arcops seo keywords`               | `write` | remote | Research keyword demand for seed terms via ToolGateway                   |
-| `arcops seo serp`                   | `write` | remote | Inspect Google organic SERP results for queries via ToolGateway          |
-| `arcops tools usage`                | `read`  | remote | Show workspace managed tool usage and billing ledger                     |
+| Command | Scope | Kind | Summary |
+| --- | --- | --- | --- |
+| `arcops authority snapshot` | `read` | remote | Show latest authority & backlink snapshot (pass --refresh to fetch live) |
+| `arcops authority broken` | `read` | remote | List verified broken backlink targets from authority snapshot |
+| `arcops authority placement ls` | `read` | remote | List authority placements and unclaimed channels for a site |
+| `arcops authority placement upsert` | `write` | remote | Create or update one or more authority placements |
+| `arcops authority placement verify` | `write` | remote | Run live verification probes on authority placements |
+| `arcops authority placement retire` | `write` | remote | Retire an authority placement by placement key |
+| `arcops seo audit` | `read` | remote | Show latest site SEO audit snapshot and findings |
+| `arcops seo keywords` | `write` | remote | Research keyword demand for seed terms via ToolGateway |
+| `arcops seo serp` | `write` | remote | Inspect Google organic SERP results for queries via ToolGateway |
+| `arcops tools usage` | `read` | remote | Show workspace managed tool usage and billing ledger |
 
 **`arcops authority snapshot`**: Reads cached site authority metrics via GET /api/sites/:siteId/tools/authority, or triggers a billed/BYOK refresh via POST /api/sites/:siteId/tools/authority/refresh when --refresh is passed.
 
 ### GEO & Evidence Network
 
-| Command                     | Scope   | Kind   | Summary                                                                        |
-| --------------------------- | ------- | ------ | ------------------------------------------------------------------------------ |
-| `arcops geo overview`       | `read`  | remote | Show unified GEO overview (AI referrals, revenue, GSC AI, crawlers, gaps)      |
-| `arcops geo referrals`      | `read`  | remote | Break down AI assistant referral sessions and Stripe revenue by engine         |
-| `arcops geo crawlers`       | `read`  | remote | Show AI crawler telemetry and latest robots/WAF/llms.txt readiness snapshot    |
-| `arcops geo crawlers probe` | `write` | remote | Run live AI crawler, robots.txt, WAF, and llms.txt readiness probes            |
-| `arcops geo prompts ls`     | `read`  | remote | List tracked GEO prompts with rolling 28-day Wilson 95% CI stats               |
-| `arcops geo prompts add`    | `write` | remote | Add or update a tracked GEO prompt for a site                                  |
-| `arcops geo prompts rm`     | `write` | remote | Delete a tracked GEO prompt by id                                              |
-| `arcops geo run`            | `write` | remote | Run metered grounded prompt visibility probes via ToolGateway                  |
-| `arcops geo gaps`           | `write` | remote | List ranked third-party citation gaps or promote one into authority placements |
-| `arcops geo import-runs`    | `write` | remote | Import external prompt probe captures (JSON) and recompute citation gaps       |
+| Command | Scope | Kind | Summary |
+| --- | --- | --- | --- |
+| `arcops geo overview` | `read` | remote | Show unified GEO overview (AI referrals, revenue, GSC AI, crawlers, gaps) |
+| `arcops geo referrals` | `read` | remote | Break down AI assistant referral sessions and Stripe revenue by engine |
+| `arcops geo crawlers` | `read` | remote | Show AI crawler telemetry and latest robots/WAF/llms.txt readiness snapshot |
+| `arcops geo crawlers probe` | `write` | remote | Run live AI crawler, robots.txt, WAF, and llms.txt readiness probes |
+| `arcops geo prompts ls` | `read` | remote | List tracked GEO prompts with rolling 28-day Wilson 95% CI stats |
+| `arcops geo prompts add` | `write` | remote | Add or update a tracked GEO prompt for a site |
+| `arcops geo prompts rm` | `write` | remote | Delete a tracked GEO prompt by id |
+| `arcops geo run` | `write` | remote | Run metered grounded prompt visibility probes via ToolGateway |
+| `arcops geo gaps` | `write` | remote | List ranked third-party citation gaps or promote one into authority placements |
+| `arcops geo import-runs` | `write` | remote | Import external prompt probe captures (JSON) and recompute citation gaps |
 
 ### Social
 
-| Command                        | Scope   | Kind   | Summary                                                                  |
-| ------------------------------ | ------- | ------ | ------------------------------------------------------------------------ |
-| `arcops social status`         | `read`  | remote | Show X connection status, permissions, and post counts by status         |
-| `arcops social ls`             | `read`  | remote | List social drafts, scheduled posts, published posts, and articles       |
-| `arcops social upload`         | `write` | remote | Upload an image, GIF, or MP4 video to R2 for social posts                |
-| `arcops social draft`          | `write` | remote | Create a social post, thread, or X Article draft                         |
-| `arcops social schedule`       | `send`  | remote | Set or clear scheduled publish time on a social draft (send scope)       |
-| `arcops social publish`        | `send`  | remote | Publish a social draft to X (send scope; preview + confirm unless --yes) |
-| `arcops social mark-published` | `write` | remote | Mark a social post or X Article as manually published with its X URL     |
-| `arcops social sync`           | `write` | remote | Sync engagement metrics for published social posts                       |
-| `arcops social preview`        | `read`  | remote | Download rendered PNG preview for a social draft tweet                   |
+| Command | Scope | Kind | Summary |
+| --- | --- | --- | --- |
+| `arcops social status` | `read` | remote | Show X connection status, permissions, and post counts by status |
+| `arcops social ls` | `read` | remote | List social drafts, scheduled posts, published posts, and articles |
+| `arcops social upload` | `write` | remote | Upload an image, GIF, or MP4 video to R2 for social posts |
+| `arcops social draft` | `write` | remote | Create a social post, thread, or X Article draft |
+| `arcops social schedule` | `send` | remote | Set or clear scheduled publish time on a social draft (send scope) |
+| `arcops social publish` | `send` | remote | Publish a social draft to X (send scope; preview + confirm unless --yes) |
+| `arcops social mark-published` | `write` | remote | Mark a social post or X Article as manually published with its X URL |
+| `arcops social sync` | `write` | remote | Sync engagement metrics for published social posts |
+| `arcops social preview` | `read` | remote | Download rendered PNG preview for a social draft tweet |
 
 **`arcops social draft`**: Creates a post, thread, or X Article draft. Passing --schedule or --plug requires a send-scope API key (plain drafts require write scope).
 
@@ -550,15 +591,12 @@ arcops inbox reply example.com 123 --template welcome --yes
 
 ## MCP
 
-Arcops also exposes an MCP server at `https://arcops.cc/api/mcp`, authenticated with the same org API key (`Bearer <api-key>`). As of today it registers **5 tools**:
+Arcops provides two MCP surfaces depending on how your agent connects:
 
-- `list_sites` - list every site in the portfolio.
-- `get_site_context` - read a site's accumulated Context Tree.
-- `list_inbox_threads` - list a site's email inbox threads.
-- `get_inbox_thread` - read a single thread's full message stream.
-- `propose_context_update` - propose an edit to a Context Tree node (requires `write` scope; creates a human approval action).
+- **Remote MCP Connector (`https://arcops.cc/api/mcp/connector`)** — OAuth 2.1 browser consent flow exposing **14 zero-destructive tools** for hosted chat and remote agent clients.
+- **API-Key MCP Endpoint (`https://arcops.cc/api/mcp`)** — authenticated with `Bearer <api-key>` for direct integrations.
 
-Exposing the full CLI verb surface through MCP is planned as part of the C2 verb-registry rollout. Until then, use the CLI for revenue, traffic, GSC, campaigns, funnels, customers, and sending email.
+For full command parity (including Bing/IndexNow/Yandex diagnostics, webhooks, outbound events, billing status, channels, and `send`-scope inbox operations), use the `@arcolab/arcops` CLI documented above.
 
 ## Quick verification checklist
 

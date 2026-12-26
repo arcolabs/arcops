@@ -9,11 +9,13 @@
 // show an agent what each argument takes without reading source. A bare
 // string entry (e.g. `'output'`) defaults to type `string`.
 
+import * as action from './action';
 import * as attribution from './attribution';
 import * as audit from './audit';
 import * as auth from './auth';
 import * as authority from './authority';
 import * as campaign from './campaign';
+import * as channel from './channel';
 import * as customer from './customer';
 import * as daemon from './daemon';
 import * as directory from './directory';
@@ -30,6 +32,7 @@ import * as org from './org';
 import * as overview from './overview';
 import * as profile from './profile';
 import * as revenue from './revenue';
+import * as search from './search';
 import * as seo from './seo';
 import * as site from './site';
 import * as social from './social';
@@ -37,6 +40,7 @@ import * as template from './template';
 import * as tools from './tools';
 import * as traffic from './traffic';
 import * as verbsCmd from './verbs';
+import * as webhook from './webhook';
 import type { VerbScope } from '../verbs/registry';
 import { VERBS } from '../verbs/registry';
 import { generateCommandDefs } from '../verbs/to-cli';
@@ -676,6 +680,116 @@ export const COMMANDS: CommandDef[] = [
     ],
     examples: ['social preview acme.com sp_123 --theme dark --width 600 --out preview.png'],
     handler: (a) => social.preview(a) },
+  // Search (Bing, IndexNow & Yandex)
+  { path: ['bing', 'data'], summary: 'Show Bing Webmaster search performance snapshot for a site',
+    positional: ['site'],
+    flags: [{ name: '--days', type: 'number' }, '--from', '--to', '--output'],
+    examples: ['bing data acme.com --days 30', 'bing data acme.com --output json'],
+    handler: (a) => search.bingData(a) },
+  { path: ['bing', 'doctor'], summary: 'Check Bing Webmaster integration grant, binding, and health',
+    positional: ['site'],
+    flags: ['--output'],
+    examples: ['bing doctor acme.com', 'bing doctor acme.com --output json'],
+    handler: (a) => search.bingDoctor(a) },
+  { path: ['bing', 'quota'], summary: 'Show Bing URL submission daily and monthly quota for a site',
+    positional: ['site'],
+    flags: ['--output'],
+    examples: ['bing quota acme.com', 'bing quota acme.com --output json'],
+    handler: (a) => search.bingQuota(a) },
+  { path: ['indexnow', 'doctor'], summary: 'Check IndexNow credential status and health for a site',
+    positional: ['site'],
+    flags: ['--output'],
+    examples: ['indexnow doctor acme.com', 'indexnow doctor acme.com --output json'],
+    handler: (a) => search.indexnowDoctor(a) },
+  { path: ['yandex', 'data'], summary: 'Show Yandex Webmaster search snapshot for a site',
+    positional: ['site'],
+    flags: [{ name: '--days', type: 'number' }, '--from', '--to', { name: '--refresh', type: 'bool' }, '--output'],
+    examples: ['yandex data acme.com --days 30', 'yandex data acme.com --refresh --output json'],
+    handler: (a) => search.yandexData(a) },
+  { path: ['yandex', 'doctor'], summary: 'Check Yandex Webmaster integration grant, binding, and health',
+    positional: ['site'],
+    flags: ['--output'],
+    examples: ['yandex doctor acme.com', 'yandex doctor acme.com --output json'],
+    handler: (a) => search.yandexDoctor(a) },
+  { path: ['yandex', 'quota'], summary: 'Show Yandex Webmaster recrawl quota for a site',
+    positional: ['site'],
+    flags: ['--output'],
+    examples: ['yandex quota acme.com', 'yandex quota acme.com --output json'],
+    handler: (a) => search.yandexQuota(a) },
+  // Webhooks & outbound events
+  { path: ['webhook', 'ls'], summary: 'List org outbound webhook, Lark, and Slack event destinations',
+    flags: ['--output'],
+    examples: ['webhook ls', 'webhook ls --output json'],
+    handler: (a) => webhook.webhookLs(a) },
+  { path: ['webhook', 'show'], summary: 'Show a single outbound event destination (secret is never returned)',
+    positional: ['id'],
+    flags: ['--output'],
+    examples: ['webhook show we_abc123', 'webhook show we_abc123 --output json'],
+    handler: (a) => webhook.webhookShow(a) },
+  { path: ['webhook', 'create'], summary: 'Create an outbound webhook, Lark, or Slack destination (secret shown once)',
+    flags: ['--name', '--url', { name: '--events', type: 'string[]' }, '--transport', '--secret', { name: '--site-filter', type: 'string[]' }, '--output'],
+    examples: ['webhook create --name "Ops Hook" --url https://example.com/hook --events "inbox.*"'],
+    handler: (a) => webhook.webhookCreate(a) },
+  { path: ['webhook', 'update'], summary: 'Update an event destination, toggle status, or rotate its signing secret',
+    positional: ['id'],
+    flags: ['--name', '--url', { name: '--events', type: 'string[]' }, { name: '--site-filter', type: 'string[]' }, '--status', { name: '--rotate-secret', type: 'bool' }, '--output'],
+    examples: ['webhook update we_abc123 --status active', 'webhook update we_abc123 --rotate-secret'],
+    handler: (a) => webhook.webhookUpdate(a) },
+  { path: ['webhook', 'delete'], summary: 'Delete an outbound event destination (confirm unless --yes)',
+    positional: ['id'],
+    flags: [{ name: '--yes', type: 'bool' }, '--output'],
+    examples: ['webhook delete we_abc123 --yes'],
+    handler: (a) => webhook.webhookDelete(a) },
+  { path: ['webhook', 'ping'], summary: 'Send a synchronous test ping event to verify an endpoint end-to-end',
+    positional: ['id'],
+    flags: ['--output'],
+    examples: ['webhook ping we_abc123', 'webhook ping we_abc123 --output json'],
+    handler: (a) => webhook.webhookPing(a) },
+  { path: ['event', 'ls'], summary: 'List org outbound events (newest first, cursor-paginated)',
+    flags: ['--type', '--site', '--since', { name: '--limit', type: 'number' }, '--cursor', '--output'],
+    examples: ['event ls --limit 20', 'event ls --type inbox.message.received --site acme.com'],
+    handler: (a) => webhook.eventLs(a) },
+  { path: ['event', 'show'], summary: 'Show an outbound event envelope and its per-endpoint deliveries',
+    positional: ['id'],
+    flags: ['--output'],
+    examples: ['event show evt_abc123', 'event show evt_abc123 --output json'],
+    handler: (a) => webhook.eventShow(a) },
+  { path: ['event', 'deliveries'], summary: 'List delivery attempts for a webhook endpoint',
+    positional: ['id'],
+    flags: ['--status', { name: '--limit', type: 'number' }, '--cursor', '--output'],
+    examples: ['event deliveries we_abc123', 'event deliveries we_abc123 --status failed'],
+    handler: (a) => webhook.eventDeliveries(a) },
+  { path: ['event', 'retry'], summary: 'Re-arm a failed or dead webhook delivery for retry',
+    positional: [{ name: 'id', type: 'number' }],
+    flags: ['--output'],
+    examples: ['event retry 42', 'event retry 42 --output json'],
+    handler: (a) => webhook.eventRetry(a) },
+  // Actions & billing
+  { path: ['action', 'ls'], summary: 'List actions awaiting human approval (approve/reject is browser-admin-only)',
+    flags: ['--site', '--status', '--output'],
+    examples: ['action ls', 'action ls --site acme.com --output json'],
+    handler: (a) => action.ls(a) },
+  { path: ['billing', 'status'], summary: 'Show current workspace plan, billing status, and usage summary',
+    flags: ['--output'],
+    examples: ['billing status', 'billing status --output json'],
+    handler: (a) => action.billingStatus(a) },
+  // Site snippet
+  { path: ['site', 'snippet'], summary: 'Print the /t.js tracking tag and optional Stripe attribution snippet for a site',
+    positional: ['site'],
+    flags: ['--output'],
+    examples: ['site snippet acme.com', 'site snippet acme.com --output json'],
+    handler: (a) => site.snippet(a) },
+  // Channels
+  { path: ['channel', 'email', 'ls'], summary: 'List configured inbound/outbound email channels and effective routing for a site',
+    positional: ['site'],
+    flags: ['--output'],
+    examples: ['channel email ls acme.com', 'channel email ls acme.com --output json'],
+    handler: (a) => channel.emailLs(a) },
+  { path: ['channel', 'telegram', 'ls'], summary: 'List configured Telegram support bots for a site',
+    positional: ['site'],
+    flags: ['--output'],
+    examples: ['channel telegram ls acme.com', 'channel telegram ls acme.com --output json'],
+    handler: (a) => channel.telegramLs(a) },
 ];
 
 // Top-level noun aliases resolved by dispatch.ts without duplicating entries

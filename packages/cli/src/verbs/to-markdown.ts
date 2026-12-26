@@ -24,10 +24,14 @@ const CATEGORY_ORDER = [
   'Analytics',
   'Campaigns & funnels',
   'Search (GSC)',
+  'Search (Bing, IndexNow & Yandex)',
   'Integrations',
+  'Channels',
   'Customers & attribution',
   'Inbox lifecycle',
   'Inbox drafts',
+  'Webhooks & events',
+  'Actions & billing',
   'Templates (local)',
   'Capability discovery (local)',
   'Audit',
@@ -49,7 +53,13 @@ export function categoryOf(v: VerbDef): string {
   if (id === 'revenue' || id === 'traffic') return 'Analytics';
   if (id.startsWith('campaign:') || id.startsWith('funnel:')) return 'Campaigns & funnels';
   if (id.startsWith('gsc:')) return 'Search (GSC)';
+  if (id.startsWith('bing:') || id.startsWith('indexnow:') || id.startsWith('yandex:')) {
+    return 'Search (Bing, IndexNow & Yandex)';
+  }
   if (id.startsWith('integration:')) return 'Integrations';
+  if (id.startsWith('channel:')) return 'Channels';
+  if (id.startsWith('webhook:') || id.startsWith('event:')) return 'Webhooks & events';
+  if (id.startsWith('action:') || id.startsWith('billing:')) return 'Actions & billing';
   if (id.startsWith('customer:') || id.startsWith('attribution:')) return 'Customers & attribution';
   if (id.startsWith('inbox:draft:')) return 'Inbox drafts';
   if (id.startsWith('inbox:')) return 'Inbox lifecycle';

@@ -1,8 +1,8 @@
 {
   "name": "@arcolab/arcops",
-  "version": "0.12.0",
+  "version": "0.13.0",
   "type": "module",
-  "description": "Agent-native GTM control plane CLI for founder-led PLG products.",
+  "description": "Open-source product ops control plane CLI for AI agents.",
   "bin": {
     "arcops": "dist/arcops.mjs"
   },

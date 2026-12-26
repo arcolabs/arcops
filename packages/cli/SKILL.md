@@ -1,17 +1,26 @@
 ---
 name: arcops
-description: Drive the Arcops agent-native GTM control plane CLI (@arcolab/arcops) from Claude Code or Codex. Observe and act on acquisition, traffic, revenue, attribution, Search Console, Stripe, integrations, and the customer inbox.
+description: Drive the Arcops open-source product ops control plane CLI (@arcolab/arcops) from any AI coding agent. Observe and act on analytics, revenue, attribution, Search Console, Bing, IndexNow, Yandex, webhooks, events, billing, channels, ops issues, and the customer inbox.
 ---
 
-# arcops — agent-native GTM control plane CLI
+# arcops — open-source product ops control plane CLI
 
-`arcops` is the terminal interface to [Arcops](https://github.com/arcolabs/arcops-server):
-the deterministic data and action layer that lets a founder's coding agent read
-acquisition, traffic, revenue, attribution, Search Console, Stripe, and
-integration health, and work the customer inbox, as structured, scriptable
-commands.
+`arcops` is the terminal interface to [Arcops](https://github.com/arcolabs/arcops):
+the deterministic data and action layer that lets an AI agent monitor product
+health, traffic, revenue, attribution, search indexing (GSC, Bing, IndexNow,
+Yandex), outbound webhooks and events, workspace billing, email/Telegram
+channels, ops issues, and the customer inbox as structured, scriptable commands.
 
-This skill teaches Claude Code / Codex how to install, authenticate, and drive `arcops` without human hand-holding. The verb reference below is generated from the same registry that `arcops verbs --json` serializes, so it can never drift from the binary.
+This skill teaches AI coding agents how to install, authenticate, and drive `arcops` without human hand-holding. The verb reference below is generated from the same registry that `arcops verbs --json` serializes, so it can never drift from the binary.
+
+## Choose Remote MCP vs Local CLI
+
+| Surface | Endpoint / Package | Auth | Best for |
+| --- | --- | --- | --- |
+| **Remote MCP** | `https://arcops.cc/api/mcp/connector` | OAuth 2.1 (browser consent) | Remote chat/agent clients (Claude, ChatGPT, hosted agents) using **14 zero-destructive tools** with no local install |
+| **Local CLI** | `@arcolab/arcops` (`arcops`) | Org-scoped API key (`~/.arcops/credentials.json`) | Local coding and automation agents needing full parity across all read/write/send verbs, pipes, `--output json`, scripts, and `arcops daemon` |
+
+Rule of thumb: use Remote MCP when the agent runs in a hosted chat interface or only needs safe, OAuth-scoped tools. Use the local CLI when working in a terminal, CI, or repository where you need full verb coverage, structured JSON piping, or outbound send/webhook management.
 
 ## Install
 
@@ -20,7 +29,7 @@ npm install -g @arcolab/arcops
 arcops --version
 ```
 
-Requires Node 20+. The published binary is a single ~115 KB ESM bundle with one runtime dependency (`picocolors`).
+Requires Node 20+. The published binary is a single ESM bundle with one runtime dependency (`picocolors`).
 
 ## Authenticate
 
@@ -57,43 +66,34 @@ ARCOPS_API=https://arcops.cc arcops site ls                # per-command overrid
 
 `ARCOPS_API` is the canonical env override; `QUAY_API` is read as a one-version backward-compat shim. **Never put the token in an env var** - the CLI only accepts `--token` or the credentials file, by design (avoid ambient secrets in shells). On first run an existing `~/.quay/` dir is migrated to `~/.arcops/` automatically (the legacy dir is left as a backup).
 
-## Cold start (invite code -> first data)
+## Quickstart (Arcops V2)
 
-Onboarding is invite-gated and self-service: given a valid invite code you provision your own org and mint your own key over public routes — no admin hand-off, no DB access, no server-side scripts. The CLI is the read/send surface; account/org/key creation happens against the Arcops server auth API (`https://arcops.cc`). Five steps, invite code in hand:
+Get from a new workspace to live telemetry and agent automation in four steps:
 
-1. **Get an invite code.** An existing Arcops invite admin issues one with `arcops invite create --org-name "<Your Org>"` — you cannot mint your own: the invite-admin routes refuse org-scoped BA api-keys (`403 invite_admin_required`); minting is restricted to invite-admin humans (in the CLI: their legacy `ts_` token; see [Invite administration](#invite-administration)). `--org-name` provisions a **new org on redeem** and makes the redeemer its owner — required for cold start. The plaintext code is shown once. (A code minted without `--org-name` only creates a user, no org — you would have nothing to see.)
+1. **Sign in to Arcops.** Open `https://arcops.cc/login` in a browser and continue with Email OTP or Google (or your self-hosted instance). Authentication is an intentional human boundary; an agent must never ask for, scrape, or persist OTP codes or Google credentials.
 
-2. **Sign in with the code.** Open `https://arcops.cc/login?invite=<code>` in a browser and continue with an Email OTP or Google. Arcops has no password signup or password login. The invite provisions the new account and organization; returning users can sign in without an invite.
+2. **Mint an org-scoped API key.** Open **Agents** (`/w/<workspace>/agents` → **Coding Agent** tab), create a key with the minimum scope needed (`read`, `write`, or `send`), and copy the plaintext value **exactly once**. Newly issued keys are Better Auth organization keys; legacy `ts_…` tokens remain accepted via dual-read for compatibility.
 
-   Authentication is an intentional human boundary. An agent may open the login page, but it must not ask for, scrape, or persist the one-time email code or Google credentials.
-
-3. **Mint an org-scoped API key.** In Arcops, open **Agents** (`/w/<workspace>/agents` → **Coding Agent** tab), create a key named for the agent or machine, choose a scope (`read` or `write`), and copy the plaintext value **exactly once**. Cold start needs `write` if the agent will create a site or push facts. Use `send` only when the agent must send customer email. Do not assume a prefix; newly issued keys are Better Auth organization keys, while legacy `ts_…` tokens are accepted only for compatibility.
-
-4. **Install + authenticate (CLI).**
+3. **Install and authenticate the CLI.**
    ```bash
    npm install -g @arcolab/arcops
-   arcops auth login --token <api-key>   # saved to ~/.arcops/credentials.json
+   arcops auth login --token <api-key>   # saved to ~/.arcops/credentials.json (0600)
    arcops auth status --output json      # { authenticated, api, site_count }
    ```
 
-5. **Create your first site and see data.** A brand-new org has no site yet, so create one, then install the `/t.js` collect snippet on that domain and watch first-party analytics flow in.
+4. **Create a site, install `/t.js`, and inspect data.**
    ```bash
-   arcops site create acme.com --output json   # 201 -> the created site + its embed tag
-   # the create/show output includes the tracking snippet (embed_snippet in JSON,
-   # an `embed:` line in text) — paste it into your site's <head>:
-   #   <script src="https://arcops.cc/t.js" data-site="<id>" defer></script>
-   arcops site show acme.com --output json     # .embed_snippet reprints the tag anytime
-   # once the snippet is live, check first value:
-   arcops site ls --output json                # your new site now listed
-   arcops traffic acme.com --days 7            # first-party analytics once the snippet is live
-   arcops revenue acme.com --days 30           # Stripe revenue (empty until you connect a key)
-   arcops verbs --json                         # full capability catalog
+   arcops site create acme.com --output json
+   arcops site snippet acme.com --output json   # tracking + optional Stripe attribution snippets
+   arcops site ls --output json
+   arcops traffic acme.com --days 7
+   arcops revenue acme.com --days 30
+   arcops billing status --output json
+   arcops verbs --json                          # full capability catalog
    ```
-   `--name` is optional (defaults to the domain); pass it for a friendlier display label. The snippet's `data-site` is the numeric site id; the collector script reads it and POSTs pageviews to `/api/collect`.
+   `--name` is optional (defaults to the domain). `<site>` accepts either the exact domain or a numeric site id; the CLI resolves it against your workspace site list and exits non-zero when nothing matches.
 
-`<site>` may be the exact domain or a numeric site id; the CLI resolves it against your org's site list and exits non-zero (naming the available domains) when nothing matches.
-
-> Legacy `ts_…` tokens minted server-side are still accepted via dual-read but are no longer issued; the invite flow above is the supported path for new orgs.
+> Some sensitive operations (approving/rejecting pending actions via `/api/actions/:id/{approve,reject}`, Stripe deep diagnostics, search-engine property linking/submissions, and share-link management) are intentionally browser-admin-only and refuse org-scoped API keys. Use `arcops action ls` to inspect pending approvals, then approve/reject in the browser.
 
 ## Onboard a new product
 
@@ -309,6 +309,7 @@ The table below is generated from `src/verbs/registry.ts` - the same source `arc
 | `arcops site onboard` | `read` | remote | Show tiered onboarding status and next steps for a site |
 | `arcops site move` | `write` | remote | Move a site to another organization (human-admin only) |
 | `arcops directory ls` | `read` | remote | List the global directory catalog |
+| `arcops site snippet` | `read` | remote | Print the /t.js tracking tag and optional Stripe attribution snippet for a site |
 
 **`arcops site show`**: Shows a single site (id, domain, integration fields) plus `embed_snippet`: the copy-pasteable first-party tracking tag `<script src="<api>/t.js" data-site="<id>" defer></script>` for the site's <head> (KEH-201). The collector script reads `data-site` and POSTs pageviews/events to /api/collect; the snippet src follows the resolved API base (`--api` / ARCOPS_API).
 **`arcops site submissions`**: Deprecated: use `arcops authority placement ls <site>` for the unified placement ledger.
@@ -346,6 +347,18 @@ The table below is generated from `src/verbs/registry.ts` - the same source `arc
 | `arcops gsc sitemaps` | `read` | remote | Show GSC sitemap status, submitted/indexed counts, and errors |
 | `arcops gsc index-health` | `read` | remote | Show stratified GSC URL Inspection index health and coverage breakdown |
 
+### Search (Bing, IndexNow & Yandex)
+
+| Command | Scope | Kind | Summary |
+| --- | --- | --- | --- |
+| `arcops bing data` | `read` | remote | Show Bing Webmaster search performance snapshot for a site |
+| `arcops bing doctor` | `read` | remote | Check Bing Webmaster integration grant, binding, and health |
+| `arcops bing quota` | `read` | remote | Show Bing URL submission daily and monthly quota for a site |
+| `arcops indexnow doctor` | `read` | remote | Check IndexNow credential status and health for a site |
+| `arcops yandex data` | `read` | remote | Show Yandex Webmaster search snapshot for a site |
+| `arcops yandex doctor` | `read` | remote | Check Yandex Webmaster integration grant, binding, and health |
+| `arcops yandex quota` | `read` | remote | Show Yandex Webmaster recrawl quota for a site |
+
 ### Integrations
 
 | Command | Scope | Kind | Summary |
@@ -355,6 +368,13 @@ The table below is generated from `src/verbs/registry.ts` - the same source `arc
 
 **`arcops integration ls`**: Read-only workspace or site integration inventory. It never refreshes credentials, calls a provider, or executes remediation.
 **`arcops integration doctor`**: Returns deterministic grant, binding, route, health, and freshness checks. Credential writes and remediation remain Web-only human-admin actions.
+
+### Channels
+
+| Command | Scope | Kind | Summary |
+| --- | --- | --- | --- |
+| `arcops channel email ls` | `read` | remote | List configured inbound/outbound email channels and effective routing for a site |
+| `arcops channel telegram ls` | `read` | remote | List configured Telegram support bots for a site |
 
 ### Customers & attribution
 
@@ -401,6 +421,30 @@ The table below is generated from `src/verbs/registry.ts` - the same source `arc
 | `arcops inbox draft approve` | `send` | remote | Approve (and optionally send) a draft with safety checks (send scope) |
 | `arcops inbox draft reject` | `write` | remote | Reject a pending draft |
 | `arcops inbox draft rm` | `write` | remote | Discard a draft |
+
+### Webhooks & events
+
+| Command | Scope | Kind | Summary |
+| --- | --- | --- | --- |
+| `arcops webhook ls` | `read` | remote | List org outbound webhook, Lark, and Slack event destinations |
+| `arcops webhook show` | `read` | remote | Show a single outbound event destination (secret is never returned) |
+| `arcops webhook create` | `write` | remote | Create an outbound webhook, Lark, or Slack destination (secret shown once) |
+| `arcops webhook update` | `write` | remote | Update an event destination, toggle status, or rotate its signing secret |
+| `arcops webhook delete` | `write` | remote | Delete an outbound event destination (confirm unless --yes) |
+| `arcops webhook ping` | `write` | remote | Send a synchronous test ping event to verify an endpoint end-to-end |
+| `arcops event ls` | `read` | remote | List org outbound events (newest first, cursor-paginated) |
+| `arcops event show` | `read` | remote | Show an outbound event envelope and its per-endpoint deliveries |
+| `arcops event deliveries` | `read` | remote | List delivery attempts for a webhook endpoint |
+| `arcops event retry` | `write` | remote | Re-arm a failed or dead webhook delivery for retry |
+
+### Actions & billing
+
+| Command | Scope | Kind | Summary |
+| --- | --- | --- | --- |
+| `arcops action ls` | `read` | remote | List actions awaiting human approval (approve/reject is browser-admin-only) |
+| `arcops billing status` | `read` | remote | Show current workspace plan, billing status, and usage summary |
+
+**`arcops action ls`**: Lists actions in the workspace approval queue via GET /api/actions?status=required[&siteId=...]. Approve and reject (/api/actions/:id/{approve,reject}) are intentionally browser-admin-only by security design and are not exposed via CLI API keys.
 
 ### Templates (local)
 
@@ -547,15 +591,12 @@ arcops inbox reply example.com 123 --template welcome --yes
 
 ## MCP
 
-Arcops also exposes an MCP server at `https://arcops.cc/api/mcp`, authenticated with the same org API key (`Bearer <api-key>`). As of today it registers **5 tools**:
+Arcops provides two MCP surfaces depending on how your agent connects:
 
-- `list_sites` - list every site in the portfolio.
-- `get_site_context` - read a site's accumulated Context Tree.
-- `list_inbox_threads` - list a site's email inbox threads.
-- `get_inbox_thread` - read a single thread's full message stream.
-- `propose_context_update` - propose an edit to a Context Tree node (requires `write` scope; creates a human approval action).
+- **Remote MCP Connector (`https://arcops.cc/api/mcp/connector`)** — OAuth 2.1 browser consent flow exposing **14 zero-destructive tools** for hosted chat and remote agent clients.
+- **API-Key MCP Endpoint (`https://arcops.cc/api/mcp`)** — authenticated with `Bearer <api-key>` for direct integrations.
 
-Exposing the full CLI verb surface through MCP is planned as part of the C2 verb-registry rollout. Until then, use the CLI for revenue, traffic, GSC, campaigns, funnels, customers, and sending email.
+For full command parity (including Bing/IndexNow/Yandex diagnostics, webhooks, outbound events, billing status, channels, and `send`-scope inbox operations), use the `@arcolab/arcops` CLI documented above.
 
 ## Quick verification checklist
 

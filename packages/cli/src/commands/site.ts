@@ -266,3 +266,20 @@ export async function onboard(args: { site?: string; token?: string; api?: strin
     }
   }
 }
+
+export async function snippet(args: { site?: string; token?: string; api?: string; output?: string }) {
+  const auth = resolveAuth(args);
+  if (!args.site) {
+    error('site argument required (numeric id or domain)');
+    process.exit(2);
+  }
+  const siteId = parsePositiveSiteId(args.site) ?? (await resolveSiteOrExit(args.site, auth)).id;
+  const result = await apiGet<{
+    site: { id: number; domain: string };
+    trackingSnippet: string;
+    stripeSnippet: string;
+  }>(`/api/sites/${siteId}/snippet`, auth);
+  if (detectOutputFormat(args.output) === 'json') return printJson(result);
+  info(`Site: ${result.site.domain} (id ${result.site.id})`);
+  process.stdout.write(`${result.trackingSnippet}\n\n${result.stripeSnippet}\n`);
+}
