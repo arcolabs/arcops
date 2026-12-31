@@ -4203,4 +4203,206 @@ describe('agent job routes scope enforcement', () => {
     expect(allParams).not.toContain('alice@example.com');
     expect(allParams).not.toContain(111);
   });
+
+  test('claimNextAgentJob preserves web_widget channel, gates guest context, and emits unverified guest redline', async () => {
+    const dialect = new PgDialect();
+    const now = new Date('2026-12-30T12:00:00.000Z');
+
+    async function runWidgetScenario(input: {
+      externalUserId: string;
+      channelContextJson: Record<string, unknown>;
+      participantEmailsJson: string[];
+    }) {
+      const dossierSqlQueries: Array<{ sql: string; params: unknown[] }> = [];
+      let executeCalls = 0;
+
+      const db: any = {
+        async transaction(fn: (tx: any) => Promise<any>) {
+          return fn(db);
+        },
+        async execute(q: any) {
+          executeCalls += 1;
+          if (executeCalls === 1) {
+            return [
+              {
+                id: 801,
+                site_id: 10,
+                thread_id: 60,
+                trigger_message_id: 701,
+                kind: 'draft_reply',
+                source: 'manual_override',
+              },
+            ];
+          }
+          if (q && typeof q === 'object') {
+            dossierSqlQueries.push(dialect.sqlToQuery(q));
+          }
+          return [];
+        },
+        update() {
+          const ch: any = {
+            set: () => ch,
+            where: () => ch,
+            returning: async () => [
+              {
+                id: 801,
+                jobUid: 'job_ww_1',
+                orgId: 'org-a',
+                siteId: 10,
+                threadId: 60,
+                issueId: null,
+                kind: 'draft_reply',
+                status: 'claimed',
+                source: 'manual_override',
+                triggerMessageId: 701,
+                coveredMessageId: 701,
+                claimedByRuntimeId: 6,
+                leaseToken: 'tok_m701',
+                leaseExpiresAt: new Date(now.getTime() + 60_000),
+                attempts: 1,
+                maxAttempts: 3,
+                priority: 100,
+                createdAt: now,
+                updatedAt: now,
+              },
+            ],
+            then: (resolve: (v: unknown) => unknown) => Promise.resolve(undefined).then(resolve),
+          };
+          return ch;
+        },
+        select(cols?: Record<string, any>) {
+          let table = '';
+          const ch: any = {
+            from(tbl: unknown) {
+              table = String((tbl as any)?.[Symbol.for('drizzle:Name')] ?? '');
+              return ch;
+            },
+            leftJoin: () => ch,
+            where(expr: any) {
+              if (table === 'stripe_customers' || table === 'inbox_threads') {
+                if (table === 'stripe_customers' && expr) {
+                  dossierSqlQueries.push(dialect.sqlToQuery(expr));
+                }
+              }
+              return ch;
+            },
+            orderBy: () => ch,
+            limit: async () => {
+              if (table === 'agent_runtimes') {
+                return [
+                  {
+                    id: 6,
+                    orgId: 'org-a',
+                    siteId: 10,
+                    siteIdsJson: [10],
+                    ownershipScope: 'site',
+                    ownerUserId: null,
+                    dispatchPolicy: 'workspace',
+                    allowedDispatcherUserIdsJson: [],
+                    runtimeUid: 'rt-ww-1',
+                    machineName: 'box',
+                    capabilitiesJson: ['draft_reply'],
+                    boundDomainsJson: ['example.org'],
+                    status: 'online',
+                  },
+                ];
+              }
+              if (table === 'sites') {
+                return [{ id: 10, name: 'Example', domain: 'example.org', logoUrl: null }];
+              }
+              if (table === 'inbox_threads') {
+                return [
+                  {
+                    id: 60,
+                    siteId: 10,
+                    channel: 'web_widget',
+                    visibility: 'private',
+                    subject: 'Billing question',
+                    status: 'open',
+                    externalUserId: input.externalUserId,
+                    channelContextJson: input.channelContextJson,
+                    linkedProductUserId: null,
+                    participantEmailsJson: input.participantEmailsJson,
+                    tgBotId: null,
+                    tgUserId: null,
+                    tgUsername: null,
+                  },
+                ];
+              }
+              if (table === 'inbox_messages') {
+                if (cols && 'id' in cols && Object.keys(cols).length === 1) {
+                  return [{ id: 701 }];
+                }
+                return [
+                  {
+                    id: 701,
+                    direction: 'inbound',
+                    fromEmail: String(input.channelContextJson.user_email ?? ''),
+                    fromName: 'Visitor',
+                    subject: 'Billing question',
+                    bodyText: 'Refund my order please',
+                    receivedAt: now,
+                    attachmentsJson: [],
+                    channelMetaJson: { widget_id: 10 },
+                  },
+                ];
+              }
+              return [];
+            },
+            then: (resolve: (v: unknown) => unknown) => Promise.resolve([]).then(resolve),
+          };
+          return ch;
+        },
+      };
+
+      const res = await claimNextAgentJob(db, {
+        orgId: 'org-a',
+        runtimeUid: 'rt-ww-1',
+        kinds: ['draft_reply'],
+        siteConstraints: [10],
+      });
+      return { res, dossierSqlQueries };
+    }
+
+    // 1. Unverified guest widget thread preserves channel='web_widget', returns null context, and warns model
+    const guest = await runWidgetScenario({
+      externalUserId: 'guest:0123456789abcdef0123456789abcdef',
+      channelContextJson: {
+        widget_id: 10,
+        user_email: 'victim@example.com',
+        guest: true,
+        email_verified: false,
+      },
+      participantEmailsJson: [],
+    });
+    if (!guest.res || !('thread' in guest.res)) {
+      throw new Error('Expected draft_reply payload with thread');
+    }
+    expect(guest.res.thread.channel).toBe('web_widget');
+    expect(guest.res.thread.widget_verified).toBe(false);
+    expect(guest.res.context).toBeNull();
+    expect(guest.res.visibility_redlines).toEqual(
+      expect.arrayContaining([expect.stringContaining('UNVERIFIED WEB WIDGET GUEST')]),
+    );
+    expect(guest.dossierSqlQueries).toHaveLength(0);
+
+    // 2. Authenticated HMAC widget thread preserves channel='web_widget', widget_verified=true, and queries dossier
+    const verified = await runWidgetScenario({
+      externalUserId: 'usr_42',
+      channelContextJson: {
+        widget_id: 10,
+        user_email: 'alice@example.com',
+      },
+      participantEmailsJson: ['alice@example.com'],
+    });
+    if (!verified.res || !('thread' in verified.res)) {
+      throw new Error('Expected draft_reply payload with thread');
+    }
+    expect(verified.res.thread.channel).toBe('web_widget');
+    expect(verified.res.thread.widget_verified).toBe(true);
+    expect(verified.res.visibility_redlines).not.toEqual(
+      expect.arrayContaining([expect.stringContaining('UNVERIFIED WEB WIDGET GUEST')]),
+    );
+    expect(verified.dossierSqlQueries.flatMap((q) => q.params)).toContain('alice@example.com');
+  });
 });

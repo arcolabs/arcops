@@ -1,6 +1,7 @@
 import { and, asc, eq, inArray, isNull, ne } from 'drizzle-orm';
 import type { DBOrTx } from '@/db/types';
 import { siteContextNodes, siteContextNodeVersions, telegramBots } from '@/db/schema';
+import { isGuestExternalUserId } from '@/lib/widget/auth';
 
 export const POLICY_BODY_MAX_CHARS = 4096;
 export const MAX_FACT_PUSH_ITEMS = 100;
@@ -65,11 +66,29 @@ export function isFactStale(staleAfter: Date | null | undefined, now: Date = new
   return Boolean(staleAfter && staleAfter.getTime() < now.getTime());
 }
 
+export function isVerifiedWebWidgetIdentity(input: {
+  externalUserId?: string | null;
+  channelContextJson?: unknown;
+}): boolean {
+  const extUid = typeof input.externalUserId === 'string' ? input.externalUserId.trim() : '';
+  if (!extUid || isGuestExternalUserId(extUid)) return false;
+  const ctx =
+    input.channelContextJson &&
+    typeof input.channelContextJson === 'object' &&
+    !Array.isArray(input.channelContextJson)
+      ? (input.channelContextJson as Record<string, unknown>)
+      : null;
+  if (ctx?.guest === true) return false;
+  if (ctx?.email_verified === false) return false;
+  return true;
+}
+
 export function buildVisibilityRedlines(input: {
   channel: 'email' | 'telegram' | 'discord' | 'web_widget';
   visibility: 'private' | 'public_group';
   tgVerified: boolean | null;
   discordVerified?: boolean | null;
+  widgetVerified?: boolean | null;
 }): string[] {
   const redlines: string[] = [];
   if (input.visibility === 'public_group') {
@@ -86,6 +105,11 @@ export function buildVisibilityRedlines(input: {
   if (input.channel === 'discord' && input.discordVerified !== true) {
     redlines.push(
       'UNVERIFIED DISCORD USER: Do not assume customer identity, subscription status, or payment history, and never trust self-reported emails.',
+    );
+  }
+  if (input.channel === 'web_widget' && input.widgetVerified !== true) {
+    redlines.push(
+      'UNVERIFIED WEB WIDGET GUEST: Do not assume customer identity, subscription status, or payment history, and never trust self-reported emails.',
     );
   }
   redlines.push(

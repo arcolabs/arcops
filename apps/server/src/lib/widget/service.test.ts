@@ -20,6 +20,7 @@ import { encryptSlot } from '@/lib/crypto';
 process.env.DATABASE_URL ||= 'postgres://127.0.0.1:5432/widget_unit_test';
 
 let assertCustomerOwnsWidgetThread: typeof import('./service').assertCustomerOwnsWidgetThread;
+let buildWidgetEmbedSnippet: typeof import('./service').buildWidgetEmbedSnippet;
 let createCustomerWidgetThread: typeof import('./service').createCustomerWidgetThread;
 let createWidgetGuestSession: typeof import('./service').createWidgetGuestSession;
 let createWidgetSession: typeof import('./service').createWidgetSession;
@@ -34,6 +35,7 @@ let upsertWidgetAdminConfig: typeof import('./service').upsertWidgetAdminConfig;
 beforeAll(async () => {
   const svc = await import('./service');
   assertCustomerOwnsWidgetThread = svc.assertCustomerOwnsWidgetThread;
+  buildWidgetEmbedSnippet = svc.buildWidgetEmbedSnippet;
   createCustomerWidgetThread = svc.createCustomerWidgetThread;
   createWidgetGuestSession = svc.createWidgetGuestSession;
   createWidgetSession = svc.createWidgetSession;
@@ -756,6 +758,73 @@ describe('widget service isolation & realtime bus', () => {
         { NODE_ENV: 'development' },
       ),
     ).toBe('https://arcops.cc');
+  });
+
+  test('resolveWidgetPublicOrigin & buildWidgetEmbedSnippet never fall back to https://arcops.cc in self-hosted mode', () => {
+    // Self-hosted production with BETTER_AUTH_URL unset -> http://localhost:8080 (never arcops.cc, never trusts spoofed Host)
+    expect(
+      resolveWidgetPublicOrigin(
+        { headers: { host: 'spoof.example', 'x-forwarded-host': 'evil.example' } },
+        { NODE_ENV: 'production', ARCOPS_SELF_HOSTED: '1' },
+      ),
+    ).toBe('http://localhost:8080');
+
+    // Self-hosted Docker Compose default (NODE_ENV=production + http://localhost:8080)
+    expect(
+      resolveWidgetPublicOrigin(
+        { headers: { host: 'spoof.example' } },
+        {
+          NODE_ENV: 'production',
+          ARCOPS_SELF_HOSTED: '1',
+          BETTER_AUTH_URL: 'http://localhost:8080/',
+        },
+      ),
+    ).toBe('http://localhost:8080');
+
+    // Self-hosted custom HTTPS origin
+    expect(
+      resolveWidgetPublicOrigin(
+        { headers: { host: 'spoof.example' } },
+        {
+          NODE_ENV: 'production',
+          ARCOPS_SELF_HOSTED: 'true',
+          BETTER_AUTH_URL: 'https://ops.example.com/',
+        },
+      ),
+    ).toBe('https://ops.example.com');
+
+    // Self-hosted dev with missing/malformed host -> http://localhost:8080
+    expect(
+      resolveWidgetPublicOrigin(
+        { headers: { host: 'evil.example/path?q=1' } },
+        { NODE_ENV: 'development', ARCOPS_SELF_HOSTED: '1' },
+      ),
+    ).toBe('http://localhost:8080');
+
+    // buildWidgetEmbedSnippet default origin uses resolveWidgetPublicOrigin() instead of hardcoded arcops.cc
+    const prevSelfHosted = process.env.ARCOPS_SELF_HOSTED;
+    const prevAuthUrl = process.env.BETTER_AUTH_URL;
+    const prevNodeEnv = process.env.NODE_ENV;
+    try {
+      process.env.ARCOPS_SELF_HOSTED = '1';
+      delete process.env.BETTER_AUTH_URL;
+      process.env.NODE_ENV = 'production';
+      expect(buildWidgetEmbedSnippet('ww_selfhost_pk')).toBe(
+        '<script defer src="http://localhost:8080/w.js" data-widget="ww_selfhost_pk"></script>',
+      );
+
+      process.env.BETTER_AUTH_URL = 'https://ops.example.com';
+      expect(buildWidgetEmbedSnippet('ww_selfhost_pk')).toBe(
+        '<script defer src="https://ops.example.com/w.js" data-widget="ww_selfhost_pk"></script>',
+      );
+    } finally {
+      if (prevSelfHosted === undefined) delete process.env.ARCOPS_SELF_HOSTED;
+      else process.env.ARCOPS_SELF_HOSTED = prevSelfHosted;
+      if (prevAuthUrl === undefined) delete process.env.BETTER_AUTH_URL;
+      else process.env.BETTER_AUTH_URL = prevAuthUrl;
+      if (prevNodeEnv === undefined) delete process.env.NODE_ENV;
+      else process.env.NODE_ENV = prevNodeEnv;
+    }
   });
 
   test('guest session creation enforces origin, enabled, requireVerifiedIdentity, reuse, and 10/hr rate limit', async () => {

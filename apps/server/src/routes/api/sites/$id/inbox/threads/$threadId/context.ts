@@ -18,7 +18,12 @@ import {
 } from '@/db/schema';
 import { badRequest, methodNotAllowed, siteNotFound, threadNotFound } from '@/lib/api-error';
 import { systemDb, withTenant } from '@/lib/db/tenant';
-import { buildVisibilityRedlines, getSiteFactSheet, type SiteFactSheet } from '@/lib/facts';
+import {
+  buildVisibilityRedlines,
+  getSiteFactSheet,
+  isVerifiedWebWidgetIdentity,
+  type SiteFactSheet,
+} from '@/lib/facts';
 import { resolveVerifiedTelegramCustomer } from '@/lib/telegram/customer-links';
 import { withAuthOrToken } from '@/lib/withAuthOrToken';
 
@@ -50,21 +55,21 @@ export function createThreadContextHandler(
     getFactSheetFn?: (db: typeof systemDb, siteId: number) => Promise<SiteFactSheet>;
   } = {},
 ) {
-  const db = deps.db ?? systemDb;
-  const resolveVerifiedTg = deps.resolveVerifiedTgFn ?? resolveVerifiedTelegramCustomer;
-  const loadFactSheet = deps.getFactSheetFn ?? getSiteFactSheet;
-  const verifySite =
-    deps.verifySiteAccess ??
-    (async (req: any, res: any, siteId: number) => {
-      let orgId: string | undefined;
-      await withTenant(req, res, async (tdb) => {
-        await tdb.assertSiteInOrg(siteId);
-        orgId = tdb.orgId;
-      });
-      return orgId;
-    });
-
   return async function handler(req: any, res: any) {
+    const db = deps.db ?? systemDb;
+    const resolveVerifiedTg = deps.resolveVerifiedTgFn ?? resolveVerifiedTelegramCustomer;
+    const loadFactSheet = deps.getFactSheetFn ?? getSiteFactSheet;
+    const verifySite =
+      deps.verifySiteAccess ??
+      (async (r: any, response: any, targetSiteId: number) => {
+        let orgId: string | undefined;
+        await withTenant(r, response, async (tdb) => {
+          await tdb.assertSiteInOrg(targetSiteId);
+          orgId = tdb.orgId;
+        });
+        return orgId;
+      });
+
     if (req.method !== 'GET') return methodNotAllowed(res, ['GET']);
     const { id, threadId } = req.query;
     const siteId = Number(id);
@@ -124,12 +129,49 @@ export function createThreadContextHandler(
     const wwCtx = channel === 'web_widget' ? asPlainObject(thread.channelContextJson) : null;
     const dcChannelId = typeof dcCtx?.channel_id === 'string' ? dcCtx.channel_id : null;
     const dcThreadExternalId = typeof dcCtx?.thread_id === 'string' ? dcCtx.thread_id : null;
-    const discordUserId =
-      channel === 'discord' && thread.externalSenderId ? thread.externalSenderId : null;
-    const discordUsername =
-      channel === 'discord' && thread.externalSenderHandle
-        ? thread.externalSenderHandle.replace(/^@/, '')
-        : null;
+    let discordUserId: string | null = null;
+    let discordUsername: string | null = null;
+    if (channel === 'discord') {
+      // Multi-user Discord threads must resolve speaker identity from the latest
+      // inbound message (`channel_meta_json.dc_user_id`), NEVER blindly trusting
+      // `thread.externalSenderId` (which stays pinned to the original thread opener).
+      const [latestInbound] = await db
+        .select({
+          senderHandle: inboxMessages.senderHandle,
+          channelMetaJson: inboxMessages.channelMetaJson,
+        })
+        .from(inboxMessages)
+        .where(
+          and(
+            eq(inboxMessages.threadId, numericThreadId),
+            eq(inboxMessages.siteId, siteId),
+            eq(inboxMessages.direction, 'inbound'),
+          ),
+        )
+        .orderBy(desc(inboxMessages.receivedAt), desc(inboxMessages.id))
+        .limit(1);
+      if (latestInbound) {
+        const latestMeta = asPlainObject(latestInbound.channelMetaJson);
+        discordUserId =
+          typeof latestMeta?.dc_user_id === 'string' && latestMeta.dc_user_id.trim()
+            ? latestMeta.dc_user_id.trim()
+            : null;
+        const metaUsername =
+          typeof latestMeta?.dc_username === 'string' && latestMeta.dc_username.trim()
+            ? latestMeta.dc_username.trim()
+            : null;
+        const handleUsername =
+          typeof latestInbound.senderHandle === 'string' && latestInbound.senderHandle.trim()
+            ? latestInbound.senderHandle.trim()
+            : null;
+        discordUsername = (metaUsername ?? handleUsername)?.replace(/^@/, '') ?? null;
+      } else {
+        discordUserId = thread.externalSenderId?.trim() || null;
+        discordUsername = thread.externalSenderHandle
+          ? thread.externalSenderHandle.replace(/^@/, '')
+          : null;
+      }
+    }
 
     // Operator-facing Telegram moderation context (does NOT expose billing/email PII).
     const loadTelegramModerationContext = async () => {
@@ -496,9 +538,11 @@ export function createThreadContextHandler(
           };
 
     let customerEmail: string | null = null;
-    let resolvedProductUserId: number | null = thread.linkedProductUserId ?? null;
+    let resolvedProductUserId: number | null =
+      channel === 'discord' ? null : (thread.linkedProductUserId ?? null);
     let tgVerified: boolean | null = null;
     let discordVerified: boolean | null = null;
+    let widgetVerified: boolean | null = null;
     let matchedCustomers: Array<typeof stripeCustomers.$inferSelect> = [];
 
     if (channel === 'telegram') {
@@ -638,7 +682,7 @@ export function createThreadContextHandler(
       }
 
       discordVerified = true;
-      resolvedProductUserId = verifiedDcLink.productUserId ?? resolvedProductUserId;
+      resolvedProductUserId = verifiedDcLink.productUserId ?? null;
       customerEmail = verifiedDcLink.email?.trim().toLowerCase() ?? null;
 
       if (!customerEmail && resolvedProductUserId != null) {
@@ -652,6 +696,34 @@ export function createThreadContextHandler(
         }
       }
     } else if (channel === 'web_widget') {
+      widgetVerified = isVerifiedWebWidgetIdentity({
+        externalUserId: thread.externalUserId,
+        channelContextJson: wwCtx,
+      });
+      if (!widgetVerified) {
+        return res.status(200).json({
+          channel,
+          visibility,
+          tg_verified: null,
+          widget_verified: false,
+          external_user_id: thread.externalUserId ?? null,
+          customer_matched: false,
+          product_user_id: null,
+          counterparty_email: null,
+          stripe: { matched: false },
+          attribution: null,
+          other_threads: [],
+          moderation: null,
+          recent_group_messages: [],
+          fact_sheet: factSheet,
+          visibility_redlines: buildVisibilityRedlines({
+            channel,
+            visibility,
+            tgVerified: null,
+            widgetVerified: false,
+          }),
+        });
+      }
       const verifiedEmail =
         typeof wwCtx?.user_email === 'string' && wwCtx.user_email.trim()
           ? wwCtx.user_email.trim().toLowerCase()
@@ -867,7 +939,7 @@ export function createThreadContextHandler(
       );
     }
 
-    if (channel === 'web_widget' && thread.externalUserId) {
+    if (channel === 'web_widget' && widgetVerified === true && thread.externalUserId) {
       threadMatchFilters.push(
         and(
           eq(inboxThreads.channel, 'web_widget'),
@@ -909,14 +981,14 @@ export function createThreadContextHandler(
       resolvedProductUserId != null ||
       tgVerified === true ||
       discordVerified === true ||
-      (channel === 'web_widget' && Boolean(thread.externalUserId));
+      (channel === 'web_widget' && widgetVerified === true);
 
     if (channel === 'web_widget') {
       return res.status(200).json({
         channel,
         visibility,
         tg_verified: null,
-        widget_verified: Boolean(thread.externalUserId),
+        widget_verified: widgetVerified === true,
         external_user_id: thread.externalUserId ?? null,
         customer_matched: customerMatched,
         product_user_id: resolvedProductUserId,
@@ -931,6 +1003,7 @@ export function createThreadContextHandler(
           channel,
           visibility,
           tgVerified: null,
+          widgetVerified,
         }),
       });
     }

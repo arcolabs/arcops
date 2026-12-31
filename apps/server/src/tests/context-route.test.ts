@@ -416,6 +416,7 @@ describe('Thread context API (token auth, TG verification gate, unified billing)
                   senderHandle: '@dc_bob',
                   bodyText: 'How do I check usage?',
                   receivedAt: now,
+                  channelMetaJson: { dc_user_id: '999888', dc_username: 'dc_bob' },
                 },
               ]).then(resolve);
             }

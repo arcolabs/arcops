@@ -56,6 +56,7 @@ import {
   buildVisibilityRedlines,
   getSiteFactSheet,
   isFactStale,
+  isVerifiedWebWidgetIdentity,
   resolveSiteForbiddenTerms,
   type SiteFactSheet,
 } from '@/lib/facts';
@@ -281,6 +282,11 @@ export interface ClaimedDraftReplyJobPayload {
     tg_user_id: number | null;
     tg_username: string | null;
     tg_verified: boolean | null;
+    discord_user_id?: string | null;
+    discord_username?: string | null;
+    discord_verified?: boolean | null;
+    widget_verified?: boolean | null;
+    external_user_id?: string | null;
     participant_emails: string[];
   };
   messages: Array<{
@@ -3324,7 +3330,13 @@ export async function claimNextAgentJob(
   const messages = [...rawMessages].reverse();
 
   const channel: InboxChannel =
-    thread.channel === 'telegram' ? 'telegram' : thread.channel === 'discord' ? 'discord' : 'email';
+    thread.channel === 'telegram'
+      ? 'telegram'
+      : thread.channel === 'discord'
+        ? 'discord'
+        : thread.channel === 'web_widget'
+          ? 'web_widget'
+          : 'email';
   const visibility: InboxVisibility =
     thread.visibility === 'public_group' ? 'public_group' : 'private';
   const participants = Array.isArray(thread.participantEmailsJson)
@@ -3333,6 +3345,8 @@ export async function claimNextAgentJob(
 
   let tgVerified: boolean | null = null;
   let discordVerified: boolean | null = null;
+  let widgetVerified: boolean | null = null;
+  let verifiedWidgetEmail: string | null = null;
   let activeDiscordUserId: string | null = null;
   let activeDiscordUsername: string | null = null;
   let verifiedDiscordLink: {
@@ -3392,6 +3406,24 @@ export async function claimNextAgentJob(
     } else {
       discordVerified = false;
     }
+  } else if (channel === 'web_widget') {
+    widgetVerified = isVerifiedWebWidgetIdentity({
+      externalUserId: thread.externalUserId,
+      channelContextJson: thread.channelContextJson,
+    });
+    if (widgetVerified) {
+      const wwCtx =
+        thread.channelContextJson &&
+        typeof thread.channelContextJson === 'object' &&
+        !Array.isArray(thread.channelContextJson)
+          ? (thread.channelContextJson as Record<string, unknown>)
+          : null;
+      const rawEmail =
+        typeof wwCtx?.user_email === 'string' && wwCtx.user_email.trim()
+          ? wwCtx.user_email.trim().toLowerCase()
+          : null;
+      verifiedWidgetEmail = rawEmail ?? participants[0] ?? null;
+    }
   }
 
   const factSheet = await getSiteFactSheet(db, site.id);
@@ -3406,13 +3438,23 @@ export async function claimNextAgentJob(
             currentThreadId: thread.id,
           })
         : null
-      : await queryCustomerDossier(db, {
-          siteId: site.id,
-          senderEmail: participants[0] ?? null,
-          tgUserId: thread.tgUserId ?? null,
-          productUserId: thread.linkedProductUserId ?? null,
-          currentThreadId: thread.id,
-        });
+      : channel === 'web_widget'
+        ? widgetVerified === true
+          ? await queryCustomerDossier(db, {
+              siteId: site.id,
+              senderEmail: verifiedWidgetEmail,
+              tgUserId: null,
+              productUserId: thread.linkedProductUserId ?? null,
+              currentThreadId: thread.id,
+            })
+          : null
+        : await queryCustomerDossier(db, {
+            siteId: site.id,
+            senderEmail: participants[0] ?? null,
+            tgUserId: thread.tgUserId ?? null,
+            productUserId: thread.linkedProductUserId ?? null,
+            currentThreadId: thread.id,
+          });
 
   return {
     job: serializeJobRow(claimed, runtime.runtimeUid),
@@ -3433,6 +3475,12 @@ export async function claimNextAgentJob(
             discord_user_id: activeDiscordUserId,
             discord_username: activeDiscordUsername,
             discord_verified: discordVerified,
+          }
+        : {}),
+      ...(channel === 'web_widget'
+        ? {
+            widget_verified: widgetVerified,
+            external_user_id: thread.externalUserId ?? null,
           }
         : {}),
       participant_emails: participants,
@@ -3459,6 +3507,7 @@ export async function claimNextAgentJob(
       visibility,
       tgVerified,
       ...(channel === 'discord' ? { discordVerified } : {}),
+      ...(channel === 'web_widget' ? { widgetVerified } : {}),
     }),
   };
 }

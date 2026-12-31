@@ -566,6 +566,50 @@ describe('drafts.ts multipart attachment approve', () => {
       expect(sendReplyCalls).toHaveLength(0);
     }
   });
+
+  it('routes discord and web_widget draft approvals through sendReply even when no email send provider is configured', async () => {
+    const prevResend = process.env.RESEND_API_KEY;
+    const prevV2 = process.env.EMAIL_INTEGRATION_V2_ENABLED;
+    delete process.env.RESEND_API_KEY;
+    delete process.env.EMAIL_INTEGRATION_V2_ENABLED;
+    try {
+      for (const channel of ['discord', 'web_widget'] as const) {
+        selectQueue.length = 0;
+        sendReplyCalls.length = 0;
+        transactionCalled = false;
+        selectQueue.push(
+          [{ ...SITE, cfEmailAccountId: null, cfEmailTokenEncrypted: null }],
+          [{ ...THREAD, channel, visibility: 'private' }],
+          [DRAFT],
+        );
+
+        const request = new Request('http://localhost/api/sites/7/inbox/threads/479/drafts', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({
+            action: 'approve',
+            draftId: DRAFT.id,
+            body_text: `Channel reply for ${channel}`,
+          }),
+        });
+        const { status, body } = await invokeWithRequest(draftsHandler, request, {
+          id: '7',
+          threadId: '479',
+        });
+
+        expect(status).toBe(200);
+        expect(body).toEqual({ ok: true, messageId: 999 });
+        expect(sendReplyCalls).toHaveLength(1);
+        expect(sendReplyCalls[0]!.opts.claimDraftId).toBe(DRAFT.id);
+        expect(transactionCalled).toBe(false);
+      }
+    } finally {
+      if (prevResend === undefined) delete process.env.RESEND_API_KEY;
+      else process.env.RESEND_API_KEY = prevResend;
+      if (prevV2 === undefined) delete process.env.EMAIL_INTEGRATION_V2_ENABLED;
+      else process.env.EMAIL_INTEGRATION_V2_ENABLED = prevV2;
+    }
+  });
 });
 
 describe('reply.ts multipart attachments & payload_too_large', () => {

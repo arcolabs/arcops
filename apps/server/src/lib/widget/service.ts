@@ -10,6 +10,7 @@ import {
 } from '@/db/schema';
 import type { DBOrTx } from '@/db/types';
 import { ApiError } from '@/lib/api-error';
+import { isSelfHostedMode } from '@/lib/auth-policy';
 import { encryptSlot } from '@/lib/crypto';
 import { systemDb } from '@/lib/db/tenant';
 import { maybeAutoEnqueueDraftReplyJob } from '@/lib/agent-jobs';
@@ -218,6 +219,7 @@ function formatCustomerAttachments(
 }
 
 const DEFAULT_WIDGET_PUBLIC_ORIGIN = 'https://arcops.cc';
+const SELF_HOSTED_WIDGET_PUBLIC_ORIGIN = 'http://localhost:8080';
 const LOOPBACK_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]']);
 
 function parseValidatedOrigin(raw: string): string | null {
@@ -262,36 +264,44 @@ export interface WidgetOriginRequestLike {
 
 /**
  * Resolves the canonical public origin for widget embed snippets.
- * Prefers BETTER_AUTH_URL (required HTTPS in production), never trusts raw
- * proxy headers in production, and infers http: for plain-HTTP loopback dev
- * requests when x-forwarded-proto is absent.
+ * Prefers BETTER_AUTH_URL (required HTTPS in cloud production; HTTP allowed in
+ * self-hosted and non-production modes), never trusts raw proxy headers in
+ * production, never falls back to https://arcops.cc in self-hosted mode, and
+ * infers http: for plain-HTTP loopback dev requests when x-forwarded-proto is
+ * absent.
  */
 export function resolveWidgetPublicOrigin(
   req?: WidgetOriginRequestLike,
   env: NodeJS.ProcessEnv = process.env,
 ): string {
+  const selfHosted = isSelfHostedMode(env);
+  const fallbackOrigin = selfHosted
+    ? SELF_HOSTED_WIDGET_PUBLIC_ORIGIN
+    : DEFAULT_WIDGET_PUBLIC_ORIGIN;
+
   const configured = env.BETTER_AUTH_URL?.trim();
   if (configured) {
     const parsed = parseValidatedOrigin(configured);
-    if (parsed && (env.NODE_ENV !== 'production' || parsed.startsWith('https://'))) {
+    const allowsHttp = env.NODE_ENV !== 'production' || selfHosted;
+    if (parsed && (allowsHttp || parsed.startsWith('https://'))) {
       return parsed;
     }
   }
 
   if (env.NODE_ENV === 'production') {
-    return DEFAULT_WIDGET_PUBLIC_ORIGIN;
+    return fallbackOrigin;
   }
 
   const host = headerFirstValue(req?.headers?.host);
   if (!host || !isValidHostHeader(host)) {
-    return DEFAULT_WIDGET_PUBLIC_ORIGIN;
+    return fallbackOrigin;
   }
 
   let hostOnly = '';
   try {
     hostOnly = new URL(`http://${host}`).hostname;
   } catch {
-    return DEFAULT_WIDGET_PUBLIC_ORIGIN;
+    return fallbackOrigin;
   }
 
   const forwardedProto = headerFirstValue(req?.headers?.['x-forwarded-proto'])?.toLowerCase();
@@ -308,12 +318,12 @@ export function resolveWidgetPublicOrigin(
     proto = req?.socket ? 'http' : 'https';
   }
 
-  return parseValidatedOrigin(`${proto}://${host}`) ?? DEFAULT_WIDGET_PUBLIC_ORIGIN;
+  return parseValidatedOrigin(`${proto}://${host}`) ?? fallbackOrigin;
 }
 
 export function buildWidgetEmbedSnippet(
   publicKey: string,
-  origin = DEFAULT_WIDGET_PUBLIC_ORIGIN,
+  origin = resolveWidgetPublicOrigin(),
   appearance?: WebWidgetTheme['appearance'],
 ): string {
   const cleanOrigin = origin.replace(/\/+$/, '');

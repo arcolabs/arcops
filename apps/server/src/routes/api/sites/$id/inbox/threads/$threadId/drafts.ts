@@ -292,6 +292,8 @@ export const handler = withApiErrorBoundary(
           Boolean(process.env.RESEND_API_KEY?.trim());
         const sendChannelConfigured =
           thread.channel === 'telegram' ||
+          thread.channel === 'discord' ||
+          thread.channel === 'web_widget' ||
           Boolean(await resolveEmailSendIntegration(siteId)) ||
           Boolean(site.cfEmailAccountId && site.cfEmailTokenEncrypted) ||
           platformResendConfigured;
