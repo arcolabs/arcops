@@ -82,7 +82,6 @@ mock.module('@/lib/inbox', () => ({
   formatMikaDraftEnvelope,
   parseMikaDraftBody,
   recordMikaMailSessionEntries: async () => undefined,
-  defaultArcopsMailboxAddress: (domain: string) => `mika@${domain}`,
   isInboxAsyncDeliveryEnabled: () => false,
   findAcceptedInboxDeliveryForRequest: async () => null,
   sendReply: async (siteId: unknown, threadId: unknown, opts: Record<string, unknown>) => {

@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, mock, test } from 'bun:test';
+import { afterAll, beforeEach, describe, expect, mock, spyOn, test } from 'bun:test';
 import type Stripe from 'stripe';
 
 import type { PlatformBillingConfig } from './contracts';
@@ -16,32 +16,21 @@ const reservations: unknown[] = [];
 const finalizations: Array<{ stripeEventId: string; update: Record<string, unknown> }> = [];
 let nextReservation: Reservation = { status: 'processing', duplicate: false };
 
-class FakeTenantError extends Error {
-  constructor(
-    readonly httpStatus: number,
-    readonly code: string,
-  ) {
-    super(code);
-  }
-}
-
-mock.module('@/lib/db/tenant', () => ({
-  TenantDB: Object.assign(function MockTenantDB() {}, {
-    prototype: RealTenantDB.prototype,
-    forOrg: RealTenantDB.forOrg,
-    reservePlatformBillingEvent: async (input: unknown) => {
-      reservations.push(input);
-      return nextReservation;
-    },
-    finalizePlatformBillingEvent: async (
-      stripeEventId: string,
-      update: Record<string, unknown>,
-    ) => {
-      finalizations.push({ stripeEventId, update });
-    },
-  }),
-  TenantError: FakeTenantError,
-}));
+const reserveSpy = spyOn(RealTenantDB, 'reservePlatformBillingEvent').mockImplementation(
+  async (input: unknown) => {
+    reservations.push(input);
+    return nextReservation as never;
+  },
+);
+const finalizeSpy = spyOn(RealTenantDB, 'finalizePlatformBillingEvent').mockImplementation(
+  async (stripeEventId: string, update: Record<string, unknown>) => {
+    finalizations.push({ stripeEventId, update });
+  },
+);
+afterAll(() => {
+  reserveSpy.mockRestore();
+  finalizeSpy.mockRestore();
+});
 mock.module('@/lib/workspace-onboarding', () => ({
   applyWorkspaceCreditTopup: async () => {
     throw new Error('not used by this suite');
