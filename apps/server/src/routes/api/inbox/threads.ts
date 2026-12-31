@@ -7,7 +7,7 @@ import { decodeInboxCursor, encodeInboxCursor } from '@/lib/inbox';
 import { withAuth } from '@/lib/withAuth';
 
 const STATUSES = new Set(['open', 'waiting', 'snoozed', 'closed', 'spam', 'all']);
-const CHANNELS = new Set(['all', 'email', 'telegram']);
+const CHANNELS = new Set(['all', 'email', 'telegram', 'discord', 'web_widget']);
 
 const routeHandler = withAuth(
   async function handler(req, res) {
@@ -46,7 +46,7 @@ const routeHandler = withAuth(
     return withTenant(req, res, async (tdb) => {
       const result = await tdb.inboxQueue({
         siteId,
-        channel: channel as 'all' | 'email' | 'telegram',
+        channel: channel as 'all' | 'email' | 'telegram' | 'discord' | 'web_widget',
         status: status as 'open' | 'waiting' | 'snoozed' | 'closed' | 'spam' | 'all',
         unread,
         search,

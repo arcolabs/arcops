@@ -7,20 +7,26 @@ import {
   useQueryClient,
 } from '@tanstack/react-query';
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   ArrowBendUpLeftIcon,
   ArrowLeftIcon,
   ArrowsClockwiseIcon,
+  ArrowSquareOutIcon,
   CaretDownIcon,
   CaretLeftIcon,
   CaretRightIcon,
   CheckIcon,
   CopyIcon,
+  DownloadSimpleIcon,
+  EnvelopeSimpleIcon,
+  EnvelopeSimpleOpenIcon,
   GlobeSimpleIcon,
   LightningIcon,
   MagnifyingGlassIcon,
   PaperclipIcon,
   ProhibitIcon,
+  ShieldCheckIcon,
   TrashIcon,
   WarningCircleIcon,
   XIcon,
@@ -30,23 +36,51 @@ import { Menu } from '@base-ui/react/menu';
 import { EmailHtmlFrame } from '@/ui/email-html-frame';
 import { openConnectorPopup, subscribeConnectorCompletion } from '@/ui/connector-popup';
 import { WorkspaceInboxSkeleton } from '@/ui/loading-states';
+import { PortfolioMark, SiteMark } from '@/ui/site-mark';
 import {
+  canMarkAllReadInScope,
   channelBadgeLabel,
+  discordModerationActionLabel,
+  discordModerationKindLabel,
+  discordThreadKindLabel,
   draftApprovalLabel,
+  findLatestRevertableDiscordTimeoutActionId,
+  findLatestRevertableRestrictActionId,
+  formatDiscordChannelLabel,
+  formatDiscordModerationActionReceipt,
+  formatModerationActionReceipt,
   formatTelegramHandle,
   isPublicGroupDraftSafetyBlocked,
+  isThreadUnread,
+  markAllReadTargetSiteId,
   readJson,
+  statusLabel,
+  telegramModerationActionLabel,
+  telegramModerationKindLabel,
+  threadHasPendingDraft,
+  threadStatusBadges,
+  truncateModerationSnippet,
+  type DiscordModerationActionItem,
+  type DiscordModerationContext,
+  type DiscordRelatedThread,
   type InboxChannelFilter,
   type InboxClassification,
+  type InboxCustomerContext,
   type InboxDraftItem,
   type InboxMessage,
   type InboxMessageBody,
   type InboxQueueThread,
   type InboxSiteSummary,
+  type InboxStatus,
   type InboxThread,
   type InboxThreadDecision,
   type InboxThreadDetail,
+  type InboxVisibility,
   type TelegramLinkTokenResponse,
+  type TelegramModerationActionItem,
+  type TelegramModerationContext,
+  type TelegramRecentGroupMessage,
+  type TelegramRelatedThread,
   type ThreadCounts,
 } from '@/ui/inbox';
 import { apiFetch } from '@/ui/query-request';
@@ -63,7 +97,9 @@ import {
   siteAgentRuntimesQueryOptions,
   siteEmailChannelsQueryOptions,
   siteFactsQueryOptions,
+  siteDiscordBotsQueryOptions,
   siteTelegramBotsQueryOptions,
+  siteWebWidgetQueryOptions,
   type InboxDraftJob,
 } from '@/ui/query-options';
 import { useWorkspaceRoute } from '@/ui/workspace-route';
@@ -71,6 +107,7 @@ import '@/ui/inbox-delivery.css';
 import './inbox-view.css';
 import './employee-inbox-view.css';
 import { BuiSelectionActions } from './bui-primitives';
+import { CommunityModerationConsole } from './community-moderation-console';
 
 export {
   INBOX_CHANNELS,
@@ -97,6 +134,8 @@ const CHANNEL_FILTER_PILLS: ReadonlyArray<{ value: InboxChannelFilter; label: st
   { value: 'all', label: 'All' },
   { value: 'email', label: 'Email' },
   { value: 'telegram', label: 'Telegram' },
+  { value: 'discord', label: 'Discord' },
+  { value: 'web_widget', label: 'Widget' },
 ];
 
 const MAX_REPLY_ATTACHMENT_COUNT = 10;
@@ -243,15 +282,26 @@ function decisionPillsMeta(decision: InboxThreadDecision | null | undefined): De
   return pills;
 }
 
+const MAX_EMAIL_LOCAL_PART_LENGTH = 64;
+
 export function defaultArcopsMailbox(domain: string, siteId?: number): string {
   const clean = (domain || '')
     .trim()
     .toLowerCase()
     .replace(/^https?:\/\//, '')
     .replace(/^www\./, '');
-  const slug = clean.split('.')[0]?.replace(/[^a-z0-9-]/g, '') || '';
+  const slug = (clean.split('.')[0]?.replace(/[^a-z0-9-]/g, '') || '')
+    .slice(0, MAX_EMAIL_LOCAL_PART_LENGTH)
+    .replace(/-+$/, '');
+  const hasSiteId = typeof siteId === 'number' && Number.isInteger(siteId) && siteId > 0;
+  if (hasSiteId) {
+    const suffix = `.${siteId}`;
+    const maxSlugLen = MAX_EMAIL_LOCAL_PART_LENGTH - suffix.length;
+    const boundedSlug = maxSlugLen > 0 ? slug.slice(0, maxSlugLen).replace(/-+$/, '') : '';
+    return boundedSlug ? `${boundedSlug}${suffix}@arcops.cc` : `site${suffix}@arcops.cc`;
+  }
   if (slug) return `${slug}@arcops.cc`;
-  return siteId ? `site-${siteId}@arcops.cc` : 'mika@arcops.cc';
+  return 'mika@arcops.cc';
 }
 
 export function InboxView({ workspaceId, siteId }: { workspaceId: string; siteId: number }) {
@@ -269,6 +319,8 @@ export function InboxView({ workspaceId, siteId }: { workspaceId: string; siteId
   const [searchInput, setSearchInput] = useState('');
   const [debouncedSearch, setDebouncedSearch] = useState('');
   const [refreshing, setRefreshing] = useState(false);
+  const [markingAllRead, setMarkingAllRead] = useState(false);
+  const [markAllReadError, setMarkAllReadError] = useState('');
   const [selectedProductFilter, setSelectedProductFilter] = useState<number | 'all'>('all');
 
   useEffect(() => {
@@ -280,6 +332,7 @@ export function InboxView({ workspaceId, siteId }: { workspaceId: string; siteId
 
   const activeChannel: InboxChannelFilter = rawSearch.channel ?? 'all';
   const showingSpam = rawSearch.status === 'spam';
+  const showingModeration = rawSearch.status === 'moderation';
   const activeTab: MailFilterTab = showingSpam ? 'spam' : 'all';
   const workspaceRoute = useWorkspaceRoute();
   const selectedThreadId =
@@ -304,6 +357,9 @@ export function InboxView({ workspaceId, siteId }: { workspaceId: string; siteId
     allSites.find((site) => site.id === siteId) ?? allSites[0];
 
   const effectiveFilterSiteId = selectedProductFilter === 'all' ? undefined : selectedProductFilter;
+  const markReadSiteId = markAllReadTargetSiteId(siteId, selectedProductFilter);
+  const markReadSite = allSites.find((site) => site.id === markReadSiteId) ?? selectedSite;
+  const markReadSiteLabel = markReadSite?.name || markReadSite?.domain || `site #${markReadSiteId}`;
 
   const threadsQuery = useInfiniteQuery({
     ...inboxThreadsQueryOptions(workspaceId, effectiveFilterSiteId, {
@@ -312,7 +368,7 @@ export function InboxView({ workspaceId, siteId }: { workspaceId: string; siteId
       unread: false,
       search: debouncedSearch || undefined,
     }),
-    enabled: Boolean(workspaceId && selectedSite),
+    enabled: Boolean(workspaceId && selectedSite && !showingModeration),
     placeholderData: keepPreviousData,
   });
 
@@ -363,10 +419,24 @@ export function InboxView({ workspaceId, siteId }: { workspaceId: string; siteId
   const hasActiveTelegramBot = (telegramBotsQuery.data?.bots ?? []).some(
     (b) => b.status === 'active',
   );
+  const discordBotsQuery = useQuery({
+    ...siteDiscordBotsQueryOptions(workspaceId, targetChannelSiteId),
+    enabled: Boolean(workspaceId && targetChannelSiteId > 0),
+    retry: false,
+  });
+  const hasActiveDiscordBot = (discordBotsQuery.data?.bots ?? []).some(
+    (b) => b.status === 'active',
+  );
+  const webWidgetQuery = useQuery({
+    ...siteWebWidgetQueryOptions(workspaceId, targetChannelSiteId),
+    enabled: Boolean(workspaceId && targetChannelSiteId > 0),
+    retry: false,
+  });
+  const hasWebWidgetEnabled = Boolean(webWidgetQuery.data?.widget?.enabled);
 
   const defaultMailbox = activeThreadSite
     ? defaultArcopsMailbox(activeThreadSite.domain, activeThreadSite.id)
-    : `site-${siteId}@arcops.cc`;
+    : `site.${siteId}@arcops.cc`;
 
   const customReceiveRoute = emailChannelsQuery.data?.effective_routing?.find(
     (r) => r.direction === 'receive' && r.status === 'active' && r.source !== 'none',
@@ -464,9 +534,68 @@ export function InboxView({ workspaceId, siteId }: { workspaceId: string; siteId
     void queryClient.prefetchQuery(inboxThreadQueryOptions(workspaceId, prefetchId));
   };
 
+  const canMarkAllRead = useMemo(
+    () =>
+      !showingModeration &&
+      canMarkAllReadInScope({
+        loadedThreads: allLoadedThreads,
+        targetSiteId: markReadSiteId,
+        targetSiteUnread: markReadSite?.unread,
+        status: activeTab,
+        channel: activeChannel,
+        search: debouncedSearch,
+      }),
+    [
+      activeChannel,
+      activeTab,
+      allLoadedThreads,
+      debouncedSearch,
+      markReadSite?.unread,
+      markReadSiteId,
+      showingModeration,
+    ],
+  );
+
+  const handleMarkAllRead = async () => {
+    if (markingAllRead || !canMarkAllRead) return;
+    setMarkingAllRead(true);
+    setMarkAllReadError('');
+    try {
+      await fetch(`/api/sites/${markReadSiteId}/inbox/threads/mark-all-read`, {
+        method: 'POST',
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          status: activeTab,
+          channel: activeChannel,
+          ...(debouncedSearch ? { search: debouncedSearch } : {}),
+        }),
+      }).then((res) => readJson<{ ok: boolean; updated: number; unreadCount: number }>(res));
+      await queryClient.invalidateQueries({ queryKey: ['workspace', workspaceId, 'inbox'] });
+    } catch (err) {
+      setMarkAllReadError(errorMessage(err));
+    } finally {
+      setMarkingAllRead(false);
+    }
+  };
+
   const refresh = async () => {
     setRefreshing(true);
-    await queryClient.invalidateQueries({ queryKey: ['workspace', workspaceId, 'inbox'] });
+    await Promise.all([
+      queryClient.invalidateQueries({ queryKey: ['workspace', workspaceId, 'inbox'] }),
+      ...(showingModeration
+        ? [
+            queryClient.invalidateQueries({
+              predicate: (q) =>
+                q.queryKey[0] === 'workspace' &&
+                q.queryKey[1] === workspaceId &&
+                q.queryKey[2] === 'site' &&
+                (q.queryKey[4] === 'telegram' || q.queryKey[4] === 'discord') &&
+                q.queryKey[5] === 'moderation',
+            }),
+          ]
+        : []),
+    ]);
     setRefreshing(false);
   };
 
@@ -535,6 +664,7 @@ export function InboxView({ workspaceId, siteId }: { workspaceId: string; siteId
           onBack={closeThread}
           onExitFocus={exitFocus}
           onOpenNextPending={openNextPendingDraft}
+          onOpenThread={openThread}
           onPrev={prevThread ? () => openThread(prevThread.id) : undefined}
           onNext={nextThread ? () => openThread(nextThread.id) : undefined}
           onRefresh={() => void refresh()}
@@ -550,7 +680,13 @@ export function InboxView({ workspaceId, siteId }: { workspaceId: string; siteId
                 type="search"
                 value={searchInput}
                 onChange={(e) => setSearchInput(e.target.value)}
-                placeholder={showingSpam ? 'Search spam & blocked…' : 'Search inbox…'}
+                placeholder={
+                  showingModeration
+                    ? 'Search moderation logs & overrides…'
+                    : showingSpam
+                      ? 'Search spam & blocked…'
+                      : 'Search inbox…'
+                }
                 aria-label="Search inbox"
               />
               {searchInput && (
@@ -579,26 +715,33 @@ export function InboxView({ workspaceId, siteId }: { workspaceId: string; siteId
                 ))}
               </div>
               {allSites.length > 1 && (
-                <div className="mika-gmail-product-filters">
-                  <button
-                    type="button"
-                    className={`mika-gmail-product-filter-btn${selectedProductFilter === 'all' ? ' is-active' : ''}`}
-                    onClick={() => setSelectedProductFilter('all')}
-                  >
-                    All products
-                  </button>
-                  {allSites.map((s) => (
-                    <button
-                      key={s.id}
-                      type="button"
-                      className={`mika-gmail-product-filter-btn${selectedProductFilter === s.id ? ' is-active' : ''}`}
-                      onClick={() => setSelectedProductFilter(s.id)}
-                    >
-                      {s.name || s.domain}
-                    </button>
-                  ))}
-                </div>
+                <InboxProductFilterMenu
+                  sites={allSites}
+                  selectedSiteId={selectedProductFilter}
+                  onSelect={setSelectedProductFilter}
+                />
               )}
+              <button
+                type="button"
+                className={`mika-gmail-spam-toggle${showingModeration ? ' is-active' : ''}`}
+                onClick={() =>
+                  void navigate({
+                    search: ((prev: Record<string, unknown>) => ({
+                      ...prev,
+                      status: showingModeration ? undefined : ('moderation' as InboxStatusFilter),
+                      mailThread: undefined,
+                    })) as never,
+                  })
+                }
+                title={
+                  showingModeration
+                    ? 'Return to main mailbox'
+                    : 'View Telegram & Discord moderation logs and whitelist/blocklist'
+                }
+              >
+                <ShieldCheckIcon size={13} />
+                <span>Moderation</span>
+              </button>
               <button
                 type="button"
                 className={`mika-gmail-spam-toggle${showingSpam ? ' is-active' : ''}`}
@@ -609,11 +752,34 @@ export function InboxView({ workspaceId, siteId }: { workspaceId: string; siteId
                 <span>Spam{counts.spam ? ` · ${counts.spam}` : ''}</span>
               </button>
 
-              <span className="mika-gmail-range-label">
-                {allLoadedThreads.length > 0
-                  ? `1–${allLoadedThreads.length} of ${allLoadedThreads.length}`
-                  : '0 conversations'}
-              </span>
+              {!showingModeration && (
+                <>
+                  <button
+                    type="button"
+                    className="mika-gmail-mark-all-btn"
+                    disabled={!canMarkAllRead || markingAllRead}
+                    onClick={() => void handleMarkAllRead()}
+                    title={
+                      allSites.length > 1 && selectedProductFilter === 'all'
+                        ? `Mark matching unread conversations in ${markReadSiteLabel} as read (status and drafts stay untouched)`
+                        : 'Mark all matching unread conversations as read (status and drafts stay untouched)'
+                    }
+                    aria-label={
+                      allSites.length > 1 && selectedProductFilter === 'all'
+                        ? `Mark all read in ${markReadSiteLabel}`
+                        : 'Mark all read'
+                    }
+                  >
+                    <EnvelopeSimpleOpenIcon size={13} aria-hidden="true" />
+                    <span>{markingAllRead ? 'Marking…' : 'Mark all read'}</span>
+                  </button>
+                  <span className="mika-gmail-range-label">
+                    {allLoadedThreads.length > 0
+                      ? `1–${allLoadedThreads.length} of ${allLoadedThreads.length}`
+                      : '0 conversations'}
+                  </span>
+                </>
+              )}
               <button
                 type="button"
                 className="mika-mail-icon-btn"
@@ -626,45 +792,286 @@ export function InboxView({ workspaceId, siteId }: { workspaceId: string; siteId
             </div>
           </header>
 
+          {markAllReadError && (
+            <div className="mika-mail-error-banner" role="alert">
+              <span>{markAllReadError}</span>
+              <button
+                type="button"
+                aria-label="Dismiss error"
+                onClick={() => setMarkAllReadError('')}
+              >
+                <XIcon size={13} />
+              </button>
+            </div>
+          )}
+
           {showingSpam && <MailBlocklistBar siteId={siteId} onUpdated={() => void refresh()} />}
 
-          {/* Full-Width Single-Line Rows */}
-          <MailTableList
-            siteId={siteId}
-            loading={threadsQuery.isPending}
-            error={threadsQuery.isError ? errorMessage(threadsQuery.error) : null}
-            threads={allLoadedThreads}
-            activeChannel={activeChannel}
-            activeTab={activeTab}
-            searchQuery={debouncedSearch}
-            hasActiveTelegramBot={hasActiveTelegramBot}
-            onConnectTelegram={
-              workspaceRoute.onOpenConnectAppsModal
-                ? () => workspaceRoute.onOpenConnectAppsModal?.('telegram')
-                : undefined
-            }
-            onConnectEmail={
-              workspaceRoute.onOpenConnectAppsModal
-                ? () => workspaceRoute.onOpenConnectAppsModal?.('cloudflare_email')
-                : undefined
-            }
-            hasMore={Boolean(nextCursor)}
-            loadingMore={threadsQuery.isFetchingNextPage}
-            onSelect={openThread}
-            onPrefetch={prefetchThread}
-            onLoadMore={() => void threadsQuery.fetchNextPage()}
-            onRetry={() => void threadsQuery.refetch()}
-            onRefresh={() => void refresh()}
-          />
+          {/* Full-Width Single-Line Rows or Community Moderation Console */}
+          {showingModeration ? (
+            <CommunityModerationConsole
+              workspaceId={workspaceId}
+              sites={allSites}
+              selectedSiteId={selectedProductFilter}
+              activeChannel={activeChannel}
+              searchQuery={debouncedSearch}
+              onOpenThread={(nextThreadId, nextSiteId) => {
+                void navigate({
+                  search: ((prev: Record<string, unknown>) => ({
+                    ...prev,
+                    site: nextSiteId,
+                    status: undefined,
+                    mailThread: nextThreadId,
+                  })) as never,
+                });
+              }}
+              onOpenConnectApps={workspaceRoute.onOpenConnectAppsModal}
+            />
+          ) : (
+            <MailTableList
+              workspaceId={workspaceId}
+              siteId={siteId}
+              loading={threadsQuery.isPending}
+              error={threadsQuery.isError ? errorMessage(threadsQuery.error) : null}
+              threads={allLoadedThreads}
+              activeChannel={activeChannel}
+              activeTab={activeTab}
+              searchQuery={debouncedSearch}
+              hasActiveTelegramBot={hasActiveTelegramBot}
+              hasActiveDiscordBot={hasActiveDiscordBot}
+              hasWebWidgetEnabled={hasWebWidgetEnabled}
+              onConnectTelegram={
+                workspaceRoute.onOpenConnectAppsModal
+                  ? () => workspaceRoute.onOpenConnectAppsModal?.('telegram', targetChannelSiteId)
+                  : undefined
+              }
+              onConnectDiscord={
+                workspaceRoute.onOpenConnectAppsModal
+                  ? () => workspaceRoute.onOpenConnectAppsModal?.('discord', targetChannelSiteId)
+                  : undefined
+              }
+              onConnectWebWidget={
+                workspaceRoute.onOpenConnectAppsModal
+                  ? () => workspaceRoute.onOpenConnectAppsModal?.('web-widget', targetChannelSiteId)
+                  : undefined
+              }
+              onConnectEmail={
+                workspaceRoute.onOpenConnectAppsModal
+                  ? () =>
+                      workspaceRoute.onOpenConnectAppsModal?.(
+                        'cloudflare_email',
+                        targetChannelSiteId,
+                      )
+                  : undefined
+              }
+              hasMore={Boolean(nextCursor)}
+              loadingMore={threadsQuery.isFetchingNextPage}
+              onSelect={openThread}
+              onPrefetch={prefetchThread}
+              onLoadMore={() => void threadsQuery.fetchNextPage()}
+              onRetry={() => void threadsQuery.refetch()}
+              onRefresh={() => void refresh()}
+            />
+          )}
         </div>
       )}
     </div>
   );
 }
 
+/* ─── Compact Product Filter Dropdown ───────────────────────────────── */
+
+function InboxProductFilterMenu({
+  sites,
+  selectedSiteId,
+  onSelect,
+}: {
+  sites: InboxSiteSummary[];
+  selectedSiteId: number | 'all';
+  onSelect: (nextSiteId: number | 'all') => void;
+}) {
+  const [productSearch, setProductSearch] = useState('');
+  const searchInputRef = useRef<HTMLInputElement>(null);
+
+  const sortedSites = useMemo(
+    () =>
+      [...sites].sort((a, b) => {
+        const unreadDiff = (b.unread ?? 0) - (a.unread ?? 0);
+        if (unreadDiff !== 0) return unreadDiff;
+        const nameA = a.name || a.domain;
+        const nameB = b.name || b.domain;
+        const nameDiff = nameA.localeCompare(nameB, undefined, { sensitivity: 'base' });
+        if (nameDiff !== 0) return nameDiff;
+        return a.id - b.id;
+      }),
+    [sites],
+  );
+
+  const totalUnread = useMemo(
+    () => sites.reduce((sum, s) => sum + (s.unread > 0 ? s.unread : 0), 0),
+    [sites],
+  );
+
+  const showSearch = sites.length >= 6;
+  const normalizedQuery = productSearch.trim().toLowerCase();
+  const showAllOption = !normalizedQuery || 'all products'.includes(normalizedQuery);
+  const filteredSites = useMemo(() => {
+    if (!normalizedQuery) return sortedSites;
+    return sortedSites.filter((s) =>
+      `${s.name ?? ''} ${s.domain ?? ''}`.toLowerCase().includes(normalizedQuery),
+    );
+  }, [normalizedQuery, sortedSites]);
+
+  const activeSite =
+    selectedSiteId === 'all' ? undefined : sites.find((s) => s.id === selectedSiteId);
+
+  return (
+    <Menu.Root
+      highlightItemOnHover={false}
+      onOpenChange={(open) => {
+        if (!open) setProductSearch('');
+      }}
+    >
+      <Menu.Trigger
+        className={`mika-gmail-product-trigger${activeSite ? ' is-filtered' : ''}`}
+        aria-label="Filter by product"
+      >
+        {activeSite ? (
+          <>
+            <SiteMark
+              name={activeSite.name || activeSite.domain}
+              domain={activeSite.domain}
+              logoUrl={activeSite.logo_url}
+              size="small"
+              className="mika-gmail-product-mark"
+            />
+            <span className="mika-gmail-product-trigger-label">
+              {activeSite.name || activeSite.domain}
+            </span>
+            {activeSite.unread > 0 && (
+              <span className="mika-gmail-product-unread">{activeSite.unread}</span>
+            )}
+          </>
+        ) : (
+          <>
+            <span className="mika-gmail-product-trigger-label">All products</span>
+            {totalUnread > 0 && <span className="mika-gmail-product-unread">{totalUnread}</span>}
+          </>
+        )}
+        <CaretDownIcon size={12} className="mika-gmail-product-trigger-caret" aria-hidden="true" />
+      </Menu.Trigger>
+
+      <Menu.Portal>
+        <Menu.Positioner
+          className="mika-gmail-product-menu-positioner"
+          side="bottom"
+          align="end"
+          sideOffset={6}
+        >
+          <Menu.Popup className="mika-gmail-product-menu">
+            {showSearch && (
+              <div
+                className="mika-gmail-product-menu-search"
+                onClick={(e) => e.stopPropagation()}
+                onPointerDown={(e) => e.stopPropagation()}
+              >
+                <MagnifyingGlassIcon
+                  size={13}
+                  className="mika-gmail-product-menu-search-icon"
+                  aria-hidden="true"
+                />
+                <input
+                  ref={searchInputRef}
+                  type="search"
+                  value={productSearch}
+                  onChange={(e) => setProductSearch(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Escape') return;
+                    e.stopPropagation();
+                  }}
+                  placeholder="Filter products…"
+                  aria-label="Filter products"
+                />
+                {productSearch && (
+                  <button
+                    type="button"
+                    className="mika-gmail-product-menu-search-clear"
+                    onClick={() => {
+                      setProductSearch('');
+                      searchInputRef.current?.focus();
+                    }}
+                    aria-label="Clear product search"
+                  >
+                    <XIcon size={11} />
+                  </button>
+                )}
+              </div>
+            )}
+
+            <div className="mika-gmail-product-menu-list">
+              {showAllOption && (
+                <Menu.Item
+                  className={`mika-gmail-product-menu-item${selectedSiteId === 'all' ? ' is-selected' : ''}`}
+                  onClick={() => onSelect('all')}
+                >
+                  <PortfolioMark size="small" className="mika-gmail-product-mark" />
+                  <span className="mika-gmail-product-menu-name">All products</span>
+                  {totalUnread > 0 && (
+                    <span className="mika-gmail-product-unread">{totalUnread}</span>
+                  )}
+                  <span className="mika-gmail-product-menu-check" aria-hidden="true">
+                    {selectedSiteId === 'all' ? <CheckIcon size={13} weight="bold" /> : null}
+                  </span>
+                </Menu.Item>
+              )}
+
+              {showAllOption && filteredSites.length > 0 && (
+                <div className="mika-gmail-product-menu-divider" role="separator" />
+              )}
+
+              {filteredSites.map((s) => {
+                const label = s.name || s.domain;
+                const isSelected = selectedSiteId === s.id;
+                return (
+                  <Menu.Item
+                    key={s.id}
+                    className={`mika-gmail-product-menu-item${isSelected ? ' is-selected' : ''}`}
+                    title={
+                      s.domain && s.name && s.name !== s.domain ? `${s.name} (${s.domain})` : label
+                    }
+                    onClick={() => onSelect(s.id)}
+                  >
+                    <SiteMark
+                      name={label}
+                      domain={s.domain}
+                      logoUrl={s.logo_url}
+                      size="small"
+                      className="mika-gmail-product-mark"
+                    />
+                    <span className="mika-gmail-product-menu-name">{label}</span>
+                    {s.unread > 0 && <span className="mika-gmail-product-unread">{s.unread}</span>}
+                    <span className="mika-gmail-product-menu-check" aria-hidden="true">
+                      {isSelected ? <CheckIcon size={13} weight="bold" /> : null}
+                    </span>
+                  </Menu.Item>
+                );
+              })}
+
+              {!showAllOption && filteredSites.length === 0 && (
+                <div className="mika-gmail-product-menu-empty">No matching products</div>
+              )}
+            </div>
+          </Menu.Popup>
+        </Menu.Positioner>
+      </Menu.Portal>
+    </Menu.Root>
+  );
+}
+
 /* ─── Full-Width Single-Line Table List (Gmail / Superhuman Style) ────── */
 
 function MailTableList({
+  workspaceId,
   siteId,
   loading,
   error,
@@ -673,7 +1080,11 @@ function MailTableList({
   activeTab,
   searchQuery,
   hasActiveTelegramBot,
+  hasActiveDiscordBot,
+  hasWebWidgetEnabled,
   onConnectTelegram,
+  onConnectDiscord,
+  onConnectWebWidget,
   onConnectEmail,
   hasMore,
   loadingMore,
@@ -683,6 +1094,7 @@ function MailTableList({
   onRetry,
   onRefresh,
 }: {
+  workspaceId: string;
   siteId: number;
   loading: boolean;
   error: string | null;
@@ -691,7 +1103,11 @@ function MailTableList({
   activeTab: MailFilterTab;
   searchQuery: string;
   hasActiveTelegramBot: boolean;
+  hasActiveDiscordBot: boolean;
+  hasWebWidgetEnabled: boolean;
   onConnectTelegram?: () => void;
+  onConnectDiscord?: () => void;
+  onConnectWebWidget?: () => void;
   onConnectEmail?: () => void;
   hasMore: boolean;
   loadingMore: boolean;
@@ -702,6 +1118,41 @@ function MailTableList({
   onRefresh: () => void;
 }) {
   const queryClient = useQueryClient();
+  const [togglingReadIds, setTogglingReadIds] = useState<ReadonlySet<number>>(() => new Set());
+  const [rowError, setRowError] = useState('');
+
+  const toggleThreadRead = async (e: React.MouseEvent, thread: InboxQueueThread) => {
+    e.stopPropagation();
+    if (togglingReadIds.has(thread.id)) return;
+    const nextUnread = !isThreadUnread(thread);
+    const endpoint = nextUnread ? 'mark-unread' : 'mark-read';
+    setRowError('');
+    setTogglingReadIds((prev) => {
+      const next = new Set(prev);
+      next.add(thread.id);
+      return next;
+    });
+    try {
+      await fetch(`/api/sites/${thread.site_id}/inbox/threads/${thread.id}/${endpoint}`, {
+        method: 'POST',
+        credentials: 'include',
+      }).then((res) => readJson<{ ok: boolean }>(res));
+      queryClient.setQueryData<InboxThreadDetail>(
+        ['workspace', workspaceId, 'inbox', 'thread', thread.id],
+        (prev) =>
+          prev ? { ...prev, thread: { ...prev.thread, unread_for_ops: nextUnread } } : prev,
+      );
+      await queryClient.invalidateQueries({ queryKey: ['workspace', workspaceId, 'inbox'] });
+    } catch (err) {
+      setRowError(errorMessage(err));
+    } finally {
+      setTogglingReadIds((prev) => {
+        const next = new Set(prev);
+        next.delete(thread.id);
+        return next;
+      });
+    }
+  };
 
   const quickBlockSender = async (e: React.MouseEvent, email: string | null) => {
     e.stopPropagation();
@@ -771,26 +1222,42 @@ function MailTableList({
         ? 'All caught up'
         : activeTab === 'spam'
           ? 'No spam threads'
-          : activeChannel === 'telegram'
-            ? hasActiveTelegramBot
-              ? 'No Telegram threads yet'
-              : 'Telegram Support Bot not connected'
-            : activeChannel === 'email'
-              ? 'No email threads yet'
-              : 'No conversations yet';
+          : activeChannel === 'discord'
+            ? hasActiveDiscordBot
+              ? 'No Discord threads yet'
+              : 'Discord Support Bot not connected'
+            : activeChannel === 'web_widget'
+              ? hasWebWidgetEnabled
+                ? 'No widget threads yet'
+                : 'Web Widget not enabled'
+              : activeChannel === 'telegram'
+                ? hasActiveTelegramBot
+                  ? 'No Telegram threads yet'
+                  : 'Telegram Support Bot not connected'
+                : activeChannel === 'email'
+                  ? 'No email threads yet'
+                  : 'No conversations yet';
     const emptyBody = searchQuery
       ? `No conversations matched "${searchQuery}".`
       : activeTab === 'open'
         ? 'No drafts waiting for your approval right now.'
         : activeTab === 'spam'
           ? 'Intercepted spam and blocked senders appear here.'
-          : activeChannel === 'telegram'
-            ? hasActiveTelegramBot
-              ? 'Customer DMs and @mentions/replies in allowed Telegram groups appear here.'
-              : 'Connect a Telegram Support Bot to handle DMs and public-group @mentions inside Unified Inbox.'
-            : activeChannel === 'email'
-              ? 'Inbound and outbound support emails for your product will appear here.'
-              : 'Customer conversations across Email and Telegram will appear here.';
+          : activeChannel === 'discord'
+            ? hasActiveDiscordBot
+              ? 'Discord tickets, threads, and configured public channel messages will appear here.'
+              : 'Connect a Discord Support Bot to manage private tickets, public channels, auto-threading, and community moderation inside Unified Inbox.'
+            : activeChannel === 'web_widget'
+              ? hasWebWidgetEnabled
+                ? 'Customer support tickets submitted through your embedded website widget will appear here.'
+                : 'Enable the HMAC-verified Web Widget to accept authenticated support tickets and attachments directly from your website inside Unified Inbox.'
+              : activeChannel === 'telegram'
+                ? hasActiveTelegramBot
+                  ? 'Customer DMs and @mentions/replies in allowed Telegram groups appear here.'
+                  : 'Connect a Telegram Support Bot to handle DMs and public-group @mentions inside Unified Inbox.'
+                : activeChannel === 'email'
+                  ? 'Inbound and outbound support emails for your product will appear here.'
+                  : 'Customer conversations across Email, Telegram, Discord, and Web Widget will appear here.';
 
     return (
       <div className="mika-mail-empty-pane">
@@ -798,8 +1265,15 @@ function MailTableList({
         <p>{emptyBody}</p>
         {!searchQuery &&
           activeTab !== 'spam' &&
-          !hasActiveTelegramBot &&
-          activeChannel !== 'email' && (
+          activeChannel !== 'email' &&
+          ((activeChannel === 'discord' && !hasActiveDiscordBot && onConnectDiscord) ||
+            (activeChannel === 'web_widget' && !hasWebWidgetEnabled && onConnectWebWidget) ||
+            (activeChannel === 'telegram' && !hasActiveTelegramBot && onConnectTelegram) ||
+            (activeChannel === 'all' &&
+              (!hasActiveTelegramBot ||
+                !hasActiveDiscordBot ||
+                !hasWebWidgetEnabled ||
+                Boolean(onConnectEmail)))) && (
             <div
               style={{
                 display: 'flex',
@@ -810,11 +1284,50 @@ function MailTableList({
                 marginTop: 10,
               }}
             >
-              {onConnectTelegram && (
-                <button type="button" className="mika-mail-approve-btn" onClick={onConnectTelegram}>
-                  Connect Telegram Bot
-                </button>
-              )}
+              {!hasActiveTelegramBot &&
+                activeChannel !== 'discord' &&
+                activeChannel !== 'web_widget' &&
+                onConnectTelegram && (
+                  <button
+                    type="button"
+                    className="mika-mail-approve-btn"
+                    onClick={onConnectTelegram}
+                  >
+                    Connect Telegram Bot
+                  </button>
+                )}
+              {!hasActiveDiscordBot &&
+                activeChannel !== 'telegram' &&
+                activeChannel !== 'web_widget' &&
+                onConnectDiscord && (
+                  <button
+                    type="button"
+                    className={
+                      activeChannel === 'discord'
+                        ? 'mika-mail-approve-btn'
+                        : 'mika-mail-secondary-btn'
+                    }
+                    onClick={onConnectDiscord}
+                  >
+                    Connect Discord Bot
+                  </button>
+                )}
+              {!hasWebWidgetEnabled &&
+                activeChannel !== 'telegram' &&
+                activeChannel !== 'discord' &&
+                onConnectWebWidget && (
+                  <button
+                    type="button"
+                    className={
+                      activeChannel === 'web_widget'
+                        ? 'mika-mail-approve-btn'
+                        : 'mika-mail-secondary-btn'
+                    }
+                    onClick={onConnectWebWidget}
+                  >
+                    Set up Web Widget
+                  </button>
+                )}
               {activeChannel === 'all' && onConnectEmail && (
                 <button type="button" className="mika-mail-secondary-btn" onClick={onConnectEmail}>
                   Configure Email Domain
@@ -828,32 +1341,50 @@ function MailTableList({
 
   return (
     <div className="mika-gmail-list" role="list">
+      {rowError && (
+        <div className="mika-mail-error-banner" role="alert">
+          <span>{rowError}</span>
+          <button type="button" aria-label="Dismiss error" onClick={() => setRowError('')}>
+            <XIcon size={13} />
+          </button>
+        </div>
+      )}
       {threads.map((thread) => {
-        const hasDraft =
-          thread.status !== 'closed' && thread.status !== 'spam' && thread.draft_count > 0;
-        const needsApproval = thread.status === 'open' || hasDraft;
+        const hasDraft = threadHasPendingDraft(thread);
+        const isUnread = isThreadUnread(thread);
+        const stateBadges = threadStatusBadges(thread, hasDraft);
         const tgHandle =
           thread.contact_handle || formatTelegramHandle(thread.tg_username, thread.tg_user_id);
+        const discordHandle =
+          thread.channel === 'discord'
+            ? thread.contact_handle ||
+              thread.external_sender_handle ||
+              (thread.external_sender_id ? `discord:${thread.external_sender_id}` : null)
+            : null;
         const customerLabel =
           thread.contact_name ||
           thread.contact_email ||
+          discordHandle ||
           tgHandle ||
           formatThreadParticipants(thread, thread.site_domain);
         const senderEmail =
           thread.contact_email ||
-          (thread.channel === 'telegram'
-            ? tgHandle || 'Telegram'
-            : formatThreadParticipants(thread, thread.site_domain));
+          (thread.channel === 'discord'
+            ? discordHandle || 'Discord'
+            : thread.channel === 'telegram'
+              ? tgHandle || 'Telegram'
+              : formatThreadParticipants(thread, thread.site_domain));
         const canBlockEmail = Boolean(
-          thread.channel !== 'telegram' && senderEmail && senderEmail.includes('@'),
+          thread.channel !== 'telegram' &&
+          thread.channel !== 'discord' &&
+          thread.channel !== 'web_widget' &&
+          senderEmail &&
+          senderEmail.includes('@'),
         );
         const channelText = channelBadgeLabel(thread.channel, thread.visibility);
-        const channelChipStyle =
-          thread.channel === 'telegram'
-            ? thread.visibility === 'public_group'
-              ? { background: '#fef3c7', color: '#92400e', fontWeight: 600 }
-              : { background: '#eff6ff', color: '#1d4ed8', fontWeight: 600 }
-            : { background: '#f1f5f9', color: '#475569', fontWeight: 550 };
+        const channelToneClass = channelChipToneClass(thread.channel, thread.visibility);
+        const discordChannelLabel = formatDiscordChannelLabel(thread);
+        const discordKind = discordThreadKindLabel(thread);
         const classificationBadge = classificationBadgeMeta(thread.classification, thread.status);
 
         return (
@@ -861,7 +1392,7 @@ function MailTableList({
             key={thread.id}
             role="listitem"
             tabIndex={0}
-            className={`mika-gmail-row${needsApproval ? ' is-unread' : ' is-read'}`}
+            className={`mika-gmail-row${isUnread ? ' is-unread' : ' is-read'}`}
             onMouseEnter={() => onPrefetch(thread.id)}
             onFocus={() => onPrefetch(thread.id)}
             onClick={() => onSelect(thread.id)}
@@ -875,9 +1406,10 @@ function MailTableList({
             {/* Col 1: Sender + Message Count */}
             <div className="mika-gmail-col-sender">
               <span
-                className={`mika-gmail-status-dot${needsApproval ? ' is-active' : ''}`}
+                className={`mika-gmail-status-dot${isUnread ? ' is-active' : ''}`}
                 aria-hidden="true"
               />
+              {isUnread && <span className="visually-hidden">Unread</span>}
               <span className="mika-gmail-sender-name" title={senderEmail}>
                 {customerLabel}
               </span>
@@ -886,12 +1418,26 @@ function MailTableList({
               )}
             </div>
 
-            {/* Col 2: [Channel] + [Draft] + [Spam] + [Product] + [Revenue] + Subject · Inline Snippet */}
+            {/* Col 2: [Channel] + [State/Draft] + [Spam] + [Product] + [Revenue] + Subject · Inline Snippet */}
             <div className="mika-gmail-col-body">
-              <span className="mika-gmail-product-chip" style={channelChipStyle}>
+              <span
+                className={`mika-gmail-product-chip mika-gmail-channel-chip ${channelToneClass}`}
+              >
                 {channelText}
               </span>
-              {hasDraft && <span className="mika-gmail-draft-chip">Draft</span>}
+              {discordChannelLabel && (
+                <span className="mika-gmail-product-chip mika-dc-context-chip">
+                  {discordChannelLabel}
+                </span>
+              )}
+              {discordKind === 'Thread' && (
+                <span className="mika-gmail-product-chip mika-dc-context-chip">Thread</span>
+              )}
+              {stateBadges.map((badge) => (
+                <span key={badge.kind} className={`mika-gmail-state-chip is-${badge.kind}`}>
+                  {badge.label}
+                </span>
+              ))}
               {classificationBadge && (
                 <span
                   className="mika-gmail-product-chip"
@@ -960,6 +1506,20 @@ function MailTableList({
                 <PaperclipIcon size={13} className="mika-gmail-clip" aria-label="Has attachment" />
               )}
               <span className="mika-gmail-date">{formatGmailDate(thread.last_message_at)}</span>
+              <button
+                type="button"
+                className="mika-gmail-hover-action"
+                disabled={togglingReadIds.has(thread.id)}
+                title={isUnread ? 'Mark as read' : 'Mark as unread'}
+                aria-label={isUnread ? 'Mark as read' : 'Mark as unread'}
+                onClick={(e) => void toggleThreadRead(e, thread)}
+              >
+                {isUnread ? (
+                  <EnvelopeSimpleOpenIcon size={14} aria-hidden="true" />
+                ) : (
+                  <EnvelopeSimpleIcon size={14} aria-hidden="true" />
+                )}
+              </button>
               {canBlockEmail && (
                 <button
                   type="button"
@@ -1009,6 +1569,7 @@ function MailDetailScreen({
   onBack,
   onExitFocus,
   onOpenNextPending,
+  onOpenThread,
   onPrev,
   onNext,
   onRefresh,
@@ -1027,6 +1588,7 @@ function MailDetailScreen({
   onBack: () => void;
   onExitFocus?: () => void;
   onOpenNextPending?: (target: PendingDraftTarget) => void;
+  onOpenThread?: (threadId: number) => void;
   onPrev?: () => void;
   onNext?: () => void;
   onRefresh: () => void;
@@ -1127,6 +1689,7 @@ function MailDetailScreen({
       onBack={onBack}
       onExitFocus={onExitFocus}
       onOpenNextPending={onOpenNextPending}
+      onOpenThread={onOpenThread}
       onPrev={onPrev}
       onNext={onNext}
       onRefresh={onRefresh}
@@ -1147,6 +1710,7 @@ function MailThreadReader({
   onBack,
   onExitFocus,
   onOpenNextPending,
+  onOpenThread,
   onPrev,
   onNext,
   onRefresh,
@@ -1163,6 +1727,7 @@ function MailThreadReader({
   onBack: () => void;
   onExitFocus?: () => void;
   onOpenNextPending?: (target: PendingDraftTarget) => void;
+  onOpenThread?: (threadId: number) => void;
   onPrev?: () => void;
   onNext?: () => void;
   onRefresh: () => void;
@@ -1199,6 +1764,9 @@ function MailThreadReader({
         : (requestedActiveDraft ?? detail.drafts?.[0])
       : undefined;
   const isTelegramThread = thread.channel === 'telegram';
+  const isDiscordThread = thread.channel === 'discord';
+  const discordChannelLabel = formatDiscordChannelLabel(thread);
+  const discordKind = discordThreadKindLabel(thread);
   const needsApproval = Boolean(activeDraft && activeDraft.approval_status !== 'rejected');
   const safetyFlags = activeDraft?.safety_flags ?? [];
   const takeoverActive = Boolean(
@@ -1220,12 +1788,26 @@ function MailThreadReader({
     return ext ?? thread.participant_emails[0] ?? '';
   }, [lastInboundMessage, site.domain, thread.participant_emails]);
 
-  const counterpartyHandle = useMemo(
-    () =>
+  const counterpartyHandle = useMemo(() => {
+    if (isDiscordThread) {
+      return (
+        lastInboundMessage?.sender_handle ||
+        thread.external_sender_handle ||
+        (thread.external_sender_id ? `discord:${thread.external_sender_id}` : null)
+      );
+    }
+    return (
       lastInboundMessage?.sender_handle ||
-      formatTelegramHandle(thread.tg_username, thread.tg_user_id),
-    [lastInboundMessage?.sender_handle, thread.tg_user_id, thread.tg_username],
-  );
+      formatTelegramHandle(thread.tg_username, thread.tg_user_id)
+    );
+  }, [
+    isDiscordThread,
+    lastInboundMessage?.sender_handle,
+    thread.external_sender_handle,
+    thread.external_sender_id,
+    thread.tg_user_id,
+    thread.tg_username,
+  ]);
 
   const counterpartyDisplay = useMemo(() => {
     const name = lastInboundMessage?.from_name?.trim();
@@ -1238,8 +1820,18 @@ function MailThreadReader({
     if (name && counterpartyHandle && !name.includes(counterpartyHandle)) {
       return `${name} (${counterpartyHandle})`;
     }
-    return name || counterpartyHandle || (isTelegramThread ? 'Telegram user' : 'customer');
-  }, [counterpartyEmail, counterpartyHandle, isTelegramThread, lastInboundMessage]);
+    return (
+      name ||
+      counterpartyHandle ||
+      (isDiscordThread ? 'Discord user' : isTelegramThread ? 'Telegram user' : 'customer')
+    );
+  }, [
+    counterpartyEmail,
+    counterpartyHandle,
+    isDiscordThread,
+    isTelegramThread,
+    lastInboundMessage,
+  ]);
 
   const senderDomain = counterpartyEmail.includes('@')
     ? `@${counterpartyEmail.split('@')[1]!.toLowerCase()}`
@@ -1297,6 +1889,46 @@ function MailThreadReader({
   const [replyAttachments, setReplyAttachments] = useState<File[]>([]);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const dossier = detail.customer_dossier ?? null;
+  const didAutoMarkReadRef = useRef(false);
+  const isThreadUnreadState = isThreadUnread(thread);
+
+  const applyThreadReadState = async (nextUnread: boolean, silent = false) => {
+    const endpoint = nextUnread ? 'mark-unread' : 'mark-read';
+    try {
+      await fetch(`/api/sites/${site.id}/inbox/threads/${thread.id}/${endpoint}`, {
+        method: 'POST',
+        credentials: 'include',
+      }).then((res) => readJson<{ ok: boolean }>(res));
+      queryClient.setQueriesData<InboxThreadDetail>(
+        { queryKey: ['workspace', workspaceId, 'inbox', 'thread', thread.id] },
+        (prev) =>
+          prev ? { ...prev, thread: { ...prev.thread, unread_for_ops: nextUnread } } : prev,
+      );
+      await queryClient.invalidateQueries({ queryKey: ['workspace', workspaceId, 'inbox'] });
+    } catch (err) {
+      if (!silent) setErrorBanner(errorMessage(err));
+    }
+  };
+
+  // Opening an unread thread automatically clears unread_for_ops once per
+  // visit without touching status, drafts, or sending any messages.
+  useEffect(() => {
+    if (didAutoMarkReadRef.current) return;
+    didAutoMarkReadRef.current = true;
+    if (!thread.unread_for_ops) return;
+    void applyThreadReadState(false, true);
+  }, [thread.id]);
+
+  const toggleCurrentThreadRead = async () => {
+    if (busyAction) return;
+    setBusyAction('read_toggle');
+    setErrorBanner('');
+    try {
+      await applyThreadReadState(!isThreadUnreadState, false);
+    } finally {
+      setBusyAction(null);
+    }
+  };
 
   const customerContextQuery = useQuery({
     ...inboxCustomerContextQueryOptions(workspaceId, site.id, thread.id),
@@ -1577,17 +2209,18 @@ function MailThreadReader({
           <div className="mika-draft-focus-bar-meta">
             <span className="mika-draft-focus-bar-site">{site.domain}</span>
             <span
-              className="mika-gmail-product-chip"
-              style={
-                isTelegramThread
-                  ? thread.visibility === 'public_group'
-                    ? { background: '#fef3c7', color: '#92400e', fontWeight: 600 }
-                    : { background: '#eff6ff', color: '#1d4ed8', fontWeight: 600 }
-                  : { background: '#f1f5f9', color: '#475569', fontWeight: 550 }
-              }
+              className={`mika-gmail-product-chip mika-gmail-channel-chip ${channelChipToneClass(thread.channel, thread.visibility)}`}
             >
               {channelBadgeLabel(thread.channel, thread.visibility)}
             </span>
+            {discordChannelLabel && (
+              <span className="mika-gmail-product-chip mika-dc-context-chip">
+                {discordChannelLabel}
+              </span>
+            )}
+            {discordKind && (
+              <span className="mika-gmail-product-chip mika-dc-context-chip">{discordKind}</span>
+            )}
             <span style={{ fontSize: '0.8rem', color: '#475569' }}>{counterpartyDisplay}</span>
           </div>
           {onExitFocus && (
@@ -1604,6 +2237,23 @@ function MailThreadReader({
             <button type="button" className="mika-gmail-back-btn" onClick={onBack}>
               <ArrowLeftIcon size={16} />
               <span>Back</span>
+            </button>
+
+            <button
+              type="button"
+              className="mika-mail-quiet-action"
+              disabled={busyAction !== null}
+              onClick={() => void toggleCurrentThreadRead()}
+              title={
+                isThreadUnreadState ? 'Mark conversation as read' : 'Mark conversation as unread'
+              }
+            >
+              {isThreadUnreadState ? (
+                <EnvelopeSimpleOpenIcon size={14} aria-hidden="true" />
+              ) : (
+                <EnvelopeSimpleIcon size={14} aria-hidden="true" />
+              )}
+              <span>{isThreadUnreadState ? 'Mark read' : 'Mark unread'}</span>
             </button>
 
             {counterpartyEmail && (
@@ -1690,17 +2340,18 @@ function MailThreadReader({
             <div className="mika-gmail-subject-top">
               <h1>{thread.subject || '(no subject)'}</h1>
               <span
-                className="mika-gmail-product-chip"
-                style={
-                  isTelegramThread
-                    ? thread.visibility === 'public_group'
-                      ? { background: '#fef3c7', color: '#92400e', fontWeight: 600 }
-                      : { background: '#eff6ff', color: '#1d4ed8', fontWeight: 600 }
-                    : { background: '#f1f5f9', color: '#475569', fontWeight: 550 }
-                }
+                className={`mika-gmail-product-chip mika-gmail-channel-chip ${channelChipToneClass(thread.channel, thread.visibility)}`}
               >
                 {channelBadgeLabel(thread.channel, thread.visibility)}
               </span>
+              {discordChannelLabel && (
+                <span className="mika-gmail-product-chip mika-dc-context-chip">
+                  {discordChannelLabel}
+                </span>
+              )}
+              {discordKind && (
+                <span className="mika-gmail-product-chip mika-dc-context-chip">{discordKind}</span>
+              )}
               {counterpartyHandle && (
                 <span
                   className="mika-gmail-product-chip"
@@ -1709,9 +2360,14 @@ function MailThreadReader({
                   {counterpartyHandle}
                 </span>
               )}
-              <span className={`mika-gmail-thread-badge${needsApproval ? ' is-draft' : ''}`}>
-                {activeDraft ? draftApprovalLabel(activeDraft.approval_status) : 'Inbox'}
-              </span>
+              {threadStatusBadges(thread, needsApproval).map((badge) => (
+                <span key={badge.kind} className={`mika-gmail-state-chip is-${badge.kind}`}>
+                  {badge.kind === 'pending_approval' && activeDraft
+                    ? draftApprovalLabel(activeDraft.approval_status)
+                    : badge.label}
+                </span>
+              ))}
+              {isThreadUnreadState && <span className="mika-gmail-unread-chip">Unread</span>}
               {(() => {
                 const badge = classificationBadgeMeta(thread.classification, thread.status);
                 if (!badge) return null;
@@ -1923,6 +2579,68 @@ function MailThreadReader({
                       ) : null}
                     </div>
                   </div>
+                )}
+
+                {isTelegramThread && customerContext && (
+                  <>
+                    {(thread.visibility === 'public_group' ||
+                      Boolean(customerContext.moderation?.override) ||
+                      (customerContext.moderation?.actions?.length ?? 0) > 0) && (
+                      <TelegramModerationBar
+                        workspaceId={workspaceId}
+                        siteId={site.id}
+                        thread={thread}
+                        moderation={readTelegramModeration(customerContext.moderation)}
+                        onActionComplete={onRefresh}
+                      />
+                    )}
+                    {thread.visibility === 'public_group' &&
+                      (customerContext.recent_group_messages?.length ?? 0) > 0 && (
+                        <TelegramRecentGroupContextPanel
+                          messages={customerContext.recent_group_messages ?? []}
+                        />
+                      )}
+                    {(customerContext.related_tg_threads?.length ?? 0) > 0 && (
+                      <TelegramRelatedThreadsPanel
+                        threads={customerContext.related_tg_threads ?? []}
+                        onOpenThread={onOpenThread}
+                      />
+                    )}
+                  </>
+                )}
+
+                {isDiscordThread && customerContext && (
+                  <>
+                    {(() => {
+                      const discordMod = readDiscordModeration(customerContext.moderation);
+                      const showBar =
+                        thread.visibility === 'public_group' ||
+                        Boolean(discordMod.override) ||
+                        discordMod.actions.length > 0;
+                      return showBar ? (
+                        <DiscordModerationBar
+                          workspaceId={workspaceId}
+                          siteId={site.id}
+                          thread={thread}
+                          customerContext={customerContext}
+                          moderation={discordMod}
+                          onActionComplete={onRefresh}
+                        />
+                      ) : null;
+                    })()}
+                    {thread.visibility === 'public_group' &&
+                      (customerContext.recent_group_messages?.length ?? 0) > 0 && (
+                        <TelegramRecentGroupContextPanel
+                          messages={customerContext.recent_group_messages ?? []}
+                        />
+                      )}
+                    {(customerContext.related_discord_threads?.length ?? 0) > 0 && (
+                      <DiscordRelatedThreadsPanel
+                        threads={customerContext.related_discord_threads ?? []}
+                        onOpenThread={onOpenThread}
+                      />
+                    )}
+                  </>
                 )}
 
                 {isTelegramThread && customerContext && customerContext.tg_verified === false && (
@@ -2165,8 +2883,12 @@ function MailThreadReader({
                                 color: '#0f172a',
                               }}
                             >
-                              {rt.channel === 'telegram' ? 'TG' : 'Mail'} #{rt.id}:{' '}
-                              {rt.subject || '(no subject)'} ({rt.status})
+                              {rt.channel === 'discord'
+                                ? 'Discord'
+                                : rt.channel === 'telegram'
+                                  ? 'TG'
+                                  : 'Mail'}{' '}
+                              #{rt.id}: {rt.subject || '(no subject)'} ({rt.status})
                             </span>
                           ))}
                         </div>
@@ -2174,159 +2896,165 @@ function MailThreadReader({
                     </div>
                   )}
 
-                {dossier && !(isTelegramThread && customerContext?.tg_verified === false) && (
-                  <div
-                    style={{
-                      marginTop: 12,
-                      padding: '12px 16px',
-                      borderRadius: 12,
-                      background: '#f8fafc',
-                      border: '1px solid rgba(15, 23, 42, 0.06)',
-                      display: 'flex',
-                      flexDirection: 'column',
-                      gap: 8,
-                      fontSize: '0.78rem',
-                      color: '#334155',
-                    }}
-                  >
+                {dossier &&
+                  !(isTelegramThread && customerContext?.tg_verified === false) &&
+                  !(isDiscordThread && customerContext?.discord_verified === false) && (
                     <div
                       style={{
+                        marginTop: 12,
+                        padding: '12px 16px',
+                        borderRadius: 12,
+                        background: '#f8fafc',
+                        border: '1px solid rgba(15, 23, 42, 0.06)',
                         display: 'flex',
-                        flexWrap: 'wrap',
-                        alignItems: 'center',
-                        gap: '8px 16px',
+                        flexDirection: 'column',
+                        gap: 8,
+                        fontSize: '0.78rem',
+                        color: '#334155',
                       }}
                     >
-                      <strong style={{ color: '#0f172a', fontWeight: 600 }}>
-                        Customer 360 · {dossier.email}
-                      </strong>
-                      <span
+                      <div
                         style={{
-                          padding: '2px 8px',
-                          borderRadius: 999,
-                          background:
-                            dossier.revenue.netRevenueCents > 0 ? '#ecfdf5' : 'rgba(15,23,42,0.05)',
-                          color: dossier.revenue.netRevenueCents > 0 ? '#047857' : '#475569',
-                          fontWeight: 600,
+                          display: 'flex',
+                          flexWrap: 'wrap',
+                          alignItems: 'center',
+                          gap: '8px 16px',
                         }}
                       >
-                        LTV ${(dossier.revenue.netRevenueCents / 100).toFixed(2)} (
-                        {dossier.revenue.chargeCount} charges
-                        {dossier.revenue.refundedCents > 0
-                          ? ` · refunded $${(dossier.revenue.refundedCents / 100).toFixed(2)}`
-                          : ''}
-                        )
-                      </span>
-                      {dossier.revenue.subscription && (
+                        <strong style={{ color: '#0f172a', fontWeight: 600 }}>
+                          Customer 360 · {dossier.email}
+                        </strong>
                         <span
                           style={{
                             padding: '2px 8px',
                             borderRadius: 999,
-                            background: '#eff6ff',
-                            color: '#1d4ed8',
-                            fontWeight: 500,
+                            background:
+                              dossier.revenue.netRevenueCents > 0
+                                ? '#ecfdf5'
+                                : 'rgba(15,23,42,0.05)',
+                            color: dossier.revenue.netRevenueCents > 0 ? '#047857' : '#475569',
+                            fontWeight: 600,
                           }}
                         >
-                          Subscription: {dossier.revenue.subscription.status}
+                          LTV ${(dossier.revenue.netRevenueCents / 100).toFixed(2)} (
+                          {dossier.revenue.chargeCount} charges
+                          {dossier.revenue.refundedCents > 0
+                            ? ` · refunded $${(dossier.revenue.refundedCents / 100).toFixed(2)}`
+                            : ''}
+                          )
                         </span>
-                      )}
-                      <span>
-                        {dossier.analytics.totalSessions} sessions ·{' '}
-                        {dossier.analytics.totalPageViews} pageviews
-                      </span>
-                      {(dossier.analytics.country || dossier.analytics.device) && (
-                        <span style={{ color: '#64748b' }}>
-                          {[
-                            dossier.analytics.city,
-                            dossier.analytics.country,
-                            dossier.analytics.device,
-                          ]
-                            .filter(Boolean)
-                            .join(' · ')}
-                        </span>
-                      )}
-                      {(dossier.analytics.acquisition.utmSource ||
-                        dossier.analytics.acquisition.referrerDomain) && (
-                        <span style={{ color: '#64748b' }}>
-                          Source:{' '}
-                          {dossier.analytics.acquisition.utmSource ||
-                            dossier.analytics.acquisition.referrerDomain}
-                        </span>
-                      )}
-                    </div>
-
-                    {dossier.analytics.recentPages.length > 0 && (
-                      <div
-                        style={{
-                          display: 'flex',
-                          flexWrap: 'wrap',
-                          alignItems: 'center',
-                          gap: 6,
-                        }}
-                      >
-                        <span style={{ color: '#64748b', fontSize: '0.73rem' }}>Recent pages:</span>
-                        {dossier.analytics.recentPages.slice(0, 6).map((p, idx) => (
-                          <code
-                            key={`${p.pathname}-${idx}`}
-                            style={{
-                              padding: '1px 6px',
-                              borderRadius: 6,
-                              background: '#ffffff',
-                              border: '1px solid rgba(15, 23, 42, 0.07)',
-                              fontSize: '0.72rem',
-                              color: '#334155',
-                            }}
-                          >
-                            {p.pathname}
-                          </code>
-                        ))}
-                      </div>
-                    )}
-
-                    {(dossier.relatedThreads.length > 0 || dossier.linkedTasks.length > 0) && (
-                      <div
-                        style={{
-                          display: 'flex',
-                          flexWrap: 'wrap',
-                          alignItems: 'center',
-                          gap: 8,
-                        }}
-                      >
-                        {dossier.relatedThreads.map((rt) => (
+                        {dossier.revenue.subscription && (
                           <span
-                            key={rt.id}
                             style={{
                               padding: '2px 8px',
-                              borderRadius: 6,
-                              background: '#ffffff',
-                              border: '1px solid rgba(15, 23, 42, 0.08)',
-                              fontSize: '0.73rem',
-                              color: '#0f172a',
-                            }}
-                          >
-                            Mail #{rt.id}: {rt.subject || '(no subject)'} ({rt.status})
-                          </span>
-                        ))}
-                        {dossier.linkedTasks.map((lt) => (
-                          <span
-                            key={lt.uid}
-                            style={{
-                              padding: '2px 8px',
-                              borderRadius: 6,
-                              background: '#fef3c7',
-                              color: '#92400e',
-                              fontSize: '0.73rem',
+                              borderRadius: 999,
+                              background: '#eff6ff',
+                              color: '#1d4ed8',
                               fontWeight: 500,
                             }}
                           >
-                            {lt.taskKey ? `${lt.taskKey} · ` : 'Task · '}
-                            {lt.title} ({lt.status})
+                            Subscription: {dossier.revenue.subscription.status}
                           </span>
-                        ))}
+                        )}
+                        <span>
+                          {dossier.analytics.totalSessions} sessions ·{' '}
+                          {dossier.analytics.totalPageViews} pageviews
+                        </span>
+                        {(dossier.analytics.country || dossier.analytics.device) && (
+                          <span style={{ color: '#64748b' }}>
+                            {[
+                              dossier.analytics.city,
+                              dossier.analytics.country,
+                              dossier.analytics.device,
+                            ]
+                              .filter(Boolean)
+                              .join(' · ')}
+                          </span>
+                        )}
+                        {(dossier.analytics.acquisition.utmSource ||
+                          dossier.analytics.acquisition.referrerDomain) && (
+                          <span style={{ color: '#64748b' }}>
+                            Source:{' '}
+                            {dossier.analytics.acquisition.utmSource ||
+                              dossier.analytics.acquisition.referrerDomain}
+                          </span>
+                        )}
                       </div>
-                    )}
-                  </div>
-                )}
+
+                      {dossier.analytics.recentPages.length > 0 && (
+                        <div
+                          style={{
+                            display: 'flex',
+                            flexWrap: 'wrap',
+                            alignItems: 'center',
+                            gap: 6,
+                          }}
+                        >
+                          <span style={{ color: '#64748b', fontSize: '0.73rem' }}>
+                            Recent pages:
+                          </span>
+                          {dossier.analytics.recentPages.slice(0, 6).map((p, idx) => (
+                            <code
+                              key={`${p.pathname}-${idx}`}
+                              style={{
+                                padding: '1px 6px',
+                                borderRadius: 6,
+                                background: '#ffffff',
+                                border: '1px solid rgba(15, 23, 42, 0.07)',
+                                fontSize: '0.72rem',
+                                color: '#334155',
+                              }}
+                            >
+                              {p.pathname}
+                            </code>
+                          ))}
+                        </div>
+                      )}
+
+                      {(dossier.relatedThreads.length > 0 || dossier.linkedTasks.length > 0) && (
+                        <div
+                          style={{
+                            display: 'flex',
+                            flexWrap: 'wrap',
+                            alignItems: 'center',
+                            gap: 8,
+                          }}
+                        >
+                          {dossier.relatedThreads.map((rt) => (
+                            <span
+                              key={rt.id}
+                              style={{
+                                padding: '2px 8px',
+                                borderRadius: 6,
+                                background: '#ffffff',
+                                border: '1px solid rgba(15, 23, 42, 0.08)',
+                                fontSize: '0.73rem',
+                                color: '#0f172a',
+                              }}
+                            >
+                              Mail #{rt.id}: {rt.subject || '(no subject)'} ({rt.status})
+                            </span>
+                          ))}
+                          {dossier.linkedTasks.map((lt) => (
+                            <span
+                              key={lt.uid}
+                              style={{
+                                padding: '2px 8px',
+                                borderRadius: 6,
+                                background: '#fef3c7',
+                                color: '#92400e',
+                                fontSize: '0.73rem',
+                                fontWeight: 500,
+                              }}
+                            >
+                              {lt.taskKey ? `${lt.taskKey} · ` : 'Task · '}
+                              {lt.title} ({lt.status})
+                            </span>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  )}
               </>
             )}
           </div>
@@ -2696,6 +3424,171 @@ function MailThreadReader({
   );
 }
 
+const SAFE_PREVIEW_IMAGE_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp', 'image/gif']);
+
+const TG_IMAGE_PLACEHOLDER_LINES = new Set([
+  '[Photo/screenshot attached]',
+  '[Image file attached]',
+]);
+
+function stripTelegramImagePlaceholders(text: string): string {
+  return text
+    .split('\n')
+    .filter((line) => !TG_IMAGE_PLACEHOLDER_LINES.has(line.trim()))
+    .join('\n')
+    .trim();
+}
+
+type LightboxImageItem = {
+  src: string;
+  downloadUrl: string;
+  alt: string;
+  filename: string;
+};
+
+function AttachmentImageLightbox({
+  images,
+  activeIndex,
+  onChangeIndex,
+  onClose,
+}: {
+  images: LightboxImageItem[];
+  activeIndex: number | null;
+  onChangeIndex: (index: number) => void;
+  onClose: () => void;
+}) {
+  const [zoomed, setZoomed] = useState(false);
+  const closeBtnRef = useRef<HTMLButtonElement | null>(null);
+  const isOpen = activeIndex !== null;
+
+  useEffect(() => {
+    setZoomed(false);
+  }, [activeIndex]);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const previousFocus =
+      document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    closeBtnRef.current?.focus();
+    return () => {
+      previousFocus?.focus();
+    };
+  }, [isOpen]);
+
+  useEffect(() => {
+    if (activeIndex === null) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        onClose();
+      } else if (event.key === 'ArrowLeft' && images.length > 1) {
+        onChangeIndex((activeIndex - 1 + images.length) % images.length);
+      } else if (event.key === 'ArrowRight' && images.length > 1) {
+        onChangeIndex((activeIndex + 1) % images.length);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [activeIndex, images.length, onChangeIndex, onClose]);
+
+  if (activeIndex === null) return null;
+  const current = images[activeIndex];
+  if (!current) return null;
+
+  return createPortal(
+    <div
+      className="mika-lightbox-backdrop"
+      role="dialog"
+      aria-modal="true"
+      aria-label={current.alt}
+      onClick={onClose}
+    >
+      <div className="mika-lightbox-bar" onClick={(e) => e.stopPropagation()}>
+        <div className="mika-lightbox-meta">
+          <span className="mika-lightbox-filename" title={current.filename}>
+            {current.filename}
+          </span>
+          {images.length > 1 && (
+            <span className="mika-lightbox-counter">
+              {activeIndex + 1} / {images.length}
+            </span>
+          )}
+        </div>
+        <div className="mika-lightbox-actions">
+          <a
+            href={current.src}
+            target="_blank"
+            rel="noreferrer"
+            className="mika-lightbox-action"
+            aria-label="Open image in new tab"
+            title="Open image in new tab"
+          >
+            <ArrowSquareOutIcon size={16} />
+          </a>
+          <a
+            href={current.downloadUrl}
+            download={current.filename}
+            className="mika-lightbox-action"
+            aria-label="Download image"
+            title="Download image"
+          >
+            <DownloadSimpleIcon size={16} />
+          </a>
+          <button
+            ref={closeBtnRef}
+            type="button"
+            className="mika-lightbox-action"
+            aria-label="Close image preview"
+            title="Close image preview"
+            onClick={onClose}
+          >
+            <XIcon size={16} />
+          </button>
+        </div>
+      </div>
+
+      {images.length > 1 && (
+        <>
+          <button
+            type="button"
+            className="mika-lightbox-nav is-prev"
+            aria-label="Previous image"
+            onClick={(e) => {
+              e.stopPropagation();
+              onChangeIndex((activeIndex - 1 + images.length) % images.length);
+            }}
+          >
+            <CaretLeftIcon size={20} />
+          </button>
+          <button
+            type="button"
+            className="mika-lightbox-nav is-next"
+            aria-label="Next image"
+            onClick={(e) => {
+              e.stopPropagation();
+              onChangeIndex((activeIndex + 1) % images.length);
+            }}
+          >
+            <CaretRightIcon size={20} />
+          </button>
+        </>
+      )}
+
+      <div className={zoomed ? 'mika-lightbox-stage is-zoomed' : 'mika-lightbox-stage'}>
+        <img
+          src={current.src}
+          alt={current.alt}
+          className={zoomed ? 'mika-lightbox-img is-zoomed' : 'mika-lightbox-img'}
+          onClick={(e) => {
+            e.stopPropagation();
+            setZoomed((prev) => !prev);
+          }}
+        />
+      </div>
+    </div>,
+    document.body,
+  );
+}
+
 /* ─── Editorial Message Block ────────────────────────────────────────── */
 
 function MailMessageItem({
@@ -2713,6 +3606,7 @@ function MailMessageItem({
   threadVisibility?: InboxThread['visibility'];
   message: InboxMessage;
 }) {
+  const [lightboxIndex, setLightboxIndex] = useState<number | null>(null);
   const isMikaOutbound = message.direction === 'outbound';
   const bodyQuery = useQuery({
     ...inboxMessageBodyQueryOptions(workspaceId, siteId, message.id),
@@ -2738,13 +3632,19 @@ function MailMessageItem({
   const toTarget =
     message.to_emails.length > 0
       ? message.to_emails.join(', ')
-      : threadChannel === 'telegram'
-        ? threadVisibility === 'public_group'
-          ? 'Telegram public group'
-          : 'Telegram DM'
-        : isMikaOutbound
-          ? 'customer'
-          : `support@${siteDomain}`;
+      : threadChannel === 'discord'
+        ? threadVisibility === 'private'
+          ? 'Discord private ticket'
+          : 'Discord channel'
+        : threadChannel === 'telegram'
+          ? threadVisibility === 'public_group'
+            ? 'Telegram public group'
+            : 'Telegram DM'
+          : threadChannel === 'web_widget'
+            ? 'Web Widget'
+            : isMikaOutbound
+              ? 'customer'
+              : `support@${siteDomain}`;
   const quoted = message.channel_meta?.quoted_context ?? null;
 
   return (
@@ -2795,33 +3695,144 @@ function MailMessageItem({
         {bodyQuery.isPending && (
           <p className="mika-mail-msg-snippet">{message.snippet || 'Loading…'}</p>
         )}
-        {body && (
-          <>
-            {body.html ? (
-              <EmailHtmlFrame html={body.html} />
-            ) : (
-              <div className="mika-mail-msg-plaintext">
-                {body.text || message.snippet || '(empty message)'}
-              </div>
-            )}
-            {body.attachments.length > 0 && (
-              <div className="mika-mail-attachments">
-                {body.attachments.map((att, idx) => (
-                  <a
-                    key={`${att.filename ?? 'attachment'}-${idx}`}
-                    href={`/api/sites/${siteId}/inbox/messages/${message.id}/attachments/${idx}`}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="mika-mail-attachment-chip"
+        {body &&
+          (() => {
+            const indexed = body.attachments.map((att, idx) => ({ att, idx }));
+            const imageAttachments = indexed.filter(
+              ({ att }) =>
+                !att.attachment_error &&
+                att.content_type !== null &&
+                SAFE_PREVIEW_IMAGE_TYPES.has(att.content_type.toLowerCase()),
+            );
+            const otherAttachments = indexed.filter(
+              ({ att }) =>
+                Boolean(att.attachment_error) ||
+                att.content_type === null ||
+                !SAFE_PREVIEW_IMAGE_TYPES.has(att.content_type.toLowerCase()),
+            );
+            const lightboxImages: LightboxImageItem[] = imageAttachments.map(({ att, idx }) => {
+              const downloadUrl = `/api/sites/${siteId}/inbox/messages/${message.id}/attachments/${idx}`;
+              const label = att.filename || `attachment-${idx + 1}`;
+              return {
+                src: `${downloadUrl}?inline=1`,
+                downloadUrl,
+                alt: label,
+                filename: label,
+              };
+            });
+            const rawPlainText = body.text || message.snippet || '';
+            const plainText =
+              !body.html && threadChannel === 'telegram' && imageAttachments.length > 0
+                ? stripTelegramImagePlaceholders(rawPlainText)
+                : rawPlainText;
+            const showPlainText =
+              !body.html && (plainText.length > 0 || imageAttachments.length === 0);
+
+            return (
+              <>
+                {body.html ? (
+                  <EmailHtmlFrame html={body.html} />
+                ) : (
+                  showPlainText && (
+                    <div className="mika-mail-msg-plaintext">{plainText || '(empty message)'}</div>
+                  )
+                )}
+                {body.attachments.length > 0 && (
+                  <div
+                    className={
+                      !body.html && !showPlainText
+                        ? 'mika-mail-attachments-group is-flush'
+                        : 'mika-mail-attachments-group'
+                    }
                   >
-                    <PaperclipIcon size={12} />
-                    <span>{att.filename || `attachment-${idx + 1}`}</span>
-                  </a>
-                ))}
-              </div>
-            )}
-          </>
-        )}
+                    {imageAttachments.length > 0 && (
+                      <div className="mika-mail-attachment-images">
+                        {imageAttachments.map(({ att, idx }, imgPos) => {
+                          const downloadUrl = `/api/sites/${siteId}/inbox/messages/${message.id}/attachments/${idx}`;
+                          const label = att.filename || `attachment-${idx + 1}`;
+                          return (
+                            <button
+                              key={`${label}-${idx}`}
+                              type="button"
+                              className="mika-mail-attachment-image-btn"
+                              aria-label={`Preview ${label}`}
+                              onClick={() => setLightboxIndex(imgPos)}
+                            >
+                              <img
+                                src={`${downloadUrl}?inline=1`}
+                                alt={label}
+                                loading="lazy"
+                                className="mika-mail-attachment-thumb"
+                              />
+                            </button>
+                          );
+                        })}
+                      </div>
+                    )}
+                    {otherAttachments.length > 0 && (
+                      <div className="mika-mail-attachments">
+                        {otherAttachments.map(({ att, idx }) => {
+                          const label = att.filename || `attachment-${idx + 1}`;
+                          const downloadUrl = `/api/sites/${siteId}/inbox/messages/${message.id}/attachments/${idx}`;
+                          if (att.attachment_error) {
+                            if (att.downloadable === true) {
+                              const actionLabel =
+                                att.attachment_error === 'oversized' ? 'download' : 'retry';
+                              return (
+                                <a
+                                  key={`${label}-${idx}`}
+                                  href={downloadUrl}
+                                  target="_blank"
+                                  rel="noreferrer"
+                                  className="mika-mail-attachment-chip"
+                                >
+                                  <PaperclipIcon size={12} />
+                                  <span>
+                                    {label} ({actionLabel})
+                                  </span>
+                                </a>
+                              );
+                            }
+                            const errorLabel =
+                              att.attachment_error === 'oversized' ? 'too large' : 'unavailable';
+                            return (
+                              <span
+                                key={`${label}-${idx}`}
+                                className="mika-mail-attachment-chip is-unavailable"
+                              >
+                                <PaperclipIcon size={12} />
+                                <span>
+                                  {label} ({errorLabel})
+                                </span>
+                              </span>
+                            );
+                          }
+                          return (
+                            <a
+                              key={`${label}-${idx}`}
+                              href={downloadUrl}
+                              target="_blank"
+                              rel="noreferrer"
+                              className="mika-mail-attachment-chip"
+                            >
+                              <PaperclipIcon size={12} />
+                              <span>{label}</span>
+                            </a>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
+                )}
+                <AttachmentImageLightbox
+                  images={lightboxImages}
+                  activeIndex={lightboxIndex}
+                  onChangeIndex={setLightboxIndex}
+                  onClose={() => setLightboxIndex(null)}
+                />
+              </>
+            );
+          })()}
       </div>
     </article>
   );
@@ -3105,7 +4116,794 @@ export function MailboxDomainModal({
   );
 }
 
+/* ─── Telegram Moderation Bar & Context Panels (Phase 2) ────────────── */
+
+type ManualModerationAction = 'trust' | 'unmute' | 'delete_and_mute' | 'ban';
+
+function moderationActionToneClass(action: string, status: string): string {
+  if (status === 'failed') return 'is-failed';
+  if (status === 'reverted') return 'is-reverted';
+  if (action === 'manual_trust' || action === 'manual_unmute') return 'is-trusted';
+  if (
+    action === 'delete_and_restrict_24h' ||
+    action === 'manual_delete_mute' ||
+    action === 'manual_ban'
+  ) {
+    return 'is-blocked';
+  }
+  if (action === 'flagged_review' || action === 'delete_pii_notice') return 'is-warn';
+  return 'is-neutral';
+}
+
+function TelegramModerationBar({
+  workspaceId,
+  siteId,
+  thread,
+  moderation,
+  onActionComplete,
+}: {
+  workspaceId: string;
+  siteId: number;
+  thread: InboxThread;
+  moderation: TelegramModerationContext;
+  onActionComplete: () => void;
+}) {
+  const queryClient = useQueryClient();
+  const [confirmingAction, setConfirmingAction] = useState<'delete_and_mute' | 'ban' | null>(null);
+  const [showHistory, setShowHistory] = useState(false);
+  const [receipt, setReceipt] = useState<{ text: string; tone: 'ok' | 'warn' } | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
+
+  const isPublicGroup = thread.visibility === 'public_group';
+  const canModerateGroupChat =
+    isPublicGroup &&
+    typeof thread.tg_chat_id === 'number' &&
+    thread.tg_chat_id < 0 &&
+    typeof thread.tg_user_id === 'number' &&
+    thread.tg_user_id > 0;
+  const canTrust = typeof thread.tg_user_id === 'number' && thread.tg_user_id > 0;
+
+  const actions = moderation.actions ?? [];
+  const latestAction =
+    isPublicGroup && typeof thread.tg_chat_id === 'number'
+      ? (actions.find((a) => a.chat_id === thread.tg_chat_id) ?? actions[0] ?? null)
+      : (actions[0] ?? null);
+  const latestActionIsOtherChat = Boolean(
+    isPublicGroup &&
+    latestAction &&
+    typeof thread.tg_chat_id === 'number' &&
+    latestAction.chat_id !== thread.tg_chat_id,
+  );
+  const latestRevertActionId = findLatestRevertableRestrictActionId(actions, thread.tg_chat_id);
+  const override = moderation.override;
+
+  const runModeration = useMutation({
+    mutationFn: async (action: ManualModerationAction) => {
+      const payload: Record<string, unknown> = {
+        action,
+        thread_id: thread.id,
+      };
+      if (action === 'unmute' && latestRevertActionId != null) {
+        payload.revert_action_id = latestRevertActionId;
+      }
+      const res = await fetch(`/api/sites/${siteId}/telegram/moderation/actions`, {
+        method: 'POST',
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+      return readJson<{
+        ok: boolean;
+        action?: TelegramModerationActionItem | null;
+        warnings?: string[];
+      }>(res);
+    },
+    onMutate: () => {
+      setActionError(null);
+      setReceipt(null);
+    },
+    onSuccess: async (data, action) => {
+      setConfirmingAction(null);
+      setReceipt(formatModerationActionReceipt(action, data));
+      await Promise.all([
+        queryClient.invalidateQueries({
+          queryKey: inboxCustomerContextQueryOptions(workspaceId, siteId, thread.id).queryKey,
+        }),
+        queryClient.invalidateQueries({ queryKey: ['workspace', workspaceId, 'inbox'] }),
+      ]);
+      onActionComplete();
+    },
+    onError: (err) => {
+      setConfirmingAction(null);
+      setActionError(err instanceof Error ? err.message : 'Moderation action failed.');
+    },
+  });
+
+  const busy = runModeration.isPending;
+
+  return (
+    <section className="mika-tg-mod-bar" aria-label="Telegram moderation">
+      <div className="mika-tg-mod-head">
+        <div className="mika-tg-mod-badges">
+          <span className="mika-tg-mod-title">
+            {isPublicGroup ? 'Group moderation' : 'Moderation'}
+          </span>
+          {override && (
+            <span
+              className={`mika-tg-mod-badge ${override.override === 'trusted' ? 'is-trusted' : 'is-blocked'}`}
+              title={override.reason ?? undefined}
+            >
+              {override.override === 'trusted' ? 'Trusted' : 'Blocked'}
+            </span>
+          )}
+          {latestAction && (
+            <span
+              className={`mika-tg-mod-badge ${moderationActionToneClass(latestAction.action, latestAction.status)}`}
+              title={latestAction.reason ?? undefined}
+            >
+              <span>
+                {telegramModerationActionLabel(
+                  latestAction.action,
+                  latestAction.status,
+                  latestAction.deleted_message_ids.length,
+                )}
+              </span>
+              {latestActionIsOtherChat ? ' · other chat' : ''}
+              {latestAction.status !== 'applied' ? ` · ${latestAction.status}` : ''}
+              {latestAction.decision_intent
+                ? ` · ${latestAction.decision_intent}${
+                    typeof latestAction.decision_confidence === 'number'
+                      ? ` (${Math.round(latestAction.decision_confidence * 100)}%)`
+                      : ''
+                  }`
+                : ''}
+            </span>
+          )}
+        </div>
+
+        <div className="mika-tg-mod-actions">
+          {confirmingAction ? (
+            <>
+              <span className="mika-tg-mod-confirm-label">
+                {confirmingAction === 'ban'
+                  ? 'Ban user permanently?'
+                  : 'Delete recent msgs & mute 24h?'}
+              </span>
+              <button
+                type="button"
+                className="mika-tg-mod-btn is-danger"
+                disabled={busy}
+                onClick={() => runModeration.mutate(confirmingAction)}
+              >
+                {busy
+                  ? 'Applying…'
+                  : confirmingAction === 'ban'
+                    ? 'Confirm ban'
+                    : 'Confirm mute 24h'}
+              </button>
+              <button
+                type="button"
+                className="mika-tg-mod-btn"
+                disabled={busy}
+                onClick={() => setConfirmingAction(null)}
+              >
+                Cancel
+              </button>
+            </>
+          ) : (
+            <>
+              {canTrust && (
+                <button
+                  type="button"
+                  className="mika-tg-mod-btn"
+                  disabled={busy || override?.override === 'trusted'}
+                  onClick={() => runModeration.mutate('trust')}
+                >
+                  {override?.override === 'trusted' ? 'Trusted' : 'Trust'}
+                </button>
+              )}
+              {canModerateGroupChat && (
+                <>
+                  <button
+                    type="button"
+                    className="mika-tg-mod-btn"
+                    disabled={busy}
+                    onClick={() => runModeration.mutate('unmute')}
+                  >
+                    Unmute
+                  </button>
+                  <button
+                    type="button"
+                    className="mika-tg-mod-btn is-warn"
+                    disabled={busy}
+                    onClick={() => setConfirmingAction('delete_and_mute')}
+                  >
+                    Delete &amp; Mute 24h
+                  </button>
+                  <button
+                    type="button"
+                    className="mika-tg-mod-btn is-danger"
+                    disabled={busy}
+                    onClick={() => setConfirmingAction('ban')}
+                  >
+                    Ban
+                  </button>
+                </>
+              )}
+              {actions.length > 0 && (
+                <button
+                  type="button"
+                  className="mika-tg-mod-toggle"
+                  onClick={() => setShowHistory((prev) => !prev)}
+                  aria-expanded={showHistory}
+                >
+                  <span>History ({actions.length})</span>
+                  <CaretDownIcon
+                    size={12}
+                    className={`mika-tg-mod-caret${showHistory ? ' is-open' : ''}`}
+                    aria-hidden="true"
+                  />
+                </button>
+              )}
+            </>
+          )}
+        </div>
+      </div>
+
+      {receipt && (
+        <div
+          className={`mika-tg-mod-feedback ${receipt.tone === 'warn' ? 'is-warn' : 'is-ok'}`}
+          role="status"
+        >
+          {receipt.text}
+        </div>
+      )}
+      {actionError && (
+        <div className="mika-tg-mod-feedback is-error" role="alert">
+          {actionError}
+        </div>
+      )}
+
+      {showHistory && actions.length > 0 && (
+        <ul className="mika-tg-mod-audit">
+          {actions.map((item) => (
+            <li key={item.id} className="mika-tg-mod-audit-row">
+              <div className="mika-tg-mod-audit-main">
+                <span className="mika-tg-mod-kind">{telegramModerationKindLabel(item.kind)}</span>
+                <span
+                  className={`mika-tg-mod-badge ${moderationActionToneClass(item.action, item.status)}`}
+                >
+                  {telegramModerationActionLabel(
+                    item.action,
+                    item.status,
+                    item.deleted_message_ids.length,
+                  )}
+                </span>
+                <span className="mika-tg-mod-status">{item.status}</span>
+                {item.decision_intent && (
+                  <span className="mika-tg-mod-meta">
+                    {item.decision_intent}
+                    {typeof item.decision_confidence === 'number'
+                      ? ` (${Math.round(item.decision_confidence * 100)}%)`
+                      : ''}
+                  </span>
+                )}
+                {item.deleted_message_ids.length > 0 && (
+                  <span className="mika-tg-mod-meta">
+                    deleted {item.deleted_message_ids.length} msg
+                    {item.deleted_message_ids.length === 1 ? '' : 's'}
+                  </span>
+                )}
+                {item.reason && <span className="mika-tg-mod-reason">{item.reason}</span>}
+              </div>
+              <div className="mika-tg-mod-audit-side">
+                <span>{item.actor_email || 'auto'}</span>
+                <span>{formatDateTime(item.created_at)}</span>
+                {item.reverted_at && (
+                  <span>reverted by {item.reverted_by_email || 'operator'}</span>
+                )}
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}
+
+function TelegramRecentGroupContextPanel({
+  messages,
+}: {
+  messages: ReadonlyArray<TelegramRecentGroupMessage>;
+}) {
+  const [expanded, setExpanded] = useState(false);
+
+  return (
+    <section className="mika-tg-context-panel" aria-label="Recent group messages">
+      <button
+        type="button"
+        className="mika-tg-context-header"
+        onClick={() => setExpanded((prev) => !prev)}
+        aria-expanded={expanded}
+      >
+        <span>Recent group context · {messages.length}</span>
+        <CaretDownIcon
+          size={12}
+          className={`mika-tg-mod-caret${expanded ? ' is-open' : ''}`}
+          aria-hidden="true"
+        />
+      </button>
+      {expanded && (
+        <ul className="mika-tg-group-msg-list">
+          {messages.map((msg) => (
+            <li
+              key={msg.id}
+              className={`mika-tg-group-msg-row${msg.is_current_thread ? ' is-current' : ''}`}
+            >
+              <div className="mika-tg-group-msg-meta">
+                <strong>
+                  {msg.sender_handle || (msg.direction === 'outbound' ? 'Bot / Team' : 'User')}
+                </strong>
+                {msg.is_current_thread && <span className="mika-tg-mod-kind">This thread</span>}
+                <span>{formatDateTime(msg.received_at)}</span>
+              </div>
+              <p className="mika-tg-group-msg-body">
+                {truncateModerationSnippet(msg.body_text, 220)}
+              </p>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}
+
+function TelegramRelatedThreadsPanel({
+  threads,
+  onOpenThread,
+}: {
+  threads: ReadonlyArray<TelegramRelatedThread>;
+  onOpenThread?: (threadId: number) => void;
+}) {
+  return (
+    <section className="mika-tg-context-panel" aria-label="Related Telegram threads">
+      <div className="mika-tg-related-head">Related Telegram threads · {threads.length}</div>
+      <div className="mika-tg-related-list">
+        {threads.map((rt) => {
+          const isSpam = rt.status === 'spam' || rt.classification === 'spam';
+          const badge = isSpam ? 'Spam' : statusLabel(rt.status as InboxStatus);
+          return (
+            <button
+              key={rt.id}
+              type="button"
+              className="mika-tg-related-item"
+              disabled={!onOpenThread}
+              onClick={() => onOpenThread?.(rt.id)}
+            >
+              <span className="mika-tg-related-id">#{rt.id}</span>
+              <span className="mika-tg-mod-kind">
+                {channelBadgeLabel('telegram', rt.visibility as InboxVisibility)}
+              </span>
+              <span className={`mika-tg-mod-badge ${isSpam ? 'is-blocked' : 'is-neutral'}`}>
+                {badge}
+              </span>
+              <span className="mika-tg-related-time">{formatGmailDate(rt.last_message_at)}</span>
+            </button>
+          );
+        })}
+      </div>
+    </section>
+  );
+}
+
+/* ─── Discord Moderation Bar & Related Threads (Phase D2) ───────────── */
+
+type ManualDiscordModerationAction =
+  | 'trust'
+  | 'unmute'
+  | 'delete_and_mute'
+  | 'delete_thread'
+  | 'ban';
+
+function readTelegramModeration(
+  mod: InboxCustomerContext['moderation'],
+): TelegramModerationContext {
+  if (!mod) return { override: null, actions: [] };
+  return {
+    override: mod.override,
+    actions: mod.actions.filter((a): a is TelegramModerationActionItem => 'chat_id' in a),
+  };
+}
+
+function readDiscordModeration(mod: InboxCustomerContext['moderation']): DiscordModerationContext {
+  if (!mod) return { override: null, actions: [] };
+  return {
+    override: mod.override,
+    actions: mod.actions.filter((a): a is DiscordModerationActionItem => 'guild_id' in a),
+  };
+}
+
+function discordModerationActionToneClass(action: string, status: string): string {
+  if (status === 'failed') return 'is-failed';
+  if (status === 'reverted') return 'is-reverted';
+  if (action === 'manual_trust' || action === 'manual_unmute') return 'is-trusted';
+  if (
+    action === 'delete_and_timeout_24h' ||
+    action === 'delete_thread_and_timeout_24h' ||
+    action === 'manual_delete_timeout' ||
+    action === 'manual_delete_thread' ||
+    action === 'manual_ban'
+  ) {
+    return 'is-blocked';
+  }
+  if (action === 'flagged_review' || action === 'delete_pii_notice') return 'is-warn';
+  return 'is-neutral';
+}
+
+function DiscordModerationBar({
+  workspaceId,
+  siteId,
+  thread,
+  customerContext,
+  moderation,
+  onActionComplete,
+}: {
+  workspaceId: string;
+  siteId: number;
+  thread: InboxThread;
+  customerContext: InboxCustomerContext;
+  moderation: DiscordModerationContext;
+  onActionComplete: () => void;
+}) {
+  const queryClient = useQueryClient();
+  const [confirmingAction, setConfirmingAction] = useState<
+    'delete_and_mute' | 'delete_thread' | 'ban' | null
+  >(null);
+  const [showHistory, setShowHistory] = useState(false);
+  const [receipt, setReceipt] = useState<{ text: string; tone: 'ok' | 'warn' } | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
+
+  const ctx = thread.channel_context_json ?? null;
+  const guildId = ctx?.guild_id?.trim() || null;
+  const channelId = ctx?.channel_id?.trim() || null;
+  const externalThreadId = ctx?.thread_id?.trim() || null;
+  const isDiscordThreadChannel = ctx?.is_thread === true && Boolean(externalThreadId);
+  const isPublicGroup = thread.visibility === 'public_group';
+  const discordUserId =
+    customerContext.discord_user_id?.trim() || thread.external_sender_id?.trim() || null;
+  const discordUsername =
+    customerContext.discord_username?.trim() || thread.external_sender_handle?.trim() || null;
+
+  const canTrust = Boolean(discordUserId);
+  const canModeratePublicChannel = Boolean(isPublicGroup && guildId && channelId && discordUserId);
+  const canDeleteThread = Boolean(canModeratePublicChannel && isDiscordThreadChannel);
+
+  const actions = moderation.actions ?? [];
+  const latestAction =
+    isPublicGroup && channelId
+      ? (actions.find((a) => a.channel_id === channelId) ?? actions[0] ?? null)
+      : (actions[0] ?? null);
+  const latestActionIsOtherChannel = Boolean(
+    isPublicGroup && latestAction && channelId && latestAction.channel_id !== channelId,
+  );
+  const latestRevertActionId = findLatestRevertableDiscordTimeoutActionId(actions, channelId);
+  const override = moderation.override;
+
+  const runModeration = useMutation({
+    mutationFn: async (action: ManualDiscordModerationAction) => {
+      const payload: Record<string, unknown> = {
+        action,
+        thread_id: thread.id,
+      };
+      if (discordUserId) payload.discord_user_id = discordUserId;
+      if (discordUsername) payload.discord_username = discordUsername;
+      if (guildId) payload.guild_id = guildId;
+      if (channelId) payload.channel_id = channelId;
+      if (externalThreadId) payload.thread_id_external = externalThreadId;
+      if (action === 'unmute' && latestRevertActionId != null) {
+        payload.revert_action_id = latestRevertActionId;
+      }
+      const res = await fetch(`/api/sites/${siteId}/discord/moderation/actions`, {
+        method: 'POST',
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+      return readJson<{
+        ok: boolean;
+        action?: DiscordModerationActionItem | null;
+        warnings?: string[];
+      }>(res);
+    },
+    onMutate: () => {
+      setActionError(null);
+      setReceipt(null);
+    },
+    onSuccess: async (data, action) => {
+      setConfirmingAction(null);
+      setReceipt(formatDiscordModerationActionReceipt(action, data));
+      await Promise.all([
+        queryClient.invalidateQueries({
+          queryKey: inboxCustomerContextQueryOptions(workspaceId, siteId, thread.id).queryKey,
+        }),
+        queryClient.invalidateQueries({ queryKey: ['workspace', workspaceId, 'inbox'] }),
+      ]);
+      onActionComplete();
+    },
+    onError: (err) => {
+      setConfirmingAction(null);
+      setActionError(err instanceof Error ? err.message : 'Moderation action failed.');
+    },
+  });
+
+  const busy = runModeration.isPending;
+
+  return (
+    <section className="mika-tg-mod-bar" aria-label="Discord moderation">
+      <div className="mika-tg-mod-head">
+        <div className="mika-tg-mod-badges">
+          <span className="mika-tg-mod-title">
+            {isPublicGroup ? 'Channel moderation' : 'Moderation'}
+          </span>
+          {override && (
+            <span
+              className={`mika-tg-mod-badge ${override.override === 'trusted' ? 'is-trusted' : 'is-blocked'}`}
+              title={override.reason ?? undefined}
+            >
+              {override.override === 'trusted' ? 'Trusted' : 'Blocked'}
+            </span>
+          )}
+          {latestAction && (
+            <span
+              className={`mika-tg-mod-badge ${discordModerationActionToneClass(latestAction.action, latestAction.status)}`}
+              title={latestAction.reason ?? undefined}
+            >
+              <span>
+                {discordModerationActionLabel(
+                  latestAction.action,
+                  latestAction.status,
+                  latestAction.deleted_message_ids.length,
+                )}
+              </span>
+              {latestActionIsOtherChannel ? ' · other channel' : ''}
+              {latestAction.status !== 'applied' ? ` · ${latestAction.status}` : ''}
+              {latestAction.decision_intent
+                ? ` · ${latestAction.decision_intent}${
+                    typeof latestAction.decision_confidence === 'number'
+                      ? ` (${Math.round(latestAction.decision_confidence * 100)}%)`
+                      : ''
+                  }`
+                : ''}
+            </span>
+          )}
+        </div>
+
+        <div className="mika-tg-mod-actions">
+          {confirmingAction ? (
+            <>
+              <span className="mika-tg-mod-confirm-label">
+                {confirmingAction === 'ban'
+                  ? 'Ban user permanently?'
+                  : confirmingAction === 'delete_thread'
+                    ? 'Delete this Discord thread?'
+                    : 'Delete recent msgs & timeout 24h?'}
+              </span>
+              <button
+                type="button"
+                className="mika-tg-mod-btn is-danger"
+                disabled={busy}
+                onClick={() => runModeration.mutate(confirmingAction)}
+              >
+                {busy
+                  ? 'Applying…'
+                  : confirmingAction === 'ban'
+                    ? 'Confirm ban'
+                    : confirmingAction === 'delete_thread'
+                      ? 'Confirm delete'
+                      : 'Confirm timeout 24h'}
+              </button>
+              <button
+                type="button"
+                className="mika-tg-mod-btn"
+                disabled={busy}
+                onClick={() => setConfirmingAction(null)}
+              >
+                Cancel
+              </button>
+            </>
+          ) : (
+            <>
+              {canTrust && (
+                <button
+                  type="button"
+                  className="mika-tg-mod-btn"
+                  disabled={busy || override?.override === 'trusted'}
+                  onClick={() => runModeration.mutate('trust')}
+                >
+                  {override?.override === 'trusted' ? 'Trusted' : 'Trust'}
+                </button>
+              )}
+              {canModeratePublicChannel && (
+                <>
+                  <button
+                    type="button"
+                    className="mika-tg-mod-btn"
+                    disabled={busy}
+                    onClick={() => runModeration.mutate('unmute')}
+                  >
+                    Unmute
+                  </button>
+                  <button
+                    type="button"
+                    className="mika-tg-mod-btn is-warn"
+                    disabled={busy}
+                    onClick={() => setConfirmingAction('delete_and_mute')}
+                  >
+                    Delete &amp; Timeout 24h
+                  </button>
+                  {canDeleteThread && (
+                    <button
+                      type="button"
+                      className="mika-tg-mod-btn is-danger"
+                      disabled={busy}
+                      onClick={() => setConfirmingAction('delete_thread')}
+                    >
+                      Delete Thread
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    className="mika-tg-mod-btn is-danger"
+                    disabled={busy}
+                    onClick={() => setConfirmingAction('ban')}
+                  >
+                    Ban
+                  </button>
+                </>
+              )}
+              {actions.length > 0 && (
+                <button
+                  type="button"
+                  className="mika-tg-mod-toggle"
+                  onClick={() => setShowHistory((prev) => !prev)}
+                  aria-expanded={showHistory}
+                >
+                  <span>History ({actions.length})</span>
+                  <CaretDownIcon
+                    size={12}
+                    className={`mika-tg-mod-caret${showHistory ? ' is-open' : ''}`}
+                    aria-hidden="true"
+                  />
+                </button>
+              )}
+            </>
+          )}
+        </div>
+      </div>
+
+      {receipt && (
+        <div
+          className={`mika-tg-mod-feedback ${receipt.tone === 'warn' ? 'is-warn' : 'is-ok'}`}
+          role="status"
+        >
+          {receipt.text}
+        </div>
+      )}
+      {actionError && (
+        <div className="mika-tg-mod-feedback is-error" role="alert">
+          {actionError}
+        </div>
+      )}
+
+      {showHistory && actions.length > 0 && (
+        <ul className="mika-tg-mod-audit">
+          {actions.map((item) => (
+            <li key={item.id} className="mika-tg-mod-audit-row">
+              <div className="mika-tg-mod-audit-main">
+                <span className="mika-tg-mod-kind">{discordModerationKindLabel(item.kind)}</span>
+                <span
+                  className={`mika-tg-mod-badge ${discordModerationActionToneClass(item.action, item.status)}`}
+                >
+                  {discordModerationActionLabel(
+                    item.action,
+                    item.status,
+                    item.deleted_message_ids.length,
+                  )}
+                </span>
+                <span className="mika-tg-mod-status">{item.status}</span>
+                {item.decision_intent && (
+                  <span className="mika-tg-mod-meta">
+                    {item.decision_intent}
+                    {typeof item.decision_confidence === 'number'
+                      ? ` (${Math.round(item.decision_confidence * 100)}%)`
+                      : ''}
+                  </span>
+                )}
+                {item.deleted_message_ids.length > 0 && (
+                  <span className="mika-tg-mod-meta">
+                    deleted {item.deleted_message_ids.length} msg
+                    {item.deleted_message_ids.length === 1 ? '' : 's'}
+                  </span>
+                )}
+                {item.reason && <span className="mika-tg-mod-reason">{item.reason}</span>}
+              </div>
+              <div className="mika-tg-mod-audit-side">
+                <span>{item.actor_email || 'auto'}</span>
+                <span>{formatDateTime(item.created_at)}</span>
+                {item.reverted_at && (
+                  <span>reverted by {item.reverted_by_email || 'operator'}</span>
+                )}
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}
+
+function DiscordRelatedThreadsPanel({
+  threads,
+  onOpenThread,
+}: {
+  threads: ReadonlyArray<DiscordRelatedThread>;
+  onOpenThread?: (threadId: number) => void;
+}) {
+  return (
+    <section className="mika-tg-context-panel" aria-label="Related Discord threads">
+      <div className="mika-tg-related-head">Related Discord threads · {threads.length}</div>
+      <div className="mika-tg-related-list">
+        {threads.map((rt) => {
+          const isSpam = rt.status === 'spam' || rt.classification === 'spam';
+          const badge = isSpam ? 'Spam' : statusLabel(rt.status as InboxStatus);
+          const channelTag = rt.thread_id_external || rt.channel_id;
+          return (
+            <button
+              key={rt.id}
+              type="button"
+              className="mika-tg-related-item"
+              disabled={!onOpenThread}
+              title={
+                rt.guild_id && channelTag
+                  ? `Guild ${rt.guild_id} · Channel ${channelTag}`
+                  : undefined
+              }
+              onClick={() => onOpenThread?.(rt.id)}
+            >
+              <span className="mika-tg-related-id">#{rt.id}</span>
+              <span className="mika-tg-mod-kind">
+                {channelBadgeLabel('discord', rt.visibility as InboxVisibility)}
+              </span>
+              {channelTag && <span className="mika-tg-mod-meta">{channelTag}</span>}
+              <span className={`mika-tg-mod-badge ${isSpam ? 'is-blocked' : 'is-neutral'}`}>
+                {badge}
+              </span>
+              <span className="mika-tg-related-time">{formatGmailDate(rt.last_message_at)}</span>
+            </button>
+          );
+        })}
+      </div>
+    </section>
+  );
+}
+
 /* ─── Helpers ────────────────────────────────────────────────────────── */
+
+function channelChipToneClass(
+  channel?: InboxThread['channel'] | null,
+  visibility?: InboxVisibility | null,
+): string {
+  if (channel === 'discord') {
+    return visibility === 'private' ? 'is-discord-private' : 'is-discord';
+  }
+  if (channel === 'telegram') {
+    return visibility === 'public_group' ? 'is-tg-group' : 'is-tg-dm';
+  }
+  if (channel === 'web_widget') {
+    return 'is-widget';
+  }
+  return 'is-email';
+}
 
 function formatThreadParticipants(thread: InboxThread, siteDomain: string): string {
   const domain = siteDomain.toLowerCase();

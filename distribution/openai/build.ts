@@ -76,12 +76,42 @@ const servers = Object.values(mcp.mcpServers) as Array<{
   type: string;
   url: string;
   headers?: unknown;
+  extensions?: {
+    'com.openai'?: {
+      auth?: {
+        type?: string;
+        authorizationUrl?: string;
+        tokenUrl?: string;
+        registrationUrl?: string;
+        client?: { mode?: string };
+      };
+    };
+  };
 }>;
 check(servers.length === 1, 'exactly one MCP server');
 check(
   servers.every((s) => s.type === 'streamable-http' && s.url.startsWith('https://') && !s.headers),
   'remote https server without static headers',
 );
+for (const s of servers) {
+  const auth = s.extensions?.['com.openai']?.auth;
+  if (auth?.type === 'oauth' || auth?.type === 'mixed') {
+    check(
+      Boolean(auth.authorizationUrl?.startsWith('https://')),
+      'OAuth server must declare https authorizationUrl',
+    );
+    check(
+      Boolean(auth.tokenUrl?.startsWith('https://')),
+      'OAuth server must declare https tokenUrl',
+    );
+    if (auth.client?.mode === 'dcr') {
+      check(
+        Boolean(auth.registrationUrl?.startsWith('https://')),
+        'DCR OAuth server must declare https registrationUrl',
+      );
+    }
+  }
+}
 for (const icon of new Set([ui.logo, ui.composerIcon] as string[])) {
   const path = join(root, icon);
   check(existsSync(path), `missing ${icon}`);

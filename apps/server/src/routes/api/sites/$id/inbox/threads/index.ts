@@ -2,28 +2,31 @@ import { createFileRoute } from '@tanstack/react-router';
 import { allMethods } from '@/server/next-shim';
 
 import { withAuthOrToken } from '@/lib/withAuthOrToken';
-import { db } from '@/lib/db';
+import { siteInRequestOrg } from '@/lib/db/tenant';
 import { getThreadCounts, listThreads, decodeInboxCursor } from '@/lib/inbox';
 import { methodNotAllowed, siteNotFound, badRequest } from '@/lib/api-error';
-import { eq } from 'drizzle-orm';
-import { sites } from '@/db/schema';
 
 const routeHandler = withAuthOrToken(
   async function handler(req, res) {
     if (req.method !== 'GET') return methodNotAllowed(res, ['GET']);
     const { id } = req.query;
-    const [site] = await db
-      .select({ id: sites.id })
-      .from(sites)
-      .where(eq(sites.id, Number(id)));
-    if (!site) return siteNotFound(res, Number(id));
+    if (!(await siteInRequestOrg(req, Number(id)))) return siteNotFound(res, Number(id));
 
     const status = typeof req.query.status === 'string' ? req.query.status : undefined;
     const rawChannel = typeof req.query.channel === 'string' ? req.query.channel : undefined;
-    if (rawChannel !== undefined && !['all', 'email', 'telegram'].includes(rawChannel)) {
+    if (
+      rawChannel !== undefined &&
+      !['all', 'email', 'telegram', 'discord', 'web_widget'].includes(rawChannel)
+    ) {
       return badRequest(res, { code: 'invalid_channel', message: 'Invalid channel filter.' });
     }
-    const channel = rawChannel as 'all' | 'email' | 'telegram' | undefined;
+    const channel = rawChannel as
+      | 'all'
+      | 'email'
+      | 'telegram'
+      | 'discord'
+      | 'web_widget'
+      | undefined;
     const search =
       typeof req.query.search === 'string' && req.query.search.trim()
         ? req.query.search.trim()

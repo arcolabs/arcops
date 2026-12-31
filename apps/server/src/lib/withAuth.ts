@@ -1,7 +1,7 @@
 import { jsonError } from './api-error';
 import { resolveBaSession, resolveBaSessionOrg } from './ba-session';
 import { siteInRequestOrg } from './db/tenant';
-import { extractSiteIdFromRequest } from './resolve-api-key';
+import { resolveRequestSiteTarget } from './resolve-api-key';
 import { blockCredentialWrites } from './credential-write-fence';
 import { ensureFeatureForRequest } from './features/request-gate';
 import type { FeatureKey } from './features/contracts';
@@ -33,7 +33,15 @@ export function withAuth(handler, opts: { requireFeature?: FeatureKey } = {}) {
       });
     }
 
-    const requestedSiteId = extractSiteIdFromRequest(req);
+    const siteTarget = resolveRequestSiteTarget(req);
+    if (siteTarget.kind === 'invalid_path') {
+      return jsonError(res, {
+        code: 'bad_request',
+        message: siteTarget.message,
+        httpStatus: 400,
+      });
+    }
+    const requestedSiteId = siteTarget.kind === 'site' ? siteTarget.siteId : null;
     if (extractShareTokenHeader(req)) {
       const shareAuth = await authorizeShareTokenRequest(req, requestedSiteId);
       if (!shareAuth.ok) {
@@ -71,6 +79,13 @@ export function withAuth(handler, opts: { requireFeature?: FeatureKey } = {}) {
 
     req.user = user;
     req.org = org;
+    if (siteTarget.kind === 'invalid_site_id') {
+      return jsonError(res, {
+        code: 'invalid_site_id',
+        message: siteTarget.message,
+        httpStatus: 400,
+      });
+    }
     if (requestedSiteId != null && !(await siteInRequestOrg(req, requestedSiteId))) {
       return jsonError(res, {
         code: 'site_not_found',

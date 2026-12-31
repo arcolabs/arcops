@@ -3,6 +3,7 @@ import { allMethods } from '@/server/next-shim';
 
 import crypto from 'crypto';
 import { db } from '@/lib/db';
+import { siteInRequestOrg } from '@/lib/db/tenant';
 import { sql } from 'drizzle-orm';
 import { withAuthOrToken } from '@/lib/withAuthOrToken';
 import {
@@ -64,6 +65,12 @@ const routeHandler = withAuthOrToken(
       return sendApiError(
         res,
         new ApiError({ code: 'invalid_site_id', httpStatus: 400, message: 'Invalid site id.' }),
+      );
+    }
+    if (!(await siteInRequestOrg(req, siteId))) {
+      return sendApiError(
+        res,
+        new ApiError({ code: 'site_not_found', httpStatus: 404, message: 'Site not found.' }),
       );
     }
 

@@ -6,12 +6,13 @@ import { Empty } from '@cloudflare/kumo/components/empty';
 import { LayerCard } from '@cloudflare/kumo/components/layer-card';
 import {
   CaretDownIcon,
+  ChatCircleTextIcon,
   EnvelopeSimpleIcon,
   GithubLogoIcon,
   PaperPlaneTiltIcon,
 } from '@phosphor-icons/react';
 import { BsBing } from 'react-icons/bs';
-import { SiGooglesearchconsole, SiStripe } from 'react-icons/si';
+import { SiDiscord, SiGooglesearchconsole, SiStripe } from 'react-icons/si';
 
 import { IntegrationStatus } from '@/ui/integration-status';
 import { IntegrationProviderDetailSkeleton } from '@/ui/loading-states';
@@ -28,7 +29,9 @@ import {
   siteGscDoctorQueryOptions,
   siteIntegrationReadbackQueryOptions,
   siteStripeDoctorQueryOptions,
+  siteDiscordBotsQueryOptions,
   siteTelegramBotsQueryOptions,
+  siteWebWidgetQueryOptions,
   siteYandexDoctorQueryOptions,
   sitesQueryOptions,
 } from '@/ui/query-options';
@@ -40,7 +43,9 @@ import { GscProviderPanel } from './integrations/gsc-panel';
 import { StripeProviderPanel } from './integrations/stripe-panel';
 import { TrackerProviderPanel } from './integrations/tracker-panel';
 import { YandexProviderPanel } from './integrations/yandex-panel';
+import { DiscordSettings } from './discord-settings';
 import { TelegramSettings } from './telegram-settings';
+import { WebWidgetSettings } from './web-widget-settings';
 
 export { SiteSettingsDashboard } from './site-settings';
 export type { EmailIntegrationView } from './integrations/email-panel';
@@ -98,6 +103,14 @@ export function SiteIntegrationsOverview({
     ...siteTelegramBotsQueryOptions(workspaceId, siteId),
     enabled: Boolean(workspaceId && siteId > 0),
   });
+  const discordBots = useQuery({
+    ...siteDiscordBotsQueryOptions(workspaceId, siteId),
+    enabled: Boolean(workspaceId && siteId > 0),
+  });
+  const webWidget = useQuery({
+    ...siteWebWidgetQueryOptions(workspaceId, siteId),
+    enabled: Boolean(workspaceId && siteId > 0),
+  });
   const siteInventory = useQuery({
     ...sitesQueryOptions(workspaceId, false),
     enabled: Boolean(workspaceId),
@@ -149,6 +162,15 @@ export function SiteIntegrationsOverview({
     ? `@${telegramActiveBot.bot_username}`
     : telegramBotRows[0]?.bot_username
       ? `@${telegramBotRows[0].bot_username} (${telegramBotRows[0].status})`
+      : null;
+  const discordBotRows = discordBots.data?.bots ?? [];
+  const discordActiveBot = discordBotRows.find((b) => b.status === 'active');
+  const discordConnected = Boolean(discordActiveBot);
+  const discordAttention = discordBotRows.some((b) => b.status === 'error');
+  const discordDetail = discordActiveBot?.bot_username
+    ? `@${discordActiveBot.bot_username}`
+    : discordBotRows[0]?.bot_username
+      ? `@${discordBotRows[0].bot_username} (${discordBotRows[0].status})`
       : null;
   const integrationHref = (provider: SiteIntegrationProvider) =>
     route.path(`/sites/${siteId}/integrations/${provider}`);
@@ -238,6 +260,24 @@ export function SiteIntegrationsOverview({
     if (id === 'telegram')
       return (
         <TelegramSettings
+          workspaceId={workspaceId}
+          siteId={siteId}
+          siteDomain={config.data.site.domain}
+        />
+      );
+    if (id === 'discord')
+      return (
+        <DiscordSettings
+          key={siteId}
+          workspaceId={workspaceId}
+          siteId={siteId}
+          siteDomain={config.data.site.domain}
+        />
+      );
+    if (id === 'web-widget')
+      return (
+        <WebWidgetSettings
+          key={siteId}
           workspaceId={workspaceId}
           siteId={siteId}
           siteDomain={config.data.site.domain}
@@ -341,6 +381,30 @@ export function SiteIntegrationsOverview({
       href: integrationHref('telegram'),
     },
     {
+      id: 'discord',
+      title: siteIntegrationProviderLabel('discord'),
+      capability: 'Tickets, forum/public channels, auto-threading, and moderation',
+      detail: discordDetail,
+      icon: <SiDiscord aria-hidden="true" />,
+      connected: discordConnected,
+      attention: discordAttention,
+      pending: discordBots.isPending,
+      failed: discordBots.isError,
+      href: integrationHref('discord'),
+    },
+    {
+      id: 'web-widget',
+      title: siteIntegrationProviderLabel('web-widget'),
+      capability: 'Embeddable in-app support chat with verified HMAC identity',
+      detail: webWidget.data?.widget.enabled ? webWidget.data.widget.publicKey : null,
+      icon: <ChatCircleTextIcon aria-hidden="true" />,
+      connected: Boolean(webWidget.data?.widget.enabled),
+      attention: false,
+      pending: webWidget.isPending,
+      failed: webWidget.isError,
+      href: integrationHref('web-widget'),
+    },
+    {
       id: 'stripe',
       title: siteIntegrationProviderLabel('stripe'),
       capability: 'Revenue evidence tied to growth',
@@ -355,11 +419,20 @@ export function SiteIntegrationsOverview({
       href: integrationHref('stripe'),
     },
   ];
+  const byIds = (ids: readonly string[]) => catalogItems.filter((item) => ids.includes(item.id));
   const catalogGroups = [
-    { label: 'Execution', items: catalogItems.slice(0, 1) },
-    { label: 'Evidence', items: catalogItems.slice(1, 4) },
-    { label: 'Communication', items: catalogItems.slice(4, 6) },
-    { label: 'Revenue', items: catalogItems.slice(6) },
+    { label: 'Execution', items: byIds(['github']) },
+    {
+      label: 'Evidence',
+      items: byIds([
+        'google-search-console',
+        'bing-webmaster',
+        'yandex-webmaster',
+        'arcops-tracker',
+      ]),
+    },
+    { label: 'Communication', items: byIds(['email', 'telegram', 'discord', 'web-widget']) },
+    { label: 'Revenue', items: byIds(['stripe']) },
   ];
   const attentionCount = catalogItems.filter((item) => item.attention).length;
   const overviewErrors = [

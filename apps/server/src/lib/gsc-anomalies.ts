@@ -1,6 +1,6 @@
 import http from 'node:http';
 import https from 'node:https';
-import { and, desc, eq, gte, inArray, isNull, sql } from 'drizzle-orm';
+import { and, desc, eq, gt, gte, inArray, isNull, sql } from 'drizzle-orm';
 import {
   gscDailyPages,
   gscDailyTotals,
@@ -356,6 +356,7 @@ async function performPinnedRequest(
   xRobotsTag: string;
   contentType: string;
   body: string;
+  truncated: boolean;
 }> {
   const maxBytes = opts.maxBytes ?? MAX_HTML_BYTES;
   const userAgent = opts.userAgent ?? 'ArcopsGscAnomalyMonitor/1.0';
@@ -393,12 +394,13 @@ async function performPinnedRequest(
 
       if (status >= 300 && status < 400) {
         res.destroy();
-        resolve({ status, location, xRobotsTag, contentType, body: '' });
+        resolve({ status, location, xRobotsTag, contentType, body: '', truncated: false });
         return;
       }
 
       const chunks: Buffer[] = [];
       let total = 0;
+      let truncated = false;
       let settled = false;
       const done = () => {
         if (settled) return;
@@ -409,15 +411,20 @@ async function performPinnedRequest(
           xRobotsTag,
           contentType,
           body: Buffer.concat(chunks).toString('utf8'),
+          truncated,
         });
       };
       res.on('data', (chunk: Buffer) => {
-        if (total >= maxBytes) return;
+        if (total >= maxBytes) {
+          truncated = true;
+          return;
+        }
         const remaining = maxBytes - total;
         const slice = chunk.length > remaining ? chunk.subarray(0, remaining) : chunk;
         chunks.push(slice);
         total += slice.length;
-        if (total >= maxBytes) {
+        if (chunk.length > remaining || total >= maxBytes) {
+          truncated = true;
           res.destroy();
         }
       });
@@ -440,12 +447,23 @@ async function performPinnedRequest(
 
 class UrlGuardRejectedError extends Error {}
 
+function normalizeUrlForSitemapMatch(rawUrl: string): string | null {
+  try {
+    const parsed = new URL(rawUrl);
+    const pathname = parsed.pathname === '/' ? '/' : parsed.pathname.replace(/\/+$/, '');
+    return `${parsed.origin.toLowerCase()}${pathname}`;
+  } catch {
+    return null;
+  }
+}
+
 export async function probeKeyUrlHealth(
   targetUrl: string,
   opts: {
     fetchFn?: FetchLike;
     lookupFn?: LookupFn;
     timeoutMs?: number;
+    inSitemap?: boolean | null;
   } = {},
 ): Promise<GscUrlProbeResult> {
   const timeoutMs = opts.timeoutMs ?? DEFAULT_URL_TIMEOUT_MS;
@@ -540,27 +558,44 @@ export async function probeKeyUrlHealth(
     }
 
     const anomalies: GscAnomalyItem[] = [];
+    const isConfirmedRetired = finalStatus === 410 && opts.inSitemap === false;
     let hasNoindex = /\bnoindex\b/i.test(xRobots);
     let canonicalUrl: string | null = null;
 
     if (finalStatus >= 400) {
-      anomalies.push({
-        metric: 'url_http_error',
-        severity:
-          finalStatus >= 500 || finalStatus === 404 || finalStatus === 410 ? 'critical' : 'warning',
-        threshold: 'HTTP status < 400',
-        window: 'live',
-        observed: `HTTP ${finalStatus}`,
-        url: targetUrl,
-        detail: `Key URL returned HTTP ${finalStatus}: ${targetUrl}`,
-      });
+      if (isConfirmedRetired) {
+        // Double-confirmed intentional retirement: absent from complete sitemap + HTTP 410 Gone.
+      } else if (finalStatus === 404 && opts.inSitemap === false) {
+        anomalies.push({
+          metric: 'url_http_error',
+          severity: 'warning',
+          threshold: 'HTTP status < 400',
+          window: 'live',
+          observed: `HTTP ${finalStatus}`,
+          url: targetUrl,
+          detail: `Retired/unlisted GSC URL returned HTTP 404 (not in sitemap): ${targetUrl}`,
+        });
+      } else {
+        anomalies.push({
+          metric: 'url_http_error',
+          severity:
+            finalStatus >= 500 || finalStatus === 404 || finalStatus === 410
+              ? 'critical'
+              : 'warning',
+          threshold: 'HTTP status < 400',
+          window: 'live',
+          observed: `HTTP ${finalStatus}`,
+          url: targetUrl,
+          detail: `Key URL returned HTTP ${finalStatus}: ${targetUrl}`,
+        });
+      }
     } else if (contentType.includes('text/html') || contentType === '') {
       const signals = extractHtmlSeoSignals(body);
       if (signals.hasNoindex) hasNoindex = true;
       canonicalUrl = signals.canonicalUrl;
     }
 
-    if (hasNoindex) {
+    if (hasNoindex && !isConfirmedRetired) {
       let isUtilityRoute = false;
       try {
         isUtilityRoute = isUtilityOrAuthPathname(new URL(targetUrl).pathname);
@@ -994,7 +1029,7 @@ export function sampleStratifiedSitemapUrls(
 async function fetchXmlDocument(
   url: string,
   opts: { fetchFn?: FetchLike; lookupFn?: LookupFn; timeoutMs?: number },
-): Promise<string | null> {
+): Promise<{ text: string; truncated: boolean } | null> {
   const timeoutMs = opts.timeoutMs ?? DEFAULT_URL_TIMEOUT_MS;
   try {
     const validated = await resolveValidatedDeliveryUrl(url, {
@@ -1019,7 +1054,11 @@ async function fetchXmlDocument(
           await Promise.resolve(res.body?.cancel()).catch(() => undefined);
           return null;
         }
-        return (await res.text()).slice(0, MAX_SITEMAP_BYTES);
+        const raw = await res.text();
+        return {
+          text: raw.slice(0, MAX_SITEMAP_BYTES),
+          truncated: Buffer.byteLength(raw, 'utf8') > MAX_SITEMAP_BYTES,
+        };
       } finally {
         clearTimeout(timer);
       }
@@ -1030,10 +1069,107 @@ async function fetchXmlDocument(
     const pinned = await performPinnedRequest(validated.url, selectedAddress, timeoutMs, {
       maxBytes: MAX_SITEMAP_BYTES,
     });
-    return pinned.status >= 200 && pinned.status < 300 ? pinned.body : null;
+    return pinned.status >= 200 && pinned.status < 300
+      ? { text: pinned.body, truncated: pinned.truncated }
+      : null;
   } catch {
     return null;
   }
+}
+
+export async function fetchSiteSitemapInventory(
+  domain: string,
+  opts: {
+    fetchFn?: FetchLike;
+    lookupFn?: LookupFn;
+    timeoutMs?: number;
+    maxUrls?: number;
+  } = {},
+): Promise<{ urls: string[]; complete: boolean }> {
+  const cleanDomain = cleanSiteDomain(domain);
+  if (!cleanDomain) return { urls: [], complete: false };
+  const maxUrls = opts.maxUrls ?? 2_000;
+  const isOwnHost = (raw: string) => {
+    try {
+      const h = new URL(raw).hostname.toLowerCase();
+      return h === cleanDomain || h.endsWith(`.${cleanDomain}`);
+    } catch {
+      return false;
+    }
+  };
+
+  const hasCompleteUrlsetXml = (xml: string) =>
+    /<(?:[a-z0-9_-]+:)?urlset\b/i.test(xml) && /<\/(?:[a-z0-9_-]+:)?urlset\s*>/i.test(xml);
+  const hasCompleteSitemapIndexXml = (xml: string) =>
+    /<(?:[a-z0-9_-]+:)?sitemapindex\b/i.test(xml) &&
+    /<\/(?:[a-z0-9_-]+:)?sitemapindex\s*>/i.test(xml);
+
+  const rootCandidates = [
+    `https://${cleanDomain}/sitemap.xml`,
+    `https://${cleanDomain}/sitemap-index.xml`,
+  ];
+
+  let rootDoc: { text: string; truncated: boolean } | null = null;
+  for (const candidate of rootCandidates) {
+    const candidateDoc = await fetchXmlDocument(candidate, opts);
+    if (candidateDoc && /<(urlset|sitemapindex)\b/i.test(candidateDoc.text)) {
+      rootDoc = candidateDoc;
+      break;
+    }
+  }
+  if (!rootDoc) return { urls: [], complete: false };
+
+  let complete = !rootDoc.truncated;
+  const parsed = extractSitemapLocs(rootDoc.text);
+  if (!parsed.isIndex) {
+    if (!hasCompleteUrlsetXml(rootDoc.text)) complete = false;
+    const ownLocs = parsed.locs.filter(isOwnHost);
+    if (ownLocs.length > maxUrls) complete = false;
+    return {
+      urls: ownLocs.slice(0, maxUrls),
+      complete: complete && ownLocs.length > 0,
+    };
+  }
+
+  if (!hasCompleteSitemapIndexXml(rootDoc.text)) {
+    complete = false;
+  }
+
+  const collected: string[] = [];
+  const allChildren = parsed.locs.filter(isOwnHost);
+  if (allChildren.length > MAX_SITEMAP_INDEX_CHILDREN) {
+    complete = false;
+  }
+  const childSitemaps = allChildren.slice(0, MAX_SITEMAP_INDEX_CHILDREN);
+  for (const childUrl of childSitemaps) {
+    if (collected.length >= maxUrls) {
+      complete = false;
+      break;
+    }
+    const childDoc = await fetchXmlDocument(childUrl, opts);
+    if (!childDoc) {
+      complete = false;
+      continue;
+    }
+    if (childDoc.truncated) {
+      complete = false;
+    }
+    const childParsed = extractSitemapLocs(childDoc.text);
+    if (childParsed.isIndex || !hasCompleteUrlsetXml(childDoc.text)) {
+      complete = false;
+      continue;
+    }
+    for (const loc of childParsed.locs) {
+      if (isOwnHost(loc)) {
+        if (collected.length >= maxUrls) {
+          complete = false;
+          break;
+        }
+        collected.push(loc);
+      }
+    }
+  }
+  return { urls: collected, complete: complete && collected.length > 0 };
 }
 
 export async function fetchSiteSitemapUrls(
@@ -1045,51 +1181,7 @@ export async function fetchSiteSitemapUrls(
     maxUrls?: number;
   } = {},
 ): Promise<string[]> {
-  const cleanDomain = cleanSiteDomain(domain);
-  if (!cleanDomain) return [];
-  const maxUrls = opts.maxUrls ?? 2_000;
-  const isOwnHost = (raw: string) => {
-    try {
-      const h = new URL(raw).hostname.toLowerCase();
-      return h === cleanDomain || h.endsWith(`.${cleanDomain}`);
-    } catch {
-      return false;
-    }
-  };
-
-  const rootCandidates = [
-    `https://${cleanDomain}/sitemap.xml`,
-    `https://${cleanDomain}/sitemap-index.xml`,
-  ];
-
-  let rootXml: string | null = null;
-  for (const candidate of rootCandidates) {
-    rootXml = await fetchXmlDocument(candidate, opts);
-    if (rootXml && /<(urlset|sitemapindex)\b/i.test(rootXml)) break;
-    rootXml = null;
-  }
-  if (!rootXml) return [];
-
-  const parsed = extractSitemapLocs(rootXml);
-  if (!parsed.isIndex) {
-    return parsed.locs.filter(isOwnHost).slice(0, maxUrls);
-  }
-
-  const collected: string[] = [];
-  const childSitemaps = parsed.locs.filter(isOwnHost).slice(0, MAX_SITEMAP_INDEX_CHILDREN);
-  for (const childUrl of childSitemaps) {
-    if (collected.length >= maxUrls) break;
-    const childXml = await fetchXmlDocument(childUrl, opts);
-    if (!childXml) continue;
-    const childParsed = extractSitemapLocs(childXml);
-    for (const loc of childParsed.locs) {
-      if (isOwnHost(loc)) {
-        collected.push(loc);
-        if (collected.length >= maxUrls) break;
-      }
-    }
-  }
-  return collected;
+  return (await fetchSiteSitemapInventory(domain, opts)).urls;
 }
 
 export async function detectIndexedHttpUrls(
@@ -1238,12 +1330,19 @@ export async function collectSiteKeyUrls(
       clicks: sql<number>`COALESCE(SUM(${gscDailyPages.clicks}), 0)::int`,
     })
     .from(gscDailyPages)
-    .where(and(eq(gscDailyPages.siteId, siteId), gte(gscDailyPages.date, cutoff)))
+    .where(
+      and(
+        eq(gscDailyPages.siteId, siteId),
+        gte(gscDailyPages.date, cutoff),
+        gt(gscDailyPages.clicks, 0),
+      ),
+    )
     .groupBy(gscDailyPages.page)
     .orderBy(desc(sql`COALESCE(SUM(${gscDailyPages.clicks}), 0)`))
     .limit(MAX_KEY_URLS);
 
   for (const row of topPages) {
+    if (Number(row.clicks ?? 0) <= 0) continue;
     try {
       const parsed = new URL(
         row.page.startsWith('http')
@@ -1363,13 +1462,14 @@ export async function inspectSiteGscAnomalies(
     // or non-top pages with 404s / broken canonicals are actively caught.
     const keyUrls = await collectSiteKeyUrls(site.id, site.domain, db);
     const sitemapSampleSize = opts.sitemapSampleSize ?? DEFAULT_SITEMAP_SAMPLE_SIZE;
-    const allSitemapUrls =
+    const sitemapInventory =
       sitemapSampleSize > 0
-        ? await fetchSiteSitemapUrls(site.domain, {
+        ? await fetchSiteSitemapInventory(site.domain, {
             fetchFn: opts.fetchFn,
             lookupFn: opts.lookupFn,
           })
-        : [];
+        : { urls: [] as string[], complete: false };
+    const allSitemapUrls = sitemapInventory.urls;
     const daySeed = Math.floor(now.getTime() / DAY_MS) + site.id;
     const sampledSitemapUrls = sampleStratifiedSitemapUrls(
       allSitemapUrls.filter((u) => !keyUrls.includes(u)),
@@ -1378,10 +1478,25 @@ export async function inspectSiteGscAnomalies(
     );
     const targetUrls = [...new Set([...keyUrls, ...sampledSitemapUrls])];
 
+    const sitemapUrlSet = new Set<string>();
+    for (const sitemapUrl of allSitemapUrls) {
+      const normalized = normalizeUrlForSitemapMatch(sitemapUrl);
+      if (normalized) sitemapUrlSet.add(normalized);
+    }
+    const normalizedHomepage = normalizeUrlForSitemapMatch(
+      `https://${cleanSiteDomain(site.domain)}/`,
+    );
+
     for (const url of targetUrls) {
+      const normalizedUrl = normalizeUrlForSitemapMatch(url);
+      const isFoundInSitemap =
+        normalizedUrl === normalizedHomepage ||
+        (normalizedUrl != null && sitemapUrlSet.has(normalizedUrl));
+      const inSitemap = isFoundInSitemap ? true : sitemapInventory.complete ? false : null;
       const probe = await probeKeyUrlHealth(url, {
         fetchFn: opts.fetchFn,
         lookupFn: opts.lookupFn,
+        inSitemap,
       });
       urlsChecked.push(probe);
       anomalies.push(...probe.anomalies);
@@ -1665,6 +1780,29 @@ export async function runGscAnomalyChecks(
           }
         }
         for (const probe of report.urls_checked) {
+          if (
+            probe.error == null &&
+            probe.http_status === 410 &&
+            !probe.anomalies.some((a) => a.metric === 'url_http_error')
+          ) {
+            for (const metric of URL_PROBE_METRICS) {
+              if (!probe.anomalies.some((a) => a.metric === metric)) {
+                await resolveIssue(
+                  site.orgId,
+                  site.id,
+                  `url_probe:${metric}:${probe.url}`,
+                  {
+                    passed: true,
+                    checked_at: now.toISOString(),
+                    detail: `URL intentionally retired (HTTP 410, absent from sitemap): ${probe.url}`,
+                  },
+                  db,
+                  now,
+                );
+              }
+            }
+            continue;
+          }
           if (probe.error != null || probe.http_status == null || probe.http_status >= 400) {
             continue;
           }

@@ -1,9 +1,7 @@
 import { createFileRoute } from '@tanstack/react-router';
 import { allMethods } from '@/server/next-shim';
 
-import { db } from '@/lib/db';
-import { sites } from '@/db/schema';
-import { eq } from 'drizzle-orm';
+import { siteInRequestOrg } from '@/lib/db/tenant';
 import { withAuthOrToken } from '@/lib/withAuthOrToken';
 import { logAudit } from '@/lib/audit';
 import { requireCurrentOrgAdminActor, workspaceAdminRequired } from '@/lib/org-admin';
@@ -32,8 +30,9 @@ const routeHandler = withAuthOrToken(
       return res.status(400).json({ error: 'Invalid id' });
     }
 
-    const [site] = await db.select({ id: sites.id }).from(sites).where(eq(sites.id, siteId));
-    if (!site) return res.status(404).json({ error: 'Site not found' });
+    if (!(await siteInRequestOrg(req, siteId))) {
+      return res.status(404).json({ error: 'Site not found' });
+    }
 
     const node = await getNode(siteId, nodeId);
     if (!node) return res.status(404).json({ error: 'Node not found' });

@@ -890,6 +890,41 @@
       "when": 1798265812416,
       "tag": "0126_mcp_oauth21",
       "breakpoints": true
+    },
+    {
+      "idx": 127,
+      "version": "7",
+      "when": 1798270000000,
+      "tag": "0127_tg_ticketing_reopen_and_index",
+      "breakpoints": true
+    },
+    {
+      "idx": 128,
+      "version": "7",
+      "when": 1798270001000,
+      "tag": "0128_telegram_moderation",
+      "breakpoints": true
+    },
+    {
+      "idx": 129,
+      "version": "7",
+      "when": 1798280000000,
+      "tag": "0129_discord_omnichannel_inbox",
+      "breakpoints": true
+    },
+    {
+      "idx": 130,
+      "version": "7",
+      "when": 1798280001000,
+      "tag": "0130_discord_moderation",
+      "breakpoints": true
+    },
+    {
+      "idx": 131,
+      "version": "7",
+      "when": 1798290000000,
+      "tag": "0131_web_widget_support",
+      "breakpoints": true
     }
   ]
 }

@@ -1,3 +1,4 @@
+import { verifyLarkResponse } from './lark-response';
 // lark transport (design §5): posts the rendered Feishu card to the endpoint's
 // custom-bot webhook. Adopts notifyLarkInbound's delivery contract — custom
 // bots answer HTTP 200 even on logical failure (keyword / signature / schema),
@@ -45,12 +46,17 @@ async function loadInboundBody(envelope: OutboundEnvelope): Promise<InboundBody 
   }
 }
 
-export async function deliverLark(envelope: OutboundEnvelope, config: LarkConfig): Promise<void> {
+export async function deliverLark(
+  envelope: OutboundEnvelope,
+  config: LarkConfig,
+  beforePost?: () => Promise<void>,
+): Promise<void> {
   const inboundBody = await loadInboundBody(envelope);
   const card = renderLarkCard(envelope, { inboundBody }) as Record<string, unknown>;
 
   await assertDeliveryUrlAllowed(config.webhookUrl);
 
+  await beforePost?.();
   let res: Response;
   try {
     res = await fetch(config.webhookUrl, {
@@ -60,28 +66,11 @@ export async function deliverLark(envelope: OutboundEnvelope, config: LarkConfig
       body: JSON.stringify(config.secret ? withSignature(card, config.secret) : card),
       signal: AbortSignal.timeout(TIMEOUT_MS),
     });
-  } catch (err) {
-    throw new DeliveryFailure(
-      `lark fetch failed host=${urlHost(config.webhookUrl)}: ${(err as Error).message}`,
-    );
+  } catch {
+    throw new DeliveryFailure('lark_outcome_unknown_review_before_replay', { retryable: false });
   }
 
-  const bodyText = (await res.text().catch(() => '')).slice(0, 1024);
-  let code: number | undefined;
-  let msg: string | undefined;
-  try {
-    const j = JSON.parse(bodyText) as { code?: number; msg?: string };
-    code = j.code;
-    msg = j.msg;
-  } catch {
-    // Non-JSON body — judged on http status alone below.
-  }
-  if (!res.ok || (typeof code === 'number' && code !== 0)) {
-    throw new DeliveryFailure(
-      `lark rejected host=${urlHost(config.webhookUrl)}: code=${code} msg=${msg}`,
-      { httpStatus: res.status },
-    );
-  }
+  await verifyLarkResponse(res, urlHost(config.webhookUrl));
 }
 
 function withSignature(card: Record<string, unknown>, secret: string): Record<string, unknown> {

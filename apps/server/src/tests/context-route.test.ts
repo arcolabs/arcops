@@ -48,6 +48,7 @@ describe('Thread context API (token auth, TG verification gate, unified billing)
   });
 
   test('unverified Telegram thread returns tg_verified=false and zero billing or other_threads', async () => {
+    let inboxThreadQueryCount = 0;
     const db: any = {
       select() {
         let table = '';
@@ -72,11 +73,17 @@ describe('Thread context API (token auth, TG verification gate, unified billing)
               );
             }
             if (table === 'inbox_threads') {
+              inboxThreadQueryCount += 1;
+              if (inboxThreadQueryCount > 1) {
+                return Promise.resolve([]).then(resolve);
+              }
               return Promise.resolve([
                 {
                   id: 55,
                   channel: 'telegram',
                   visibility: 'public_group',
+                  tgChatId: -100555,
+                  tgTopicId: null,
                   tgUserId: 999111,
                   tgUsername: 'unverified_bob',
                   linkedProductUserId: null,
@@ -87,11 +94,25 @@ describe('Thread context API (token auth, TG verification gate, unified billing)
             if (table === 'site_context_nodes') {
               return Promise.resolve([]).then(resolve);
             }
+            if (
+              table === 'telegram_moderation_overrides' ||
+              table === 'telegram_moderation_actions' ||
+              table === 'inbox_messages'
+            ) {
+              return Promise.resolve([]).then(resolve);
+            }
             throw new Error(`Unexpected query on table ${table} for unverified TG user`);
           },
         };
         return chain;
       },
+      // Handle innerJoin on inbox_messages for recent_group_messages
+    };
+    const origSelect = db.select.bind(db);
+    db.select = () => {
+      const chain = origSelect();
+      chain.innerJoin = () => chain;
+      return chain;
     };
 
     const handler = createThreadContextHandler({
@@ -123,6 +144,9 @@ describe('Thread context API (token auth, TG verification gate, unified billing)
       stripe: { matched: false },
       attribution: null,
       other_threads: [],
+      moderation: { override: null, actions: [] },
+      recent_group_messages: [],
+      related_tg_threads: [],
       fact_sheet: {
         derived: [],
         policies: [],
@@ -137,6 +161,7 @@ describe('Thread context API (token auth, TG verification gate, unified billing)
 
   test('verified Telegram thread returns unified Stripe + canonical billing, attribution, and prior threads', async () => {
     const now = new Date('2026-12-08T07:00:00.000Z');
+    let inboxThreadQueryCount = 0;
     const db: any = {
       select() {
         let table = '';
@@ -180,11 +205,17 @@ describe('Thread context API (token auth, TG verification gate, unified billing)
               ]).then(resolve);
             }
             if (table === 'inbox_threads') {
+              inboxThreadQueryCount += 1;
+              if (inboxThreadQueryCount > 1) {
+                return Promise.resolve([]).then(resolve);
+              }
               return Promise.resolve([
                 {
                   id: 56,
                   channel: 'telegram',
                   visibility: 'private',
+                  tgChatId: 777888,
+                  tgTopicId: null,
                   tgUserId: 777888,
                   tgUsername: 'alice_tg',
                   linkedProductUserId: null,
@@ -278,6 +309,149 @@ describe('Thread context API (token auth, TG verification gate, unified billing)
     expect(r.out.body.attribution.last.landing).toBe('/docs');
     expect(r.out.body.other_threads).toHaveLength(1);
     expect(r.out.body.other_threads[0].id).toBe(41);
+  });
+
+  test('unverified Discord thread returns discord_verified=false, moderation context, and zero billing/other_threads', async () => {
+    const now = new Date('2026-12-26T12:00:00.000Z');
+    let threadQueryCount = 0;
+    const db: any = {
+      select() {
+        let table = '';
+        const chain: any = {
+          from(t: Table) {
+            table = getTableName(t);
+            return chain;
+          },
+          innerJoin() {
+            return chain;
+          },
+          where() {
+            return chain;
+          },
+          orderBy() {
+            return chain;
+          },
+          limit() {
+            return chain;
+          },
+          then(resolve: (rows: any[]) => unknown) {
+            if (table === 'sites') {
+              return Promise.resolve([{ id: 1, name: 'Demo', domain: 'example.com' }]).then(
+                resolve,
+              );
+            }
+            if (table === 'inbox_threads') {
+              threadQueryCount += 1;
+              if (threadQueryCount > 1) {
+                return Promise.resolve([
+                  {
+                    id: 77,
+                    visibility: 'private',
+                    channelContextJson: { guild_id: '200', channel_id: '300' },
+                    status: 'open',
+                    classification: null,
+                    lastMessageAt: now,
+                  },
+                ]).then(resolve);
+              }
+              return Promise.resolve([
+                {
+                  id: 66,
+                  channel: 'discord',
+                  visibility: 'public_group',
+                  externalSenderId: '999888',
+                  externalSenderHandle: '@dc_bob',
+                  channelContextJson: {
+                    guild_id: '200',
+                    channel_id: '500',
+                    is_thread: false,
+                  },
+                  linkedProductUserId: null,
+                  participantEmailsJson: [],
+                },
+              ]).then(resolve);
+            }
+            if (table === 'discord_moderation_overrides') {
+              return Promise.resolve([
+                {
+                  override: 'trusted',
+                  reason: 'beta tester',
+                  createdByEmail: 'op@example.com',
+                  updatedAt: now,
+                },
+              ]).then(resolve);
+            }
+            if (table === 'discord_moderation_actions') {
+              return Promise.resolve([
+                {
+                  id: 12,
+                  kind: 'manual_action',
+                  action: 'manual_trust',
+                  status: 'applied',
+                  guildId: '200',
+                  channelId: '500',
+                  threadIdExternal: null,
+                  decisionIntent: null,
+                  decisionConfidence: null,
+                  reason: 'beta tester',
+                  actorEmail: 'op@example.com',
+                  deletedMessageIdsJson: [],
+                  noticeChannelId: null,
+                  noticeMessageId: null,
+                  revertedAt: null,
+                  revertedByEmail: null,
+                  createdAt: now,
+                },
+              ]).then(resolve);
+            }
+            if (table === 'discord_customer_links' || table === 'site_context_nodes') {
+              return Promise.resolve([]).then(resolve);
+            }
+            if (table === 'inbox_messages') {
+              return Promise.resolve([
+                {
+                  id: 501,
+                  threadId: 66,
+                  direction: 'inbound',
+                  senderHandle: '@dc_bob',
+                  bodyText: 'How do I check usage?',
+                  receivedAt: now,
+                },
+              ]).then(resolve);
+            }
+            throw new Error(`Unexpected query on table ${table} for unverified Discord user`);
+          },
+        };
+        return chain;
+      },
+    };
+
+    const handler = createThreadContextHandler({
+      db,
+      verifySiteAccess: async () => 'org-1',
+    });
+
+    const r = makeRes();
+    await handler({ method: 'GET', query: { id: '1', threadId: '66' } }, r.res);
+
+    expect(r.out.statusCode).toBe(200);
+    expect(r.out.body.channel).toBe('discord');
+    expect(r.out.body.discord_verified).toBe(false);
+    expect(r.out.body.discord_user_id).toBe('999888');
+    expect(r.out.body.discord_username).toBe('dc_bob');
+    expect(r.out.body.stripe).toEqual({ matched: false });
+    expect(r.out.body.other_threads).toEqual([]);
+    expect(r.out.body.moderation.override.override).toBe('trusted');
+    expect(r.out.body.moderation.actions).toHaveLength(1);
+    expect(r.out.body.related_discord_threads).toHaveLength(1);
+    expect(r.out.body.related_discord_threads[0]!.id).toBe(77);
+    expect(r.out.body.recent_group_messages).toHaveLength(1);
+    expect(r.out.body.visibility_redlines).toEqual(
+      expect.arrayContaining([
+        expect.stringContaining('PUBLIC GROUP CHAT'),
+        expect.stringContaining('UNVERIFIED DISCORD USER'),
+      ]),
+    );
   });
 
   test('queryCustomerDossier returns null for unverified Telegram user', async () => {

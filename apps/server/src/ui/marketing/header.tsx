@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import { LoginModal } from '@/routes/login';
 import { ArcopsWordmark } from '@/ui/logo';
 
+import { GitHubMark } from './github-mark';
 import { MarketingCtaLink } from './marketing-cta-link';
 
 /* One navigation list for every marketing surface. */
@@ -102,16 +103,18 @@ export function MarketingHeader({
             <Link to="/docs" className="mkt-nav-link">
               <span>Docs</span>
             </Link>
+          </nav>
+          <div className="mkt-header-actions">
             <a
               href="https://github.com/arcolabs/arcops"
               target="_blank"
               rel="noreferrer"
-              className="mkt-nav-link"
+              className="mkt-header-icon-link"
+              aria-label="Arcops on GitHub"
+              title="GitHub"
             >
-              <span>GitHub</span>
+              <GitHubMark size={18} />
             </a>
-          </nav>
-          <div className="mkt-header-actions">
             <MarketingCtaLink
               className="mkt-btn mkt-btn-primary mkt-btn-sm mkt-header-action mkt-start-btn"
               loggedInLabel="Open workspace"

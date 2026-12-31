@@ -1,5 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
 import { randomUUID } from 'node:crypto';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { eq } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/postgres-js';
 import postgres from 'postgres';
@@ -253,6 +255,229 @@ describePg(
         .from(schema.inboxThreads)
         .where(eq(schema.inboxThreads.siteId, siteId));
       expect(extThreads.some((t) => t.tgUserId === null)).toBe(true);
+    });
+
+    test('phase 1: unique index covers waiting, is_topic_message gates topicId, 4h reopen works, greetings drop cleanly, and unreplied takeover checks uniqueness', async () => {
+      const chatId = -1008800099;
+      const now = new Date('2026-12-09T12:00:00.000Z');
+
+      // Verify migrated index covers ('open', 'waiting', 'snoozed') without mutating shared DB globally.
+      const [idxRow] = await sql`
+        SELECT indexdef FROM pg_indexes WHERE indexname = 'inbox_threads_tg_active_user_uq'
+      `;
+      expect(idxRow?.indexdef).toContain("'waiting'");
+
+      // Exercise actual migration 0127 SQL against pre-existing waiting + open duplicates
+      // inside a rolled-back transaction so shared DB state and indexes stay untouched.
+      const migration0127 = readFileSync(
+        join(import.meta.dir, '../../db/migrations/0127_tg_ticketing_reopen_and_index.sql'),
+        'utf8',
+      );
+      const statements = migration0127
+        .split('--> statement-breakpoint')
+        .map((s) => s.trim())
+        .filter(Boolean);
+      class ExpectedRollback extends Error {}
+      let rolledBack = false;
+      try {
+        await sql.begin(async (tx) => {
+          await tx`SET LOCAL lock_timeout = '5s'`;
+          await tx`SET LOCAL statement_timeout = '10s'`;
+          await tx`DROP INDEX IF EXISTS "inbox_threads_tg_active_user_uq"`;
+          const [olderWaiting] = await tx`
+            INSERT INTO inbox_threads (site_id, channel, visibility, tg_bot_id, tg_chat_id, tg_topic_id, tg_user_id, status, last_message_at, unread_for_ops, snoozed_until)
+            VALUES (${siteId}, 'telegram', 'public_group', ${botId}, ${chatId}, NULL, 70099, 'waiting', ${new Date(now.getTime() - 60_000).toISOString()}::timestamptz, true, ${now.toISOString()}::timestamptz)
+            RETURNING id
+          `;
+          const [newerOpen] = await tx`
+            INSERT INTO inbox_threads (site_id, channel, visibility, tg_bot_id, tg_chat_id, tg_topic_id, tg_user_id, status, last_message_at, unread_for_ops)
+            VALUES (${siteId}, 'telegram', 'public_group', ${botId}, ${chatId}, NULL, 70099, 'open', ${now.toISOString()}::timestamptz, true)
+            RETURNING id
+          `;
+          for (const stmt of statements) {
+            await tx.unsafe(stmt);
+          }
+          const [olderAfter] =
+            await tx`SELECT status, snoozed_until FROM inbox_threads WHERE id = ${olderWaiting!.id}`;
+          const [newerAfter] =
+            await tx`SELECT status FROM inbox_threads WHERE id = ${newerOpen!.id}`;
+          expect(olderAfter?.status).toBe('closed');
+          expect(olderAfter?.snoozed_until).toBeNull();
+          expect(newerAfter?.status).toBe('open');
+          throw new ExpectedRollback('rollback migration 0127 fixture');
+        });
+      } catch (err) {
+        if (err instanceof ExpectedRollback) rolledBack = true;
+        else throw err;
+      }
+      expect(rolledBack).toBe(true);
+
+      // 1. Unique index rejects duplicate waiting + open row for same user/chat/topic
+      await sql`
+        INSERT INTO inbox_threads (site_id, channel, visibility, tg_bot_id, tg_chat_id, tg_topic_id, tg_user_id, status, last_message_at, unread_for_ops)
+        VALUES (${siteId}, 'telegram', 'public_group', ${botId}, ${chatId}, NULL, 70001, 'waiting', ${now.toISOString()}::timestamptz, true)
+      `;
+      let dupFailed = false;
+      try {
+        await sql`
+          INSERT INTO inbox_threads (site_id, channel, visibility, tg_bot_id, tg_chat_id, tg_topic_id, tg_user_id, status, last_message_at, unread_for_ops)
+          VALUES (${siteId}, 'telegram', 'public_group', ${botId}, ${chatId}, NULL, 70001, 'open', ${now.toISOString()}::timestamptz, true)
+        `;
+      } catch (err: any) {
+        dupFailed = err?.code === '23505' || err?.cause?.code === '23505';
+      }
+      expect(dupFailed).toBe(true);
+
+      // Allow test chatId before ingesting non-topic and reopen updates
+      await sql`
+        UPDATE telegram_bots SET allowed_chat_ids_json = ${JSON.stringify([groupChatId, chatId])}::jsonb
+        WHERE id = ${botId}
+      `;
+
+      // 2. Non-forum reply with message_thread_id (without is_topic_message) keeps topicId=null
+      await ingestTelegramUpdates(
+        botId,
+        [
+          {
+            update_id: 2001,
+            message: {
+              message_id: 301,
+              message_thread_id: 299,
+              chat: { id: chatId, type: 'supergroup', title: 'Support Group' },
+              from: { id: 70002, is_bot: false, username: 'nontopic_user' },
+              text: 'Need help with billing',
+            },
+          },
+        ],
+        { db: pgDb as any, now },
+      );
+      const [bufNonTopic] = await sql`
+        SELECT topic_id FROM telegram_inbound_buffers WHERE bot_id = ${botId} AND tg_user_id = 70002
+      `;
+      expect(bufNonTopic?.topic_id).toBeNull();
+
+      // 3. 4h reopen grace window: reopens 2h-old closed non-spam thread, skips 5h-old & spam
+      const [closedRecent] = await sql`
+        INSERT INTO inbox_threads (site_id, channel, visibility, tg_bot_id, tg_chat_id, tg_topic_id, tg_user_id, status, last_message_at, unread_for_ops)
+        VALUES (${siteId}, 'telegram', 'public_group', ${botId}, ${chatId}, NULL, 70003, 'closed', ${new Date(now.getTime() - 2 * 60 * 60 * 1000).toISOString()}::timestamptz, false)
+        RETURNING id
+      `;
+      const [closedOld] = await sql`
+        INSERT INTO inbox_threads (site_id, channel, visibility, tg_bot_id, tg_chat_id, tg_topic_id, tg_user_id, status, last_message_at, unread_for_ops)
+        VALUES (${siteId}, 'telegram', 'public_group', ${botId}, ${chatId}, NULL, 70004, 'closed', ${new Date(now.getTime() - 5 * 60 * 60 * 1000).toISOString()}::timestamptz, false)
+        RETURNING id
+      `;
+      const [closedSpam] = await sql`
+        INSERT INTO inbox_threads (site_id, channel, visibility, tg_bot_id, tg_chat_id, tg_topic_id, tg_user_id, status, classification, last_message_at, unread_for_ops)
+        VALUES (${siteId}, 'telegram', 'public_group', ${botId}, ${chatId}, NULL, 70005, 'closed', 'spam', ${new Date(now.getTime() - 1 * 60 * 60 * 1000).toISOString()}::timestamptz, false)
+        RETURNING id
+      `;
+      await ingestTelegramUpdates(
+        botId,
+        [
+          {
+            update_id: 2002,
+            message: {
+              message_id: 302,
+              chat: { id: chatId, type: 'supergroup' },
+              from: { id: 70003, is_bot: false, username: 'reopen_user' },
+              text: 'Follow up question within 4h',
+            },
+          },
+          {
+            update_id: 2003,
+            message: {
+              message_id: 303,
+              chat: { id: chatId, type: 'supergroup' },
+              from: { id: 70004, is_bot: false, username: 'old_user' },
+              text: 'New issue after 5h',
+            },
+          },
+          {
+            update_id: 2004,
+            message: {
+              message_id: 304,
+              chat: { id: chatId, type: 'supergroup' },
+              from: { id: 70005, is_bot: false, username: 'spam_user' },
+              text: 'Fresh legit question',
+            },
+          },
+          {
+            update_id: 2005,
+            message: {
+              message_id: 305,
+              chat: { id: chatId, type: 'supergroup' },
+              from: { id: 70006, is_bot: false, username: 'greeter' },
+              text: 'hi 👋',
+            },
+          },
+        ],
+        { db: pgDb as any, now },
+      );
+
+      // Flush substantive buffers at now + 70s (greeter still held until +180s)
+      await flushDueTelegramBuffers({
+        db: pgDb as any,
+        now: new Date(now.getTime() + 70_000),
+        emitSideEffects: false,
+      });
+      const [recentAfter] =
+        await sql`SELECT status, unread_for_ops FROM inbox_threads WHERE id = ${closedRecent!.id}`;
+      expect(recentAfter?.status).toBe('open');
+      expect(recentAfter?.unread_for_ops).toBe(true);
+
+      const [oldAfter] = await sql`SELECT status FROM inbox_threads WHERE id = ${closedOld!.id}`;
+      expect(oldAfter?.status).toBe('closed');
+      const [spamAfter] = await sql`SELECT status FROM inbox_threads WHERE id = ${closedSpam!.id}`;
+      expect(spamAfter?.status).toBe('closed');
+
+      // 4. Flush greeting-only buffer at now + 185s -> state='done', flushed_thread_id=null, no thread created
+      await flushDueTelegramBuffers({
+        db: pgDb as any,
+        now: new Date(now.getTime() + 185_000),
+        emitSideEffects: false,
+      });
+      const [greetBuf] = await sql`
+        SELECT state, flushed_thread_id FROM telegram_inbound_buffers WHERE bot_id = ${botId} AND tg_user_id = 70006
+      `;
+      expect(greetBuf?.state).toBe('done');
+      expect(greetBuf?.flushed_thread_id).toBeNull();
+      const greetThreads = await sql`
+        SELECT id FROM inbox_threads WHERE site_id = ${siteId} AND tg_user_id = 70006
+      `;
+      expect(greetThreads).toHaveLength(0);
+
+      // 5. Unreplied admin_takeover in ambiguous chat (multiple active threads in last 5m) does NOT hijack any thread
+      const tAdmin = new Date(now.getTime() + 75_000);
+      const recentActive = await sql`
+        SELECT id FROM inbox_threads
+        WHERE site_id = ${siteId}
+          AND tg_chat_id = ${chatId}
+          AND status IN ('open', 'waiting', 'snoozed')
+          AND last_message_at >= ${new Date(tAdmin.getTime() - 5 * 60 * 1000).toISOString()}::timestamptz
+          AND last_message_at <= ${new Date(tAdmin.getTime() + 999).toISOString()}::timestamptz
+      `;
+      expect(recentActive.length).toBeGreaterThanOrEqual(2);
+      await ingestTelegramUpdates(
+        botId,
+        [
+          {
+            update_id: 2006,
+            message: {
+              message_id: 306,
+              chat: { id: chatId, type: 'supergroup' },
+              from: { id: adminUserId, is_bot: false, username: 'kai_admin' },
+              date: Math.floor(tAdmin.getTime() / 1000),
+              text: 'Unreplied ambiguous admin note',
+            },
+          },
+        ],
+        { db: pgDb as any, now: tAdmin },
+      );
+      const hijacked = await sql`
+        SELECT id FROM inbox_threads WHERE site_id = ${siteId} AND tg_chat_id = ${chatId} AND human_takeover_until IS NOT NULL
+      `;
+      expect(hijacked).toHaveLength(0);
     });
   },
 );

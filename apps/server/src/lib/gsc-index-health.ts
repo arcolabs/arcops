@@ -23,7 +23,9 @@ export const DEFAULT_DAILY_INDEX_SAMPLE_LIMIT = 50;
 export const DEFAULT_INSPECTION_DELAY_MS = 250;
 export const INDEXED_RATIO_ALERT_THRESHOLD = 0.5;
 export const DISCOVERED_NOT_INDEXED_ALERT_THRESHOLD = 0.3;
+export const NOINDEX_EXCLUDED_ALERT_THRESHOLD = 0.2;
 export const MIN_SAMPLES_FOR_INDEX_ALERT = 10;
+export const LEGACY_SITEMAP_MAX_AGE_MS = 365 * 24 * 60 * 60 * 1000;
 
 export type GscIndexSampleSummary = {
   sampledDate: string | null;
@@ -35,11 +37,13 @@ export type GscIndexSampleSummary = {
   discoveredNotIndexedCount: number;
   discoveredNotIndexedRatio: number | null;
   crawledNotIndexedCount: number;
+  noindexExcludedCount: number;
+  noindexExcludedRatio: number | null;
   otherExcludedCount: number;
   coverageBreakdown: Array<{ state: string; count: number; pct: number }>;
   alerts: Array<{
     code: 'gsc_low_indexed_ratio' | 'gsc_high_discovered_not_indexed';
-    severity: 'p1';
+    severity: 'p1' | 'p2';
     message: string;
   }>;
 };
@@ -76,6 +80,28 @@ export function isCrawledNotIndexed(sample: { coverageState: string | null }): b
   return coverage.includes('crawled - currently not indexed');
 }
 
+export function isNoindexExcluded(sample: { coverageState: string | null }): boolean {
+  const coverage = (sample.coverageState ?? '').trim().toLowerCase();
+  return coverage.includes('noindex');
+}
+
+export function isLegacyZombieSitemap(
+  row: { path: string; lastDownloaded: string | null; lastSubmitted?: string | null },
+  now: Date,
+): boolean {
+  if (!row.path.trim().toLowerCase().startsWith('http://')) return false;
+  if (!row.lastDownloaded) return false;
+  const downloadedMs = Date.parse(row.lastDownloaded);
+  if (!Number.isFinite(downloadedMs)) return false;
+  if (now.getTime() - downloadedMs <= LEGACY_SITEMAP_MAX_AGE_MS) return false;
+  if (row.lastSubmitted) {
+    const submittedMs = Date.parse(row.lastSubmitted);
+    if (!Number.isFinite(submittedMs)) return false;
+    if (now.getTime() - submittedMs <= LEGACY_SITEMAP_MAX_AGE_MS) return false;
+  }
+  return true;
+}
+
 export function summarizeIndexSamples(
   samples: ReadonlyArray<{
     verdict: string | null;
@@ -95,6 +121,8 @@ export function summarizeIndexSamples(
       discoveredNotIndexedCount: 0,
       discoveredNotIndexedRatio: null,
       crawledNotIndexedCount: 0,
+      noindexExcludedCount: 0,
+      noindexExcludedRatio: null,
       otherExcludedCount: 0,
       coverageBreakdown: [],
       alerts: [],
@@ -104,6 +132,7 @@ export function summarizeIndexSamples(
   let indexedCount = 0;
   let discoveredNotIndexedCount = 0;
   let crawledNotIndexedCount = 0;
+  let noindexExcludedCount = 0;
   let unknownCount = 0;
   const countsByState = new Map<string, number>();
 
@@ -118,6 +147,8 @@ export function summarizeIndexSamples(
       discoveredNotIndexedCount += 1;
     } else if (isCrawledNotIndexed(s)) {
       crawledNotIndexedCount += 1;
+    } else if (isNoindexExcluded(s)) {
+      noindexExcludedCount += 1;
     }
   }
 
@@ -130,6 +161,7 @@ export function summarizeIndexSamples(
   const indexedRatio = knownCount > 0 ? round4(indexedCount / knownCount) : null;
   const discoveredNotIndexedRatio =
     knownCount > 0 ? round4(discoveredNotIndexedCount / knownCount) : null;
+  const noindexExcludedRatio = knownCount > 0 ? round4(noindexExcludedCount / knownCount) : null;
 
   const coverageBreakdown = [...countsByState.entries()]
     .map(([state, count]) => ({
@@ -146,16 +178,20 @@ export function summarizeIndexSamples(
     discoveredNotIndexedRatio !== null
   ) {
     if (indexedRatio < INDEXED_RATIO_ALERT_THRESHOLD) {
+      const escalatedByNoindex =
+        noindexExcludedRatio !== null && noindexExcludedRatio >= NOINDEX_EXCLUDED_ALERT_THRESHOLD;
       alerts.push({
         code: 'gsc_low_indexed_ratio',
-        severity: 'p1',
-        message: `Low GSC indexed ratio: ${round1(indexedRatio * 100)}% (${indexedCount}/${knownCount} known sampled URLs indexed; threshold >= ${INDEXED_RATIO_ALERT_THRESHOLD * 100}%).`,
+        severity: escalatedByNoindex ? 'p1' : 'p2',
+        message: escalatedByNoindex
+          ? `Low GSC indexed ratio: ${round1(indexedRatio * 100)}% (${indexedCount}/${knownCount} known sampled URLs indexed; ${noindexExcludedCount}/${knownCount} (${round1(noindexExcludedRatio * 100)}%) excluded by noindex; threshold >= ${INDEXED_RATIO_ALERT_THRESHOLD * 100}%).`
+          : `Low GSC indexed ratio: ${round1(indexedRatio * 100)}% (${indexedCount}/${knownCount} known sampled URLs indexed; threshold >= ${INDEXED_RATIO_ALERT_THRESHOLD * 100}%).`,
       });
     }
     if (discoveredNotIndexedRatio > DISCOVERED_NOT_INDEXED_ALERT_THRESHOLD) {
       alerts.push({
         code: 'gsc_high_discovered_not_indexed',
-        severity: 'p1',
+        severity: 'p2',
         message: `High "Discovered - currently not indexed" ratio: ${round1(discoveredNotIndexedRatio * 100)}% (${discoveredNotIndexedCount}/${knownCount} known sampled URLs; threshold <= ${DISCOVERED_NOT_INDEXED_ALERT_THRESHOLD * 100}%).`,
       });
     }
@@ -171,6 +207,8 @@ export function summarizeIndexSamples(
     discoveredNotIndexedCount,
     discoveredNotIndexedRatio,
     crawledNotIndexedCount,
+    noindexExcludedCount,
+    noindexExcludedRatio,
     otherExcludedCount,
     coverageBreakdown,
     alerts,
@@ -354,16 +392,29 @@ export async function runDailyGscIndexHealth(
           summary.sitemapsSnapshotted += 1;
         }
         if (!bindingActiveForSitemaps) continue;
-        if (sitemapHealth.totals.errors > 0 && (await isBindingStillCurrent(site))) {
+        const activeSitemapRows = sitemapHealth.rows.filter(
+          (row) => !isLegacyZombieSitemap(row, now),
+        );
+        const activeSitemapErrors = activeSitemapRows.reduce(
+          (total, row) => total + (row.errors || 0),
+          0,
+        );
+        const legacySitemapErrors = sitemapHealth.rows.reduce(
+          (total, row) => total + (isLegacyZombieSitemap(row, now) ? row.errors || 0 : 0),
+          0,
+        );
+        if (activeSitemapErrors > 0 && (await isBindingStillCurrent(site))) {
           const delivered = await opsAlert({
             code: 'gsc_sitemap_errors',
             siteId: site.id,
             siteDomain: site.domain,
             severity: 'p1',
-            title: `GSC sitemap errors (${sitemapHealth.totals.errors}) on ${site.domain}`,
+            title: `GSC sitemap errors (${activeSitemapErrors}) on ${site.domain}`,
             detail: {
               sitemaps: sitemapHealth.totals.sitemaps,
-              errors: sitemapHealth.totals.errors,
+              activeSitemaps: activeSitemapRows.length,
+              errors: activeSitemapErrors,
+              legacyErrorsIgnored: legacySitemapErrors,
               warnings: sitemapHealth.totals.warnings,
               submittedUrls: sitemapHealth.totals.submittedUrls,
               indexedUrls: sitemapHealth.totals.indexedUrls,
@@ -480,6 +531,8 @@ export async function runDailyGscIndexHealth(
             indexedRatio: indexSummary.indexedRatio,
             discoveredNotIndexedCount: indexSummary.discoveredNotIndexedCount,
             discoveredNotIndexedRatio: indexSummary.discoveredNotIndexedRatio,
+            noindexExcludedCount: indexSummary.noindexExcludedCount,
+            noindexExcludedRatio: indexSummary.noindexExcludedRatio,
           },
         });
         if (delivered) summary.alertsSent += 1;

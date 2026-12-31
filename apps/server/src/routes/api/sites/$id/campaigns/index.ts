@@ -3,6 +3,7 @@ import { allMethods } from '@/server/next-shim';
 
 import { withAuthOrToken } from '@/lib/withAuthOrToken';
 import { db } from '@/lib/db';
+import { siteInRequestOrg } from '@/lib/db/tenant';
 import { shareLinkAllowsSection } from '@/lib/db/site-share-links';
 import { parseDateRange } from '@/lib/analytics';
 import { buildCampaignUrl, normalizeCampaignInput } from '@/lib/campaigns';
@@ -13,8 +14,9 @@ const handler = async function handler(req: any, res: any) {
   const siteId = Number(req.query.id);
   if (isNaN(siteId)) return res.status(400).json({ error: 'Invalid site id' });
 
-  const [site] = await db.execute(sql`SELECT id FROM sites WHERE id = ${siteId}`);
-  if (!site) return res.status(404).json({ error: 'Site not found' });
+  if (!(await siteInRequestOrg(req, siteId))) {
+    return res.status(404).json({ error: 'Site not found' });
+  }
 
   if (req.method === 'GET') {
     const range = parseDateRange(req.query);

@@ -8,7 +8,8 @@ import {
   stripeDoctor,
   StripeControlPlaneError,
 } from '@/lib/stripe-control-plane';
-import { jsonError } from '@/lib/api-error';
+import { jsonError, siteNotFound } from '@/lib/api-error';
+import { siteInRequestOrg } from '@/lib/db/tenant';
 
 function errorResponse(res: any, error: unknown) {
   if (error instanceof StripeControlPlaneError) {
@@ -35,6 +36,9 @@ const routeHandler = withAuthOrToken(
         message: 'Site id must be a positive integer.',
         httpStatus: 422,
       });
+    if (!(await siteInRequestOrg(req, siteId))) {
+      return siteNotFound(res, siteId);
+    }
     if (req.method === 'GET') {
       try {
         return res.status(200).json(await stripeDoctor(siteId));

@@ -1,4 +1,3 @@
-import { randomUUID } from 'node:crypto';
 import type Stripe from 'stripe';
 
 export const ARCOPS_GROWTH_PLAN_CODE = 'growth_monthly' as const;
@@ -1038,7 +1037,9 @@ export function buildToolCreditTopupIdempotencyKey(input: {
   amountCents: number;
   clientKey?: string | null;
 }): string {
-  const token = input.clientKey ? normalizeTopupIdempotencyKey(input.clientKey) : randomUUID();
+  const token = input.clientKey
+    ? normalizeTopupIdempotencyKey(input.clientKey)
+    : globalThis.crypto.randomUUID();
   return `arcops-topup:v2:${input.orgId}:${input.siteId}:${input.amountCents}:${token}`;
 }
 

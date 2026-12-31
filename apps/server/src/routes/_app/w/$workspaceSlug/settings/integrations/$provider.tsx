@@ -13,14 +13,17 @@ import {
   workspaceConnectionProviderLabel,
 } from '@/ui/workspace-integration-nav';
 import { useWorkspace } from '@/ui/use-session';
+import { connectModalHash, pickOAuthCallbackSearch } from '@/ui/site-dashboard/connect-modal-state';
 import { EventDeliverySettings } from '@/ui/event-delivery-settings';
 
 export const Route = createFileRoute('/_app/w/$workspaceSlug/settings/integrations/$provider')({
+  validateSearch: (search: Record<string, unknown>) => pickOAuthCallbackSearch(search),
   component: WorkspaceIntegrationProviderPage,
 });
 
 function WorkspaceIntegrationProviderPage() {
   const { workspaceSlug, provider } = Route.useParams();
+  const oauthSearch = pickOAuthCallbackSearch(Route.useSearch());
   const workspace = useWorkspace(true);
   const selected = normalizeWorkspaceConnectionProvider(provider);
   const stripeCompatibility = provider === 'stripe';
@@ -36,10 +39,21 @@ function WorkspaceIntegrationProviderPage() {
     );
   }
   if (!selected && !stripeCompatibility && !emailCompatibility) {
+    if (provider === 'notifications') {
+      return (
+        <Navigate
+          to="/w/$workspaceSlug/settings/$section"
+          params={{ workspaceSlug, section: 'integrations' }}
+          replace
+        />
+      );
+    }
     return (
       <Navigate
-        to="/w/$workspaceSlug/settings/$section"
-        params={{ workspaceSlug, section: 'integrations' }}
+        to="/w/$workspaceSlug/analytics"
+        params={{ workspaceSlug }}
+        search={Object.keys(oauthSearch).length > 0 ? oauthSearch : undefined}
+        hash={connectModalHash(provider)}
         replace
       />
     );

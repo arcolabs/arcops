@@ -3,6 +3,7 @@ import {
   type ResolvedShareLink,
   type ShareableAnalyticsSection,
 } from './db/site-share-links';
+import { InvalidAuthPathnameError, normalizeAuthPathname } from './resolve-api-key';
 
 const SECTION_PATH_PATTERNS: ReadonlyArray<{
   sections: readonly ShareableAnalyticsSection[];
@@ -60,18 +61,20 @@ export function extractShareTokenHeader(req: {
 
 function extractRequestPathname(req: { url?: string }): string {
   const raw = typeof req.url === 'string' && req.url ? req.url : '/';
-  try {
-    return new URL(raw, 'http://localhost').pathname.replace(/\/+$/, '') || '/';
-  } catch {
-    return (raw.split('?')[0] ?? '/').replace(/\/+$/, '') || '/';
-  }
+  return normalizeAuthPathname(raw).replace(/\/+$/, '') || '/';
 }
 
 export function requiredSectionsForSharePath(
   pathname: string,
 ): readonly ShareableAnalyticsSection[] | null {
+  let normalized: string;
+  try {
+    normalized = normalizeAuthPathname(pathname).replace(/\/+$/, '') || '/';
+  } catch {
+    return null;
+  }
   for (const entry of SECTION_PATH_PATTERNS) {
-    if (entry.pattern.test(pathname)) {
+    if (entry.pattern.test(normalized)) {
       return entry.sections;
     }
   }
@@ -134,7 +137,20 @@ export async function authorizeShareTokenRequest(
     };
   }
 
-  const pathname = extractRequestPathname(req);
+  let pathname: string;
+  try {
+    pathname = extractRequestPathname(req);
+  } catch (err) {
+    if (err instanceof InvalidAuthPathnameError) {
+      return {
+        ok: false,
+        httpStatus: 400,
+        code: 'bad_request',
+        message: err.message,
+      };
+    }
+    throw err;
+  }
   const allowedSections = requiredSectionsForSharePath(pathname);
   if (!allowedSections || !allowedSections.some((sec) => resolved.link.sections.includes(sec))) {
     return {

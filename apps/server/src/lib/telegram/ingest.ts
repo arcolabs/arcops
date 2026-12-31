@@ -1,10 +1,11 @@
-import { and, desc, eq, inArray, isNull, sql } from 'drizzle-orm';
+import { and, desc, eq, gte, inArray, isNull, lte, sql } from 'drizzle-orm';
 import { systemDb } from '@/lib/db/tenant';
 import {
   agentJobs,
   inboxDrafts,
   inboxMessages,
   inboxThreads,
+  sites,
   telegramBots,
   telegramInboundBuffers,
   telegramUpdatesSeen,
@@ -12,17 +13,36 @@ import {
   type TelegramQuotedContext,
 } from '@/db/schema';
 import { decrypt } from '@/lib/crypto';
-import { getUpdates, type TelegramClientOptions } from '@/lib/telegram/client';
+import { getUpdates, sendMessage, type TelegramClientOptions } from '@/lib/telegram/client';
 import { consumeTelegramLinkToken, extractStartLinkToken } from '@/lib/telegram/customer-links';
 import {
   appendBufferedMessageText,
   classifyTelegramUpdate,
+  isLowSignalTgGreeting,
   type TgMediaAttachmentMeta,
   type TgQuotedContext,
   type TgUpdate,
 } from '@/lib/telegram/ingest-rules';
+import {
+  DEFAULT_TELEGRAM_MODERATION_POLICY,
+  getSiteTelegramModerationPolicy,
+  moderatePublicGroupInbound,
+  type ModeratePublicGroupInboundInput,
+  type ModeratePublicGroupOutcome,
+  type TelegramModerationPolicy,
+} from '@/lib/telegram/moderation';
+import {
+  handlePublicGroupPiiRedaction,
+  scanPublicGroupPii,
+  type HandlePublicGroupPiiRedactionInput,
+  type HandlePublicGroupPiiRedactionResult,
+} from '@/lib/telegram/pii-guard';
 
 const DEFAULT_ADMIN_TAKEOVER_MS = 30 * 60 * 1000;
+const ADMIN_TAKEOVER_UNREPLIED_WINDOW_MS = 5 * 60 * 1000;
+const LOW_SIGNAL_GREETING_HOLD_SECS = 180;
+export const START_GREETING_REPLY_TEXT =
+  'Hi! Please share your question or issue here and our team will assist you.';
 
 export type SystemDbHandle = typeof systemDb;
 
@@ -35,6 +55,8 @@ export interface IngestTelegramUpdatesResult {
   adminTakeovers: number;
   chatMigrations: number;
   linksVerified: number;
+  piiRedacted: number;
+  moderated: number;
   maxUpdateId: number;
 }
 
@@ -250,7 +272,12 @@ async function applyAdminTakeover(
   }
 
   if (targetThreadId === null && params.replyToMessageId === null) {
-    const [latestThread] = await tx
+    // Only attach an unreplied public-group admin message when uniquely one
+    // active thread had activity in the 5-minute window up through the admin's message;
+    // allow +999ms because Telegram message timestamps have 1-second resolution.
+    const recentCutoff = new Date(params.eventDate.getTime() - ADMIN_TAKEOVER_UNREPLIED_WINDOW_MS);
+    const eventUpperBound = new Date(params.eventDate.getTime() + 999);
+    const recentThreads = await tx
       .select({ id: inboxThreads.id, tgUserId: inboxThreads.tgUserId })
       .from(inboxThreads)
       .where(
@@ -261,22 +288,32 @@ async function applyAdminTakeover(
           eq(inboxThreads.tgChatId, params.chatId),
           threadTopicPredicate,
           inArray(inboxThreads.status, ['open', 'waiting', 'snoozed']),
+          gte(inboxThreads.lastMessageAt, recentCutoff),
+          lte(inboxThreads.lastMessageAt, eventUpperBound),
         ),
       )
       .orderBy(desc(inboxThreads.lastMessageAt), desc(inboxThreads.id))
-      .limit(1);
-    if (latestThread) {
-      targetThreadId = latestThread.id;
-      targetThreadTgUserId = latestThread.tgUserId ?? null;
+      .limit(2);
+    if (recentThreads.length === 1) {
+      targetThreadId = recentThreads[0]!.id;
+      targetThreadTgUserId = recentThreads[0]!.tgUserId ?? null;
     }
   }
 
   // Cancel only buffers confirmed to belong to the resolved customer/message.
+  // For non-explicit matches, never cancel buffers that are empty or contain
+  // messages newer than the admin's message_id (e.g. delayed webhook delivery).
   const matchedBufferIds =
     matchedExplicitBuffers.length > 0
       ? matchedExplicitBuffers.map((buf) => buf.id)
       : activeBuffers
-          .filter((buf) => targetThreadTgUserId !== null && buf.tgUserId === targetThreadTgUserId)
+          .filter((buf) => {
+            if (targetThreadTgUserId === null || buf.tgUserId !== targetThreadTgUserId) {
+              return false;
+            }
+            const bufMessageIds = asNumberArray(buf.messageIdsJson);
+            return bufMessageIds.length > 0 && bufMessageIds.every((id) => id <= params.messageId);
+          })
           .map((buf) => buf.id);
 
   if (matchedBufferIds.length > 0) {
@@ -421,11 +458,22 @@ export async function ingestTelegramUpdates(
     db?: SystemDbHandle;
     now?: Date;
     adminTakeoverMs?: number;
+    clientOpts?: TelegramClientOptions;
+    moderationPolicy?: TelegramModerationPolicy;
+    decisionConfigured?: boolean;
+    decryptTokenFn?: (ciphertext: string, keyId: string | null) => string | null;
+    piiRedactionFn?: (
+      input: HandlePublicGroupPiiRedactionInput,
+    ) => Promise<HandlePublicGroupPiiRedactionResult>;
+    moderationFn?: (input: ModeratePublicGroupInboundInput) => Promise<ModeratePublicGroupOutcome>;
   } = {},
 ): Promise<IngestTelegramUpdatesResult> {
   const db = opts.db ?? systemDb;
   const now = opts.now ?? new Date();
   const takeoverMs = opts.adminTakeoverMs ?? DEFAULT_ADMIN_TAKEOVER_MS;
+  const decryptFn = opts.decryptTokenFn ?? decrypt;
+  const piiRedactionFn = opts.piiRedactionFn ?? handlePublicGroupPiiRedaction;
+  const moderationFn = opts.moderationFn ?? moderatePublicGroupInbound;
 
   const [bot] = await db.select().from(telegramBots).where(eq(telegramBots.id, botId)).limit(1);
 
@@ -438,6 +486,44 @@ export async function ingestTelegramUpdates(
   const botNumericId = Number(bot.botUid);
   const botUserId = Number.isFinite(botNumericId) ? botNumericId : null;
 
+  const hasGroupUpdates = updates.some(
+    (u) => u?.message?.chat?.type !== undefined && u.message.chat.type !== 'private',
+  );
+  let siteDomain: string | null = null;
+  let siteName: string | null = null;
+  let moderationPolicy: TelegramModerationPolicy = opts.moderationPolicy ?? {
+    ...DEFAULT_TELEGRAM_MODERATION_POLICY,
+  };
+  let policyLoadFailed = false;
+  if (hasGroupUpdates) {
+    const [siteRow] = await db
+      .select({ domain: sites.domain, name: sites.name })
+      .from(sites)
+      .where(eq(sites.id, bot.siteId))
+      .limit(1);
+    siteDomain = siteRow?.domain ?? null;
+    siteName = siteRow?.name ?? null;
+    if (!opts.moderationPolicy) {
+      try {
+        moderationPolicy = await getSiteTelegramModerationPolicy(db, bot.siteId);
+      } catch (err) {
+        // Fail safe on transient DB errors: never run destructive external
+        // Telegram API actions when policy could not be read, while still
+        // scrubbing local buffers/quoted context deterministically.
+        policyLoadFailed = true;
+        console.warn(
+          `[telegram/ingest] moderation policy load failed site=${bot.siteId}, failing safe to off: ${(err as Error).message}`,
+        );
+        moderationPolicy = {
+          mode: 'off',
+          piiAutoRedact: false,
+          autoRestrictThreshold: DEFAULT_TELEGRAM_MODERATION_POLICY.autoRestrictThreshold,
+          flagReviewThreshold: DEFAULT_TELEGRAM_MODERATION_POLICY.flagReviewThreshold,
+        };
+      }
+    }
+  }
+
   const result: IngestTelegramUpdatesResult = {
     botId: bot.id,
     received: updates.length,
@@ -447,6 +533,8 @@ export async function ingestTelegramUpdates(
     adminTakeovers: 0,
     chatMigrations: 0,
     linksVerified: 0,
+    piiRedacted: 0,
+    moderated: 0,
     maxUpdateId: bot.lastUpdateId,
   };
 
@@ -480,6 +568,10 @@ export async function ingestTelegramUpdates(
 
       if (classified.kind === 'ignore') {
         return { kind: 'ignored' as const };
+      }
+
+      if (classified.kind === 'start_greeting') {
+        return { kind: 'start_greeting' as const };
       }
 
       if (classified.kind === 'chat_migrated') {
@@ -532,8 +624,34 @@ export async function ingestTelegramUpdates(
         }
       }
 
+      // Phase 2A PII fast-path: synchronous pure-regex scan BEFORE buffering so raw
+      // secrets/emails/phones/order IDs/tx hashes/wallets never enter buffers, quoted
+      // context, tickets, or Decision 2 prompts. Quoted excerpts are scrubbed for ALL
+      // public_group messages (including external sender_chat identities) and local
+      // scrubbing stays active on transient policy DB read errors. External Telegram
+      // deletion & redirect notice run ONLY for individual senders after commit and
+      // only when policy was successfully loaded with piiAutoRedact enabled.
+      const isPublicGroup = classified.visibility === 'public_group';
+      const isPublicGroupUserMsg = isPublicGroup && classified.individualSender;
+      const shouldScrubLocalPii =
+        isPublicGroup && (policyLoadFailed || moderationPolicy.piiAutoRedact);
+      const piiScan = shouldScrubLocalPii
+        ? scanPublicGroupPii(classified.effectiveText, { siteDomain })
+        : { matched: false, flags: [] as string[], redactedText: classified.effectiveText };
+      const textForBuffer = piiScan.matched ? piiScan.redactedText : classified.effectiveText;
+
+      const rawQuotedExcerpt = classified.quotedContext?.excerpt ?? null;
+      const quotedExcerptForStore =
+        shouldScrubLocalPii && rawQuotedExcerpt
+          ? scanPublicGroupPii(rawQuotedExcerpt, { siteDomain }).redactedText
+          : rawQuotedExcerpt;
+
       const mappedAttachment = mapAttachment(classified.attachment);
-      const mappedQuoted = mapQuotedContext(classified.quotedContext);
+      const rawMappedQuoted = mapQuotedContext(classified.quotedContext);
+      const mappedQuoted =
+        rawMappedQuoted && quotedExcerptForStore !== rawQuotedExcerpt
+          ? { ...rawMappedQuoted, text: quotedExcerptForStore || null }
+          : rawMappedQuoted;
 
       if (classified.individualSender) {
         const lockKey = `tg-buf:${bot.id}:${classified.chatId}:${classified.topicId ?? 0}:${classified.tgUserId}`;
@@ -557,6 +675,7 @@ export async function ingestTelegramUpdates(
               eq(telegramInboundBuffers.individualSender, true),
             ),
           )
+          .for('update')
           .limit(1);
 
         if (existing) {
@@ -570,16 +689,24 @@ export async function ingestTelegramUpdates(
           const nextAttachments = mappedAttachment
             ? [...existingAttachments, mappedAttachment]
             : existingAttachments;
-          const nextCombinedText = appendBufferedMessageText(
-            existing.combinedText,
-            classified.effectiveText,
-          );
+          const nextCombinedText = appendBufferedMessageText(existing.combinedText, textForBuffer);
+          const wasGreeting =
+            existingAttachments.length === 0 && isLowSignalTgGreeting(existing.combinedText);
+          const isNowGreeting =
+            nextAttachments.length === 0 && isLowSignalTgGreeting(nextCombinedText);
           const candidateDebounceMs = now.getTime() + bot.debounceSecs * 1000;
-          const nextDebounceUntil = new Date(
-            Math.min(candidateDebounceMs, existing.maxHoldUntil.getTime()),
-          );
+          // Extend maxHoldUntil only if a substantive follow-up arrives after an
+          // observation window has already elapsed without flushing.
+          const nextMaxHoldUntil =
+            wasGreeting && !isNowGreeting && existing.maxHoldUntil.getTime() < now.getTime()
+              ? new Date(now.getTime() + bot.maxHoldSecs * 1000)
+              : existing.maxHoldUntil;
+          const nextDebounceUntil =
+            wasGreeting && isNowGreeting
+              ? existing.debounceUntil
+              : new Date(Math.min(candidateDebounceMs, nextMaxHoldUntil.getTime()));
 
-          await tx
+          const [updatedBuf] = await tx
             .update(telegramInboundBuffers)
             .set({
               tgUsername: classified.tgUsername ?? existing.tgUsername,
@@ -589,17 +716,62 @@ export async function ingestTelegramUpdates(
               combinedText: nextCombinedText,
               attachmentsJson: nextAttachments,
               debounceUntil: nextDebounceUntil,
+              maxHoldUntil: nextMaxHoldUntil,
             })
-            .where(eq(telegramInboundBuffers.id, existing.id));
+            .where(
+              and(
+                eq(telegramInboundBuffers.id, existing.id),
+                eq(telegramInboundBuffers.state, 'buffering'),
+              ),
+            )
+            .returning({ id: telegramInboundBuffers.id });
 
-          return { kind: 'buffered' as const };
+          // If flush concurrently claimed/finished the buffer before our update,
+          // fall through and insert a fresh buffering row so the message is never lost.
+          if (updatedBuf) {
+            return {
+              kind: 'buffered' as const,
+              isPublicGroupUserMsg,
+              piiMatched: piiScan.matched,
+              sanitizedText: textForBuffer,
+              sanitizedQuotedExcerpt: quotedExcerptForStore,
+            };
+          }
         }
       }
 
-      const maxHoldUntil = new Date(now.getTime() + bot.maxHoldSecs * 1000);
-      const debounceUntil = new Date(
-        Math.min(maxHoldUntil.getTime(), now.getTime() + bot.debounceSecs * 1000),
-      );
+      const isGreetingCandidate =
+        classified.individualSender && !mappedAttachment && isLowSignalTgGreeting(textForBuffer);
+      let useGreetingObservationWindow = false;
+      if (isGreetingCandidate) {
+        const threadTopicPredicate =
+          classified.topicId === null
+            ? isNull(inboxThreads.tgTopicId)
+            : eq(inboxThreads.tgTopicId, classified.topicId);
+        const [activeThread] = await tx
+          .select({ id: inboxThreads.id })
+          .from(inboxThreads)
+          .where(
+            and(
+              eq(inboxThreads.siteId, bot.siteId),
+              eq(inboxThreads.channel, 'telegram'),
+              eq(inboxThreads.tgBotId, bot.id),
+              eq(inboxThreads.tgChatId, classified.chatId),
+              threadTopicPredicate,
+              eq(inboxThreads.tgUserId, classified.tgUserId),
+              inArray(inboxThreads.status, ['open', 'waiting', 'snoozed']),
+            ),
+          )
+          .limit(1);
+        useGreetingObservationWindow = !activeThread;
+      }
+
+      const maxHoldUntil = useGreetingObservationWindow
+        ? new Date(now.getTime() + LOW_SIGNAL_GREETING_HOLD_SECS * 1000)
+        : new Date(now.getTime() + bot.maxHoldSecs * 1000);
+      const debounceUntil = useGreetingObservationWindow
+        ? maxHoldUntil
+        : new Date(Math.min(maxHoldUntil.getTime(), now.getTime() + bot.debounceSecs * 1000));
 
       await tx.insert(telegramInboundBuffers).values({
         botId: bot.id,
@@ -613,7 +785,7 @@ export async function ingestTelegramUpdates(
         replyToMessageId: classified.replyToMessageId,
         quotedContextJson: mappedQuoted,
         messageIdsJson: [classified.messageId],
-        combinedText: classified.effectiveText,
+        combinedText: textForBuffer,
         attachmentsJson: mappedAttachment ? [mappedAttachment] : [],
         state: 'buffering',
         firstSeenAt: now,
@@ -622,12 +794,34 @@ export async function ingestTelegramUpdates(
         flushedThreadId: null,
       });
 
-      return { kind: 'buffered' as const };
+      return {
+        kind: 'buffered' as const,
+        isPublicGroupUserMsg,
+        piiMatched: piiScan.matched,
+        sanitizedText: textForBuffer,
+        sanitizedQuotedExcerpt: quotedExcerptForStore,
+      };
     });
 
     if (outcome.kind === 'deduped') result.deduped += 1;
     else if (outcome.kind === 'ignored') result.ignored += 1;
-    else if (outcome.kind === 'admin_takeover') result.adminTakeovers += 1;
+    else if (outcome.kind === 'start_greeting' && classified.kind === 'start_greeting') {
+      result.ignored += 1;
+      const token = decryptFn(bot.encryptedBotToken, bot.ciphertextKeyId);
+      if (token) {
+        try {
+          await sendMessage(
+            token,
+            { chatId: classified.chatId, text: START_GREETING_REPLY_TEXT },
+            opts.clientOpts,
+          );
+        } catch (err) {
+          console.warn(
+            `[telegram/ingest] start greeting reply failed bot=${bot.id} chat=${classified.chatId}: ${(err as Error).message}`,
+          );
+        }
+      }
+    } else if (outcome.kind === 'admin_takeover') result.adminTakeovers += 1;
     else if (outcome.kind === 'chat_migrated') {
       allowedChatIds = outcome.updatedAllowed;
       result.chatMigrations += 1;
@@ -635,6 +829,73 @@ export async function ingestTelegramUpdates(
       result.linksVerified += 1;
     } else if (outcome.kind === 'buffered') {
       result.buffered += 1;
+
+      // Phase 2 post-commit fast-path (OUTSIDE DB tx so no row locks are held during HTTP calls).
+      if (outcome.isPublicGroupUserMsg && !policyLoadFailed && classified.kind === 'inbound') {
+        const shouldRunExternalPii = outcome.piiMatched && moderationPolicy.piiAutoRedact;
+        const needsToken = shouldRunExternalPii || moderationPolicy.mode !== 'off';
+        const token = needsToken ? decryptFn(bot.encryptedBotToken, bot.ciphertextKeyId) : null;
+
+        if (shouldRunExternalPii && token) {
+          try {
+            const piiRes = await piiRedactionFn({
+              db,
+              orgId: bot.orgId,
+              siteId: bot.siteId,
+              botId: bot.id,
+              botUsername: bot.botUsername,
+              token,
+              chatId: classified.chatId,
+              topicId: classified.topicId,
+              messageId: classified.messageId,
+              tgUserId: classified.tgUserId,
+              tgUsername: classified.tgUsername,
+              text: classified.effectiveText,
+              siteDomain,
+              now,
+              clientOpts: opts.clientOpts,
+            });
+            if (piiRes.matched) result.piiRedacted += 1;
+          } catch (err) {
+            console.warn(
+              `[telegram/ingest] pii redaction failed bot=${bot.id} chat=${classified.chatId}: ${(err as Error).message}`,
+            );
+          }
+        }
+
+        if (moderationPolicy.mode !== 'off' && token) {
+          try {
+            const modRes = await moderationFn({
+              db,
+              orgId: bot.orgId,
+              siteId: bot.siteId,
+              siteName,
+              siteDomain,
+              botId: bot.id,
+              token,
+              chatId: classified.chatId,
+              topicId: classified.topicId,
+              tgUserId: classified.tgUserId,
+              tgUsername: classified.tgUsername,
+              adminTgUserIds,
+              currentMessageId: classified.messageId,
+              currentText: outcome.sanitizedText,
+              quotedExcerpt: outcome.sanitizedQuotedExcerpt ?? null,
+              now,
+              policy: moderationPolicy,
+              clientOpts: opts.clientOpts,
+              decisionConfigured: opts.decisionConfigured,
+            });
+            if (modRes.outcome === 'restricted') {
+              result.moderated += 1;
+            }
+          } catch (err) {
+            console.warn(
+              `[telegram/ingest] moderation failed bot=${bot.id} chat=${classified.chatId}: ${(err as Error).message}`,
+            );
+          }
+        }
+      }
     }
   }
 
@@ -702,7 +963,10 @@ export async function pollActiveTelegramBots(
       );
       summary.botsPolled += 1;
       if (updates.length > 0) {
-        const res = await ingestTelegramUpdates(bot.id, updates as TgUpdate[], { db });
+        const res = await ingestTelegramUpdates(bot.id, updates as TgUpdate[], {
+          db,
+          clientOpts: opts.clientOpts,
+        });
         summary.updatesProcessed += res.received - res.deduped;
         summary.buffered += res.buffered;
         // Clear any stale poll error when updates arrived cleanly even if

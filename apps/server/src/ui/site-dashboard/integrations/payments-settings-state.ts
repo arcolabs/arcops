@@ -26,12 +26,7 @@ export function formatStripeAppAliases(aliases?: readonly string[] | null): stri
   return aliases.join(', ');
 }
 
-export function resolveRuntimeOrigin(fallback = 'https://arcops.cc'): string {
-  if (typeof window !== 'undefined' && window.location?.origin) {
-    return window.location.origin;
-  }
-  return fallback;
-}
+export { resolveRuntimeOrigin } from '@/ui/runtime-origin';
 
 export function buildCanonicalPaymentSnippet(opts: {
   webhookUrl: string;

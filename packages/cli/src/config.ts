@@ -75,13 +75,73 @@ export const TEMPLATES_DIR = P.templatesDir;
 const CRED_PATH = P.credPath;
 const CFG_PATH = P.cfgPath;
 
-// Retired default API URLs, normalized to DEFAULT_API wherever a saved config
+// Retired default API URLs, normalized to CLOUD_API wherever a saved config
 // holds one verbatim (custom values like localhost are always preserved):
 // legacy-alias.example.invalid (quay era) and ops.arco.video (brief arcops interim domain,
 // unbound 2026-07-16 - requests to it dead-end).
 const RETIRED_DEFAULT_APIS = ['https://legacy-alias.example.invalid', 'https://ops.arco.video'];
 const LEGACY_DEFAULT_API = RETIRED_DEFAULT_APIS[0];
-export const DEFAULT_API = 'https://arcops.cc';
+export const CLOUD_API = 'https://arcops.cc';
+export const DEFAULT_API = CLOUD_API;
+export const SELF_HOSTED_TOKEN_PREFIX = 'arcsh_';
+
+export function isSelfHostedToken(token?: string | null): boolean {
+  return typeof token === 'string' && token.trim().startsWith(SELF_HOSTED_TOKEN_PREFIX);
+}
+
+export function isCloudApiHost(apiUrl: string): boolean {
+  const trimmed = apiUrl.trim();
+  if (!trimmed) return false;
+  try {
+    const parsed = new URL(trimmed);
+    const host = parsed.hostname.toLowerCase().replace(/\.+$/, '');
+    return host === 'arcops.cc' || host.endsWith('.arcops.cc');
+  } catch {
+    return false;
+  }
+}
+
+export function assertSafeTokenTarget(token: string | undefined, apiUrl: string): void {
+  if (!apiUrl || !apiUrl.trim()) {
+    throw new CliUsageError(
+      'Target API URL required. Pass --api <url> (for self-hosted), set ARCOPS_API, pass --cloud (for https://arcops.cc), or run `arcops auth login`.',
+      'missing_api_target',
+      2,
+    );
+  }
+  if (isSelfHostedToken(token) && isCloudApiHost(apiUrl)) {
+    throw new CliUsageError(
+      `Refusing to send self-hosted API key (${SELF_HOSTED_TOKEN_PREFIX}*) to Arcops Cloud (${apiUrl}). Pass --api <your-self-hosted-url> or set ARCOPS_API.`,
+      'self_hosted_token_cloud_blocked',
+      2,
+    );
+  }
+}
+
+function isTruthyCloudFlag(value?: boolean | string): boolean {
+  if (value === true) return true;
+  if (typeof value !== 'string') return false;
+  const norm = value.trim().toLowerCase();
+  return norm !== '' && norm !== 'false' && norm !== '0';
+}
+
+export function resolveExplicitApi(
+  flags: { api?: string; cloud?: boolean | string },
+  env: NodeJS.ProcessEnv = process.env,
+): string | undefined {
+  const rawApi = flags.api?.trim() || undefined;
+  const wantCloud = isTruthyCloudFlag(flags.cloud);
+  if (rawApi && wantCloud) {
+    throw new CliUsageError(
+      'Cannot combine --api and --cloud. Use --cloud for https://arcops.cc or --api <url> for a custom server.',
+      'conflicting_api_flags',
+      2,
+    );
+  }
+  if (rawApi) return rawApi;
+  if (wantCloud) return CLOUD_API;
+  return resolveApiEnv(env)?.trim() || undefined;
+}
 
 export type Credentials = {
   token: string;
@@ -311,7 +371,7 @@ export function resolveWorkspace(
   if (name && !opts.allowMissing && !existsSync(credPath)) {
     throw new CliUsageError(
       `Workspace credential slot "${name}" not found at ${credPath} (source: ${source}). ` +
-        `Create it with \`arcops auth login --workspace ${name} --token <api-key>\`.`,
+        `Create it with \`arcops auth login --workspace ${name} --token <api-key> --api <url>\` (or \`--cloud\`).`,
       'workspace_not_found',
       2,
     );
@@ -393,27 +453,45 @@ export function saveConfig(c: Config) {
   writeJson(CFG_PATH, c, 0o600);
 }
 
-// Resolve effective auth: explicit --token / --api flags override file.
+// Resolve effective auth: explicit --token / --api / --cloud flags override file.
 // Env: ARCOPS_API overrides API (QUAY_API read as a one-version compat shim,
 // never accepted for tokens). ARCOPS_WORKSPACE selects a credential slot.
-// Never accept a token from env - force explicit file or --token to avoid
-// ambient secrets in shells.
+// Never silently default to https://arcops.cc when no target API is configured:
+// fail closed locally (exit 2) before any network or DNS request so self-hosted
+// keys can never leak to Arcops Cloud.
 export function resolveAuth(
-  flags: { token?: string; api?: string; workspace?: string },
+  flags: { token?: string; api?: string; cloud?: boolean | string; workspace?: string },
   opts: ResolveWorkspaceOptions = {},
 ): Credentials {
-  const hasExplicitTokenAndApi = Boolean(flags.token && flags.api);
-  // A fully explicit agent invocation (--token + --api) without --workspace
-  // must not inspect or migrate the interactive user's credential files.
+  const env = opts.env ?? process.env;
+  const explicitApi = resolveExplicitApi(flags, env);
+  const envToken = env.ARCOPS_TOKEN?.trim() || undefined;
+  const hasExplicitTokenAndApi = Boolean(flags.token && explicitApi);
+  // A fully explicit agent invocation (--token + --api/--cloud/ARCOPS_API)
+  // without --workspace must not inspect or migrate interactive credential files.
   if (hasExplicitTokenAndApi && flags.workspace === undefined) {
-    return { api: flags.api!, token: flags.token! };
+    assertSafeTokenTarget(flags.token, explicitApi!);
+    return { api: explicitApi!, token: flags.token! };
   }
   const ws = resolveWorkspace(flags, opts);
   // If --workspace was passed alongside --token + --api, still validate the
   // workspace slot name and fail closed if missing, without reading its token.
   const file = hasExplicitTokenAndApi ? {} : loadCredentials(ws, opts.home);
-  const api = flags.api ?? resolveApiEnv(opts.env) ?? file.api ?? DEFAULT_API;
+  const api = explicitApi ?? file.api?.trim() ?? '';
   const token = flags.token ?? file.token ?? '';
+  const hasAdHocToken = Boolean(flags.token?.trim() || envToken);
+
+  if (!api && (hasAdHocToken || token)) {
+    throw new CliUsageError(
+      'Target API URL required. Pass --api <url> (for self-hosted), set ARCOPS_API, pass --cloud (for https://arcops.cc), or run `arcops auth login`.',
+      'missing_api_target',
+      2,
+    );
+  }
+  if (api) {
+    if (token) assertSafeTokenTarget(token, api);
+    if (envToken) assertSafeTokenTarget(envToken, api);
+  }
   return {
     api,
     token,

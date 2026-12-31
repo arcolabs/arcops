@@ -82,7 +82,11 @@ mock.module('@/lib/audit', () => ({
 }));
 
 // Capture what draft send hands to sendReply - the core KEH-276 passthrough.
+const realInboxSpecifier: string = '@/lib/inbox?real-inbox-drafts-html=1';
+const realInbox = (await import(realInboxSpecifier)) as typeof import('@/lib/inbox');
+
 mock.module('@/lib/inbox', () => ({
+  ...realInbox,
   formatMikaDraftEnvelope,
   parseMikaDraftBody,
   recordMikaMailSessionEntries: async () => undefined,

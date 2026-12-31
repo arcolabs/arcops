@@ -7,6 +7,8 @@ const SITE_INTEGRATION_PROVIDERS = [
   'stripe',
   'email',
   'telegram',
+  'discord',
+  'web-widget',
 ] as const;
 
 export type SiteIntegrationProvider = (typeof SITE_INTEGRATION_PROVIDERS)[number];
@@ -20,6 +22,8 @@ const SITE_INTEGRATION_PROVIDER_LABELS: Record<SiteIntegrationProvider, string> 
   stripe: 'Stripe',
   email: 'Email',
   telegram: 'Telegram',
+  discord: 'Discord',
+  'web-widget': 'Web Widget',
 };
 
 const LEGACY_SITE_INTEGRATION_ROUTES: Record<string, SiteIntegrationProvider> = {
@@ -29,6 +33,8 @@ const LEGACY_SITE_INTEGRATION_ROUTES: Record<string, SiteIntegrationProvider> = 
   'search-console': 'google-search-console',
   bing: 'bing-webmaster',
   yandex: 'yandex-webmaster',
+  web_widget: 'web-widget',
+  widget: 'web-widget',
 };
 
 export function normalizeSiteIntegrationProvider(value: string): SiteIntegrationProvider | null {

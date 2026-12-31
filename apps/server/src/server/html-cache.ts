@@ -20,6 +20,7 @@ const PRIVATE_PATH_PREFIXES = [
   '/api',
   '/s',
   '/w',
+  '/widget',
   '/overview',
   '/onboarding',
   '/login',

@@ -11,6 +11,7 @@ import { apiFetch } from '@/ui/query-request';
 import { IntegrationStatus } from '@/ui/integration-status';
 import { ArcopsMark } from '@/ui/logo';
 import { sitesQueryOptions, type SiteConfig } from '@/ui/query-options';
+import { resolveRuntimeOrigin } from '@/ui/runtime-origin';
 
 import { IntegrationCard } from './integration-card';
 
@@ -52,7 +53,8 @@ export function TrackerProviderPanel({
   const productAnalyticsSite = siteInventory.data?.sites.find(
     (candidate) => candidate.id === siteId,
   );
-  const trackerSnippet = `<script defer src="https://arcops.cc/t.js" data-site="${siteId}"></script>`;
+  const trackerOrigin = resolveRuntimeOrigin();
+  const trackerSnippet = `<script defer src="${trackerOrigin}/t.js" data-site="${siteId}"></script>`;
   const trackerOriginsDirty = trackerOrigins.trim() !== (site.allowed_origins || '').trim();
   const explicitTrackerOrigins = trackerOrigins
     .split(/\r?\n|,/)

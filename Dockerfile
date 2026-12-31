@@ -9,8 +9,8 @@
 # builder and emits `.zeabur/output/...` instead of `.output`, breaking
 # `COPY /app/apps/server/.output`. See knowledge/tools/zeabur.md.
 
-# ─── Stage 1: Install all deps + build ───────────────────────────────────────
-FROM oven/bun:1.3 AS build
+# ─── Stage 1a: Production dependencies (cached independently of app source) ─
+FROM oven/bun:1.3.14 AS prod-deps
 WORKDIR /app
 
 # Workspace manifests first for layer caching.
@@ -23,30 +23,44 @@ COPY apps/inbox-ingest/package.json apps/inbox-ingest/package.json
 # import scripts; never imported by the server or the vite build) and the base
 # image ships no Python toolchain. Build tooling (esbuild/rollup) uses prebuilt
 # platform binaries, so skipping lifecycle scripts is safe here.
-RUN bun install --frozen-lockfile --ignore-scripts --filter arcops-server
+RUN --mount=type=cache,id=arcops-server-bun,target=/root/.bun/install/cache,sharing=locked \
+    bun install --frozen-lockfile --production --ignore-scripts --filter arcops-server
+
+# ─── Stage 1b: Install all deps + build ──────────────────────────────────────
+FROM oven/bun:1.3.14 AS build
+WORKDIR /app
+
+# Workspace manifests first for layer caching.
+COPY package.json bun.lock bunfig.toml turbo.json ./
+COPY apps/server/package.json apps/server/package.json
+COPY apps/oauth-relay/package.json apps/oauth-relay/package.json
+COPY apps/inbox-ingest/package.json apps/inbox-ingest/package.json
+
+RUN --mount=type=cache,id=arcops-server-bun,target=/root/.bun/install/cache,sharing=locked \
+    bun install --frozen-lockfile --ignore-scripts --filter arcops-server
 
 COPY apps/server ./apps/server
+
+# Inject commit SHA at build time so /healthz emits X-Arcops-Build for canary verification.
+ARG GITHUB_SHA=dev
+ENV GITHUB_SHA=${GITHUB_SHA}
 
 # Belt-and-braces with the pinned preset in vite.config.ts.
 ENV NITRO_PRESET=bun
 WORKDIR /app/apps/server
 RUN bun run build
 
-# Prune to production deps only.
-WORKDIR /app
-RUN rm -rf node_modules && bun install --frozen-lockfile --production --ignore-scripts --filter arcops-server
-
 # ─── Stage 2: Production runtime ─────────────────────────────────────────────
-FROM oven/bun:1.3-slim
+FROM oven/bun:1.3.14-slim
 WORKDIR /app
 
 RUN groupadd --system --gid 1001 appgroup && \
     useradd --system --uid 1001 --gid 1001 --no-create-home appuser
 
-COPY --from=build --chown=appuser:appgroup /app/package.json ./
-COPY --from=build --chown=appuser:appgroup /app/apps/server/package.json ./apps/server/package.json
+COPY --from=prod-deps --chown=appuser:appgroup /app/package.json ./
+COPY --from=prod-deps --chown=appuser:appgroup /app/apps/server/package.json ./apps/server/package.json
+COPY --from=prod-deps --chown=appuser:appgroup /app/node_modules ./node_modules
 COPY --from=build --chown=appuser:appgroup /app/apps/server/.output ./.output
-COPY --from=build --chown=appuser:appgroup /app/node_modules ./node_modules
 COPY --from=build --chown=appuser:appgroup /app/apps/server/agent-knowledge ./agent-knowledge
 # Guarded recovery/migration commands plus migration truth are retained so
 # operators can use the running service connection without exporting it.

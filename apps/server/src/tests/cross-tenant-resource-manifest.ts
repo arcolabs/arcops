@@ -32,6 +32,7 @@ export type TenantResourceKind =
   | 'signal'
   | 'site'
   | 'submission'
+  | 'discord_bot'
   | 'telegram_bot'
   | 'webhook_endpoint'
   | 'work_card'
@@ -263,9 +264,20 @@ const REQUEST_BODY_DEFAULTS: Record<string, Record<string, unknown>> = {
   '/api/sites/$id/inbox/threads/$threadId/snooze': { until: '2099-01-01T00:00:00.000Z' },
   '/api/sites/$id/inbox/threads/$threadId/drafts/$draftId/approve': { body_text: 'probe' },
   '/api/sites/$id/inbox/threads/$threadId/drafts/$draftId/reject': { reason: 'probe' },
+  '/api/sites/$id/discord/bots': {
+    bot_token: 'MTIzNDU.cross.tenant_probe',
+    guild_id: '123456789012345678',
+  },
+  '/api/sites/$id/discord/bots/$botId': { debounce_secs: 30, max_hold_secs: 90 },
+  '/api/sites/$id/discord/bots/$botId/activate': { active: false },
+  '/api/sites/$id/discord/moderation/actions': {
+    action: 'trust',
+    discord_user_id: '999999999999999999',
+  },
   '/api/sites/$id/telegram/bots': { bot_token: '12345:cross_tenant_probe' },
   '/api/sites/$id/telegram/bots/$botId': { debounce_secs: 45, max_hold_secs: 120 },
   '/api/sites/$id/telegram/bots/$botId/activate': { active: false },
+  '/api/sites/$id/telegram/moderation/actions': { action: 'trust', tg_user_id: 999999 },
   '/api/sites/$id/source-mapping': {
     repository_url: 'https://github.com/arcolabs/cross-tenant-fixture',
     ref: 'main',
@@ -358,6 +370,10 @@ export function manifestForRoute(
     }
     if (name === 'connectionUid' && httpPath.startsWith('/api/yandex/')) {
       manifest[name] = { kind: 'tenant_resource', resource: 'yandex_connection' };
+      continue;
+    }
+    if (name === 'botId' && httpPath.startsWith('/api/sites/$id/discord/')) {
+      manifest[name] = { kind: 'tenant_resource', resource: 'discord_bot' };
       continue;
     }
     // Integration Doctor's provider is a family identifier, not the vendor

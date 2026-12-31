@@ -2,7 +2,7 @@ import { scopeAllows, type Scope } from './api-tokens';
 import {
   resolveApiKey,
   authContextToOrg,
-  extractSiteIdFromRequest,
+  resolveRequestSiteTarget,
   siteConstraintAllows,
 } from './resolve-api-key';
 import { ORG_API_RATE_WINDOW_MS, rateLimitOrgApi } from './rate-limit';
@@ -82,7 +82,15 @@ export function withAuthOrToken(
     })();
 
     const bearer = bearerToken(req);
-    const requestedSiteId = extractSiteIdFromRequest(req);
+    const siteTarget = resolveRequestSiteTarget(req);
+    if (siteTarget.kind === 'invalid_path') {
+      return jsonError(res, {
+        code: 'bad_request',
+        message: siteTarget.message,
+        httpStatus: 400,
+      });
+    }
+    const requestedSiteId = siteTarget.kind === 'site' ? siteTarget.siteId : null;
 
     if (!bearer && extractShareTokenHeader(req)) {
       const shareAuth = await authorizeShareTokenRequest(req, requestedSiteId);
@@ -124,6 +132,13 @@ export function withAuthOrToken(
           message: `API key scope '${ctx.scope}' insufficient (need '${need}').`,
           httpStatus: 403,
           detail: { scope: ctx.scope, need },
+        });
+      }
+      if (siteTarget.kind === 'invalid_site_id') {
+        return jsonError(res, {
+          code: 'invalid_site_id',
+          message: siteTarget.message,
+          httpStatus: 400,
         });
       }
       // A BA key with a single- or multi-site constraint is bound to those site(s)
@@ -244,6 +259,13 @@ export function withAuthOrToken(
         code: 'agent_runtime_token_required',
         message: 'Agent runtime endpoints require an agent_runtime Bearer token.',
         httpStatus: 403,
+      });
+    }
+    if (siteTarget.kind === 'invalid_site_id') {
+      return jsonError(res, {
+        code: 'invalid_site_id',
+        message: siteTarget.message,
+        httpStatus: 400,
       });
     }
     if (requestedSiteId != null && !(await checkSiteInOrg(req, requestedSiteId))) {

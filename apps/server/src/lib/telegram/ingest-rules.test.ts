@@ -5,6 +5,8 @@ import {
   classifyTelegramUpdate,
   extractTgEffectiveText,
   extractTgQuotedContext,
+  isLowSignalTgGreeting,
+  isPureStartCommand,
   isTrivialTgAck,
   type TgBotPolicyConfig,
   type TgUpdate,
@@ -209,6 +211,7 @@ describe('Telegram ingest rules', () => {
       makeGroupMsg({
         message_id: 55,
         message_thread_id: 10,
+        is_topic_message: true,
         from: { id: 555002, is_bot: false, username: 'bob' },
         text: 'Same issue here too',
         reply_to_message: {
@@ -275,6 +278,188 @@ describe('Telegram ingest rules', () => {
       replyToMessageId: 42,
       dateSeconds: 1_765_000_000,
     });
+  });
+
+  test('sets topicId only when is_topic_message === true in public_group while keeping reply quote intact', () => {
+    const nonTopicReply = classifyTelegramUpdate(
+      makeGroupMsg({
+        message_id: 70,
+        message_thread_id: 41,
+        from: { id: 555002, is_bot: false, username: 'bob' },
+        text: 'Following up on this error',
+        reply_to_message: {
+          message_id: 41,
+          chat: { id: -100123456, type: 'supergroup' },
+          from: { id: 555001, is_bot: false, username: 'alice' },
+          text: 'Payment failed with 502',
+        },
+      }),
+      basePolicy,
+    );
+    expect(nonTopicReply).toMatchObject({
+      kind: 'inbound',
+      topicId: null,
+      replyToMessageId: 41,
+      quotedContext: {
+        replyToMessageId: 41,
+        fromUserId: 555001,
+        fromUsername: 'alice',
+        excerpt: 'Payment failed with 502',
+      },
+    });
+
+    const explicitlyFalseTopic = classifyTelegramUpdate(
+      makeGroupMsg({
+        message_id: 71,
+        message_thread_id: 41,
+        is_topic_message: false,
+        text: 'Still not a forum topic',
+      }),
+      basePolicy,
+    );
+    expect(explicitlyFalseTopic).toMatchObject({ kind: 'inbound', topicId: null });
+
+    const privateTopicIgnored = classifyTelegramUpdate(
+      {
+        update_id: 1004,
+        message: {
+          message_id: 6,
+          message_thread_id: 99,
+          is_topic_message: true,
+          chat: { id: 555001, type: 'private' },
+          from: { id: 555001, is_bot: false, username: 'alice' },
+          text: 'Private DM message',
+        },
+      },
+      basePolicy,
+    );
+    expect(privateTopicIgnored).toMatchObject({ kind: 'inbound', topicId: null });
+  });
+
+  test('classifies pure /start as start_greeting in DM and empty_start in public_group without breaking deep links', () => {
+    expect(isPureStartCommand('/start')).toBe(true);
+    expect(isPureStartCommand('/start@my_support_bot')).toBe(true);
+    expect(isPureStartCommand('  /start  ')).toBe(true);
+    expect(isPureStartCommand('/start link_abcdef1234567890')).toBe(false);
+    expect(isPureStartCommand('/start help')).toBe(false);
+
+    const dmStart = classifyTelegramUpdate(
+      {
+        update_id: 1010,
+        message: {
+          message_id: 1,
+          date: 1_765_000_200,
+          chat: { id: 555001, type: 'private' },
+          from: { id: 555001, is_bot: false, username: 'alice' },
+          text: '/start',
+        },
+      },
+      basePolicy,
+    );
+    expect(dmStart).toEqual({
+      kind: 'start_greeting',
+      updateId: 1010,
+      chatId: 555001,
+      messageId: 1,
+      tgUserId: 555001,
+      tgUsername: 'alice',
+      dateSeconds: 1_765_000_200,
+    });
+
+    const groupStart = classifyTelegramUpdate(makeGroupMsg({ text: '/start@my_bot' }), basePolicy);
+    expect(groupStart).toEqual({ kind: 'ignore', updateId: 1001, reason: 'empty_start' });
+
+    const configuredAdminStart = classifyTelegramUpdate(
+      makeGroupMsg({
+        from: { id: 777001, is_bot: false, username: 'kai_admin' },
+        text: '/start',
+      }),
+      basePolicy,
+    );
+    expect(configuredAdminStart).toEqual({
+      kind: 'ignore',
+      updateId: 1001,
+      reason: 'empty_start',
+    });
+
+    const anonAdminStart = classifyTelegramUpdate(
+      makeGroupMsg({
+        from: { id: 1087968824, is_bot: true, username: 'GroupAnonymousBot' },
+        sender_chat: { id: -100123456, type: 'supergroup', title: 'Support Group' },
+        text: '/start@my_bot',
+      }),
+      basePolicy,
+    );
+    expect(anonAdminStart).toEqual({
+      kind: 'ignore',
+      updateId: 1001,
+      reason: 'empty_start',
+    });
+
+    const deepLink = classifyTelegramUpdate(
+      {
+        update_id: 1011,
+        message: {
+          message_id: 2,
+          chat: { id: 555001, type: 'private' },
+          from: { id: 555001, is_bot: false, username: 'alice' },
+          text: '/start link_abcdef1234567890',
+        },
+      },
+      basePolicy,
+    );
+    expect(deepLink).toMatchObject({
+      kind: 'inbound',
+      effectiveText: '/start link_abcdef1234567890',
+    });
+
+    const startWithPhoto = classifyTelegramUpdate(
+      {
+        update_id: 1012,
+        message: {
+          message_id: 3,
+          chat: { id: 555001, type: 'private' },
+          from: { id: 555001, is_bot: false, username: 'alice' },
+          caption: '/start',
+          photo: [{ file_id: 'ph1' }],
+        },
+      },
+      basePolicy,
+    );
+    expect(startWithPhoto).toMatchObject({ kind: 'inbound' });
+  });
+
+  test('isLowSignalTgGreeting matches standalone greetings with optional punctuation or emojis only', () => {
+    for (const greeting of [
+      'hi',
+      'Hi!',
+      'hello 👋',
+      'hello 👋🏻',
+      'hey~',
+      'yo!!!',
+      'hola 😊',
+      '你好',
+      '您好！',
+      '在吗？',
+      '在么',
+      '有人吗?',
+      'hi\nhello',
+    ]) {
+      expect(isLowSignalTgGreeting(greeting)).toBe(true);
+    }
+
+    for (const substantive of [
+      '',
+      '   ',
+      'hi my api key failed',
+      'hello 401 error',
+      '你好，我的订单没有到账',
+      'hi\nmy export fails',
+      'hi 123',
+      '[Photo/screenshot attached]',
+    ]) {
+      expect(isLowSignalTgGreeting(substantive)).toBe(false);
+    }
   });
 
   test('accepts private DM updates even when allowedChatIds only lists groups', () => {

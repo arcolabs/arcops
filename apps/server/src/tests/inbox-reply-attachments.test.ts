@@ -379,26 +379,54 @@ describe('drafts.ts multipart attachment approve', () => {
     expect(response.status).toBe(401);
   });
 
-  it('rejects write-scoped API keys on action=approve with 403 insufficient_scope', async () => {
-    selectQueue.push([SITE], [THREAD]);
-
-    const fd = new FormData();
-    fd.append('action', 'approve');
-    fd.append('draftId', String(DRAFT.id));
-    fd.append('body_text', 'Should require send scope');
-    fd.append('attachments', new File([Buffer.from('abc')], 'a.txt', { type: 'text/plain' }));
-
-    const { status, body } = await invokeWithFormData(
-      draftsHandler,
-      'http://localhost/api/sites/7/inbox/threads/479/drafts',
-      fd,
-      { id: '7', threadId: '479' },
+  it('rejects write-scoped and send-scoped API keys on action=approve with 403 human_approval_required', async () => {
+    for (const apiKey of [
       { id: 'key-write', scope: 'write', source: 'ba-key' },
-    );
+      { id: 'key-send', scope: 'send', source: 'ba-key' },
+    ]) {
+      selectQueue.length = 0;
+      selectQueue.push([SITE], [THREAD]);
 
-    expect(status).toBe(403);
-    expect(body.error.code).toBe('insufficient_scope');
-    expect(sendReplyCalls).toHaveLength(0);
+      const fd = new FormData();
+      fd.append('action', 'approve');
+      fd.append('draftId', String(DRAFT.id));
+      fd.append('body_text', 'Should require human browser session');
+      fd.append('attachments', new File([Buffer.from('abc')], 'a.txt', { type: 'text/plain' }));
+
+      const { status, body } = await invokeWithFormData(
+        draftsHandler,
+        'http://localhost/api/sites/7/inbox/threads/479/drafts',
+        fd,
+        { id: '7', threadId: '479' },
+        apiKey,
+      );
+
+      expect(status).toBe(403);
+      expect(body.error.code).toBe('human_approval_required');
+      expect(sendReplyCalls).toHaveLength(0);
+
+      // JSON action=approve must also reject API keys with 403 human_approval_required.
+      selectQueue.length = 0;
+      selectQueue.push([SITE], [THREAD]);
+      const jsonReq = new Request('http://localhost/api/sites/7/inbox/threads/479/drafts', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          action: 'approve',
+          draftId: DRAFT.id,
+          body_text: 'Should require human browser session',
+        }),
+      });
+      const jsonRes = await invokeWithRequest(
+        draftsHandler,
+        jsonReq,
+        { id: '7', threadId: '479' },
+        apiKey,
+      );
+      expect(jsonRes.status).toBe(403);
+      expect(jsonRes.body.error.code).toBe('human_approval_required');
+      expect(sendReplyCalls).toHaveLength(0);
+    }
   });
 
   it('rejects attachments on non-approve drafts POST with 422 instead of dropping them', async () => {

@@ -1,13 +1,9 @@
-// Delivery runner (design §4): claims due deliveries and POSTs them via the
-// per-transport deliver functions. Runs on a 10s tick from the nitro cron
-// plugin under the same single-replica assumption as the rest of the crons —
-// FOR UPDATE SKIP LOCKED is a defensive habit, not a multi-replica promise.
-//
+// Cron and synchronous pings share a single atomic claim path.
 // HTTP discipline (§4): 10s timeout, 2xx only, no redirect following, at most
 // 1KB of the response body into last_error, and the failing status code is
 // recorded verbatim (CF can eat 502/504 bodies — last_http_status is the
 // diagnostic source of truth). Backoff/dead terminal: backoff.ts.
-import { eq, sql } from 'drizzle-orm';
+import { and, eq, sql } from 'drizzle-orm';
 
 import { systemDb as db } from '@/lib/db/tenant';
 import {
@@ -35,21 +31,44 @@ const CLAIM_LIMIT = 20;
 
 type DeliveryRow = typeof eventDeliveries.$inferSelect;
 
-// Claim due deliveries. The lock is held only for the claim itself; delivery
-// (slow HTTP) happens outside the transaction. A crash mid-delivery leaves the
-// row pending/failed with next_attempt_at <= now, so the next tick picks it up
-// again — at-least-once, consumer dedupes on arcops-event-id.
-async function claimDue(limit: number): Promise<number[]> {
-  return db.transaction(async (tx) => {
-    const rows = await tx.execute(
-      sql`SELECT id FROM event_deliveries
-          WHERE status IN ('pending','failed') AND next_attempt_at <= now()
-          ORDER BY next_attempt_at
-          LIMIT ${limit}
-          FOR UPDATE SKIP LOCKED`,
-    );
-    return (rows as unknown as Array<{ id: number | string }>).map((r) => Number(r.id));
-  });
+// Claim one row immediately before work, never a batch waiting on slow HTTP.
+// A millisecond-normalized DB deadline doubles as the fencing value on writes.
+// Moving failed -> pending also keeps replay from rearming live attempts.
+const UNCERTAIN = 'dispatch_started_review_before_replay';
+export async function claimDelivery(id?: number): Promise<DeliveryRow | undefined> {
+  const [claimed] = await db
+    .update(eventDeliveries)
+    .set({
+      status: 'pending',
+      nextAttemptAt: sql`date_trunc('milliseconds', clock_timestamp()) + interval '60 seconds'`,
+    })
+    .where(sql`id = (
+    SELECT id FROM event_deliveries
+    WHERE status IN ('pending','failed') AND next_attempt_at <= now()
+    ${id === undefined ? sql`` : sql`AND id = ${id}`}
+    ORDER BY next_attempt_at, id LIMIT 1 FOR UPDATE SKIP LOCKED
+  )`)
+    .returning();
+  return claimed;
+}
+
+function owns(row: DeliveryRow) {
+  return and(
+    eq(eventDeliveries.id, row.id),
+    eq(eventDeliveries.status, 'pending'),
+    eq(eventDeliveries.nextAttemptAt, row.nextAttemptAt),
+  );
+}
+
+// Lark/Slack have no receiver-side idempotency contract. Persist the start of
+// the external effect after validation. An abandoned send requires inspection.
+export async function markDispatch(row: DeliveryRow) {
+  const [owned] = await db
+    .update(eventDeliveries)
+    .set({ lastError: UNCERTAIN })
+    .where(and(owns(row), sql`next_attempt_at > clock_timestamp() + interval '15 seconds'`))
+    .returning({ id: eventDeliveries.id });
+  if (!owned) throw new DeliveryFailure('delivery_lease_lost');
 }
 
 async function loadEnvelope(eventId: number): Promise<OutboundEnvelope | null> {
@@ -82,14 +101,14 @@ async function loadEnvelope(eventId: number): Promise<OutboundEnvelope | null> {
 async function deliverOne(
   delivery: DeliveryRow,
   now: Date,
-): Promise<'succeeded' | 'failed' | 'dead'> {
+): Promise<'succeeded' | 'failed' | 'dead' | 'skipped'> {
   const [endpoint] = await db
     .select()
     .from(notificationEndpoints)
     .where(eq(notificationEndpoints.id, delivery.endpointId));
 
   const failDead = async (error: string, httpStatus?: number) => {
-    await db
+    const [saved] = await db
       .update(eventDeliveries)
       .set({
         status: 'dead',
@@ -98,10 +117,13 @@ async function deliverOne(
         lastError: error.slice(0, 1024),
         lastHttpStatus: httpStatus ?? null,
       })
-      .where(eq(eventDeliveries.id, delivery.id));
+      .where(owns(delivery))
+      .returning({ id: eventDeliveries.id });
+    if (!saved) return 'skipped' as const;
     return 'dead' as const;
   };
 
+  if (delivery.lastError === UNCERTAIN) return failDead('outcome_unknown_review_before_replay');
   if (!endpoint) return failDead('endpoint_deleted');
   if (endpoint.status !== 'active') return failDead(`endpoint_${endpoint.status}`);
 
@@ -114,10 +136,14 @@ async function deliverOne(
 
     switch (endpoint.transport) {
       case 'lark':
-        await deliverLark(envelope, larkConfigSchema.parse(JSON.parse(plain)));
+        await deliverLark(envelope, larkConfigSchema.parse(JSON.parse(plain)), () =>
+          markDispatch(delivery),
+        );
         break;
       case 'slack':
-        await deliverSlack(envelope, slackConfigSchema.parse(JSON.parse(plain)));
+        await deliverSlack(envelope, slackConfigSchema.parse(JSON.parse(plain)), () =>
+          markDispatch(delivery),
+        );
         break;
       case 'webhook':
         await deliverWebhook(envelope, webhookConfigSchema.parse(JSON.parse(plain)));
@@ -127,28 +153,6 @@ async function deliverOne(
           retryable: false,
         });
     }
-
-    await db
-      .update(eventDeliveries)
-      .set({
-        status: 'succeeded',
-        attemptCount: delivery.attemptCount + 1,
-        lastAttemptAt: now,
-        deliveredAt: now,
-        lastError: null,
-        lastHttpStatus: null,
-      })
-      .where(eq(eventDeliveries.id, delivery.id));
-    // Circuit breaker (design §4): any success proves the endpoint is alive —
-    // clear the consecutive-fully-failed-days counter immediately rather than
-    // waiting for the daily circuit-breaker pass to observe it.
-    if (endpoint.consecutiveFailures > 0) {
-      await db
-        .update(notificationEndpoints)
-        .set({ consecutiveFailures: 0 })
-        .where(eq(notificationEndpoints.id, endpoint.id));
-    }
-    return 'succeeded';
   } catch (err) {
     const failure =
       err instanceof DeliveryFailure ? err : new DeliveryFailure((err as Error).message);
@@ -156,7 +160,7 @@ async function deliverOne(
 
     const attempts = delivery.attemptCount + 1;
     const retry = nextRetry(attempts, now);
-    await db
+    const [saved] = await db
       .update(eventDeliveries)
       .set({
         status: retry.status,
@@ -166,9 +170,35 @@ async function deliverOne(
         lastError: failure.message.slice(0, 1024),
         lastHttpStatus: failure.httpStatus ?? null,
       })
-      .where(eq(eventDeliveries.id, delivery.id));
+      .where(owns(delivery))
+      .returning({ id: eventDeliveries.id });
+    if (!saved) return 'skipped' as const;
     return retry.status;
   }
+  // A DB error after remote acceptance is not a transport failure.
+  const [saved] = await db
+    .update(eventDeliveries)
+    .set({
+      status: 'succeeded',
+      attemptCount: delivery.attemptCount + 1,
+      lastAttemptAt: now,
+      deliveredAt: now,
+      lastError: null,
+      lastHttpStatus: null,
+    })
+    .where(owns(delivery))
+    .returning({ id: eventDeliveries.id });
+  if (!saved) return 'skipped' as const;
+  // Circuit breaker (design §4): any success proves the endpoint is alive —
+  // clear the consecutive-fully-failed-days counter immediately rather than
+  // waiting for the daily circuit-breaker pass to observe it.
+  if (endpoint.consecutiveFailures > 0) {
+    await db
+      .update(notificationEndpoints)
+      .set({ consecutiveFailures: 0 })
+      .where(eq(notificationEndpoints.id, endpoint.id));
+  }
+  return 'succeeded';
 }
 
 export type RunnerResult = {
@@ -176,6 +206,7 @@ export type RunnerResult = {
   succeeded: number;
   failed: number;
   dead: number;
+  skipped: number;
 };
 
 // Synchronous single-delivery path for POST /api/webhook-endpoints/[id]/test
@@ -186,27 +217,23 @@ export type RunnerResult = {
 export async function deliverDeliveryById(
   id: number,
 ): Promise<'succeeded' | 'failed' | 'dead' | 'skipped'> {
-  const [delivery] = await db.select().from(eventDeliveries).where(eq(eventDeliveries.id, id));
-  if (!delivery || (delivery.status !== 'pending' && delivery.status !== 'failed'))
-    return 'skipped';
+  const delivery = await claimDelivery(id);
+  if (!delivery) return 'skipped';
   return deliverOne(delivery, new Date());
 }
 
 export async function runPendingDeliveries(limit = CLAIM_LIMIT): Promise<RunnerResult> {
-  const ids = await claimDue(limit);
-  const result: RunnerResult = { claimed: ids.length, succeeded: 0, failed: 0, dead: 0 };
-
-  for (const id of ids) {
-    const [delivery] = await db.select().from(eventDeliveries).where(eq(eventDeliveries.id, id));
-    if (!delivery || (delivery.status !== 'pending' && delivery.status !== 'failed')) continue;
+  const result: RunnerResult = { claimed: 0, succeeded: 0, failed: 0, dead: 0, skipped: 0 };
+  while (result.claimed < limit) {
+    const delivery = await claimDelivery();
+    if (!delivery) break;
+    result.claimed++;
     try {
       const outcome = await deliverOne(delivery, new Date());
-      result[outcome === 'succeeded' ? 'succeeded' : outcome === 'dead' ? 'dead' : 'failed'] += 1;
-    } catch (err) {
-      // deliverOne handles DeliveryFailure itself; this guards DB hiccups. The
-      // row stays due and is retried next tick.
-      console.error(`[events] delivery ${id} crashed: ${(err as Error).message}`);
-      result.failed += 1;
+      result[outcome]++;
+    } catch {
+      console.error(`[events] delivery ${delivery.id} interrupted`);
+      result.failed++;
     }
   }
   return result;

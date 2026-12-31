@@ -2,11 +2,9 @@ import { createFileRoute } from '@tanstack/react-router';
 import { allMethods } from '@/server/next-shim';
 
 import { withAuth } from '@/lib/withAuth';
-import { db } from '@/lib/db';
+import { siteInRequestOrg } from '@/lib/db/tenant';
 import { methodNotAllowed, siteNotFound } from '@/lib/api-error';
 import { subscribe } from '@/lib/inbox-bus';
-import { eq } from 'drizzle-orm';
-import { sites } from '@/db/schema';
 
 // SSE stream of inbox events for a single site. One connection per open
 // tab × operator. The heartbeat every 25s defeats Cloudflare's 100s idle
@@ -20,13 +18,8 @@ const routeHandler = withAuth(
   async function handler(req, res) {
     if (req.method !== 'GET') return methodNotAllowed(res, ['GET']);
     const { id } = req.query;
-    const [site] = await db
-      .select({ id: sites.id })
-      .from(sites)
-      .where(eq(sites.id, Number(id)));
-    if (!site) return siteNotFound(res, Number(id));
-
     const siteId = Number(id);
+    if (!(await siteInRequestOrg(req, siteId))) return siteNotFound(res, siteId);
 
     res.setHeader('Content-Type', 'text/event-stream');
     // `no-transform` is critical — Cloudflare will otherwise try to gzip

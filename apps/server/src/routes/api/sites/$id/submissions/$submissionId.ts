@@ -3,6 +3,7 @@ import { allMethods } from '@/server/next-shim';
 
 import { withAuthOrToken } from '@/lib/withAuthOrToken';
 import { db } from '@/lib/db';
+import { siteInRequestOrg } from '@/lib/db/tenant';
 import { directories, siteDirectorySubmissions } from '@/db/schema';
 import { ensureDirectoryCampaign, normalizeSubmissionInput } from '@/lib/directories';
 import { and, eq, sql } from 'drizzle-orm';
@@ -13,6 +14,9 @@ const routeHandler = withAuthOrToken(
     const submissionId = Number(req.query.submissionId);
     if (!Number.isInteger(siteId) || !Number.isInteger(submissionId)) {
       return res.status(400).json({ error: 'Invalid ids' });
+    }
+    if (!(await siteInRequestOrg(req, siteId))) {
+      return res.status(404).json({ error: 'Site not found' });
     }
 
     const [existing] = await db
@@ -59,7 +63,12 @@ const routeHandler = withAuthOrToken(
           notes: input.notes,
           updatedAt: new Date(),
         })
-        .where(eq(siteDirectorySubmissions.id, submissionId))
+        .where(
+          and(
+            eq(siteDirectorySubmissions.id, submissionId),
+            eq(siteDirectorySubmissions.siteId, siteId),
+          ),
+        )
         .returning();
       return res.status(200).json({ submission: updated });
     }
@@ -67,7 +76,12 @@ const routeHandler = withAuthOrToken(
     if (req.method === 'DELETE') {
       await db
         .delete(siteDirectorySubmissions)
-        .where(eq(siteDirectorySubmissions.id, submissionId));
+        .where(
+          and(
+            eq(siteDirectorySubmissions.id, submissionId),
+            eq(siteDirectorySubmissions.siteId, siteId),
+          ),
+        );
       return res.status(204).end();
     }
 

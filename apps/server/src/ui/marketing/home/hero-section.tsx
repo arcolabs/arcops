@@ -2,7 +2,8 @@ import { CheckIcon, CopyIcon } from '@phosphor-icons/react';
 import { useState } from 'react';
 
 import { copyToClipboard } from '@/lib/clipboard';
-import { AI_CLIENT_META, AiClientMark, type AiClientId } from '@/ui/marketing/ai-client-marks';
+import { AiClientMark, AI_CLIENT_META, type AiClientId } from '@/ui/marketing/ai-client-marks';
+import { GitHubMark } from '@/ui/marketing/github-mark';
 import { MarketingCtaLink } from '@/ui/marketing/marketing-cta-link';
 
 import { ProductStage } from './product-stage';
@@ -41,6 +42,7 @@ export function HeroSection() {
               target="_blank"
               rel="noreferrer"
             >
+              <GitHubMark size={16} />
               Self-host on GitHub
             </a>
           </div>

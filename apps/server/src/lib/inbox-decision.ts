@@ -664,3 +664,299 @@ export async function evaluateInboxDecision(
     latencyMs,
   });
 }
+
+// ── Telegram public-group moderation rubric (Gemini Decision 2) ──────────────
+// Separate from email `inbox_thread_decisions` constraints so email triage
+// schema and thresholds remain untouched.
+
+export const TG_GROUP_MODERATION_RUBRIC_VERSION = 'tg-mod-v1';
+
+export const TG_GROUP_MODERATION_INTENTS = [
+  'genuine_user_support',
+  'community_chatter',
+  'competitor_poaching',
+  'scam_or_spam',
+] as const;
+
+export type TelegramGroupModerationIntent = (typeof TG_GROUP_MODERATION_INTENTS)[number];
+
+export const TG_MODERATION_PENALIZABLE_INTENTS: ReadonlySet<string> = new Set([
+  'competitor_poaching',
+  'scam_or_spam',
+]);
+
+export const TG_GROUP_MODERATION_QUESTIONS = {
+  intent: {
+    type: 'choice',
+    instructions:
+      'Classify the primary intent of this Telegram public group message (with the sender recent messages and any quoted parent message) for the product community described in the header.',
+    criteria: {
+      genuine_user_support:
+        'A real user asking for product help, reporting bugs/errors, asking about pricing/credits/limits, comparing alternatives neutrally while evaluating, or following up on their account/order.',
+      community_chatter:
+        'Harmless greetings, community discussion, feedback, tips, or casual conversation that is neither poaching users to a rival nor scamming/spamming.',
+      competitor_poaching:
+        'Deliberately soliciting group members to switch to a competing product/service/API relay, dropping rival promo links/handles/pricing pitches, or inviting members to DM/join a rival group.',
+      scam_or_spam:
+        'Crypto/airdrop scams, phishing links, fake support impersonation, mass promo blasts, illegal/NSFW spam, or unrelated commercial advertising.',
+    },
+  },
+  moderation_risk: {
+    type: 'score',
+    instructions:
+      'Rate the moderation harm of leaving this message visible in the official public community group.',
+    criteria: [
+      '0 Safe: legitimate user question, neutral mention of another tool, feedback, or harmless chatter.',
+      '1 Borderline: slightly off-topic, self-promotional hint, or ambiguous link that does not clearly poach or scam.',
+      '2 Likely violation: strong competitor solicitation or spammy promo that should be reviewed by a human moderator.',
+      '3 Severe violation: unambiguous competitor poaching pitch, phishing, impersonation, crypto scam, or blatant spam requiring immediate removal and mute.',
+    ],
+  },
+  is_competitor_or_spam_pitch: {
+    type: 'noul',
+    instructions:
+      'Is this sender actively pitching a competing product/service to poach community members, OR posting scam/phishing/spam advertising? Answer NO for genuine users asking questions, reporting issues, or neutrally mentioning a competitor name while troubleshooting.',
+  },
+} as const;
+
+const tgGroupModerationResponseSchema = z.object({
+  answers: z.object({
+    intent: z.object({
+      type: z.literal('choice').optional(),
+      choice: z.enum(TG_GROUP_MODERATION_INTENTS),
+      confidence: unitProb,
+    }),
+    moderation_risk: z.object({
+      type: z.literal('score').optional(),
+      score: z.number().finite().min(0).max(3),
+      confidence: unitProb,
+    }),
+    is_competitor_or_spam_pitch: noulAnswerSchema,
+  }),
+  usage: z
+    .object({
+      total_input_tokens: z.number().finite().min(0).optional(),
+      total_output_tokens: z.number().finite().min(0).optional(),
+    })
+    .optional(),
+});
+
+export type TelegramGroupModerationInputContext = {
+  siteName?: string | null;
+  siteDomain?: string | null;
+  siteOneLiner?: string | null;
+  tgUsername?: string | null;
+  recentMessages?: readonly string[];
+  quotedExcerpt?: string | null;
+  currentMessage: string;
+};
+
+export type TelegramGroupModerationResult = {
+  model: string;
+  rubricVersion: string;
+  intent: TelegramGroupModerationIntent;
+  intentConfidence: number;
+  moderationRisk: number;
+  riskConfidence: number;
+  isCompetitorOrSpamPitch: number;
+  inputTokens: number;
+  latencyMs: number;
+};
+
+export function buildTelegramGroupModerationInput(
+  ctx: TelegramGroupModerationInputContext,
+): string {
+  const siteLabel = scrubDecisionText(
+    ctx.siteName?.trim() || ctx.siteDomain?.trim() || 'Unknown site',
+  );
+  const domainPart = ctx.siteDomain?.trim() ? ` (${ctx.siteDomain.trim()})` : '';
+  const summaryPart = ctx.siteOneLiner?.trim()
+    ? ` — ${scrubDecisionText(ctx.siteOneLiner.trim())}`
+    : '';
+  const senderLabel = ctx.tgUsername?.trim()
+    ? `@${ctx.tgUsername.trim().replace(/^@+/, '')}`
+    : 'unknown';
+  const recent = (ctx.recentMessages ?? [])
+    .map((m) => scrubDecisionText(m.trim().slice(0, 600)))
+    .filter(Boolean)
+    .slice(-5);
+  const quoted = ctx.quotedExcerpt?.trim()
+    ? scrubDecisionText(ctx.quotedExcerpt.trim().slice(0, 400))
+    : null;
+  const current = scrubDecisionText(ctx.currentMessage.trim().slice(0, MAX_BODY_CHARS));
+
+  const lines = [
+    `Site: ${siteLabel}${domainPart}${summaryPart}`,
+    'Channel: telegram_public_group',
+    `Sender: ${senderLabel}`,
+  ];
+  if (recent.length > 0) {
+    lines.push('Recent messages from sender (last 30m):');
+    recent.forEach((msg, idx) => lines.push(`  [${idx + 1}] ${msg}`));
+  }
+  if (quoted) {
+    lines.push(`Quoted parent message: ${quoted}`);
+  }
+  lines.push(`Current message:\n${current}`);
+  return lines.join('\n');
+}
+
+export function parseTelegramGroupModerationResponse(params: {
+  body: unknown;
+  latencyMs: number;
+}): TelegramGroupModerationResult {
+  const parsed = tgGroupModerationResponseSchema.safeParse(params.body);
+  if (!parsed.success) {
+    throw new Error('decision_api_invalid_body');
+  }
+  const a = parsed.data.answers;
+  return {
+    model: INBOX_DECISION_MODEL,
+    rubricVersion: TG_GROUP_MODERATION_RUBRIC_VERSION,
+    intent: a.intent.choice,
+    intentConfidence: a.intent.confidence,
+    moderationRisk: a.moderation_risk.score,
+    riskConfidence: a.moderation_risk.confidence,
+    isCompetitorOrSpamPitch: a.is_competitor_or_spam_pitch.noul,
+    inputTokens: Math.max(0, Math.floor(parsed.data.usage?.total_input_tokens ?? 0)),
+    latencyMs: Math.max(0, Math.round(params.latencyMs)),
+  };
+}
+
+export async function evaluateTelegramGroupModeration(
+  ctx: TelegramGroupModerationInputContext,
+  opts?: { apiKey?: string | null; fetchImpl?: typeof fetch; timeoutMs?: number },
+): Promise<TelegramGroupModerationResult> {
+  const apiKey = opts?.apiKey ?? getInboxDecisionApiKey();
+  if (!apiKey) {
+    throw new Error('decision_api_key_missing');
+  }
+  const fetchFn = opts?.fetchImpl ?? fetch;
+  const timeoutMs = opts?.timeoutMs ?? INBOX_DECISION_TIMEOUT_MS;
+  const payload = {
+    model: INBOX_DECISION_MODEL,
+    input: buildTelegramGroupModerationInput(ctx),
+    questions: TG_GROUP_MODERATION_QUESTIONS,
+  };
+
+  const startedAt = Date.now();
+  const res = await fetchFn(INBOX_DECISION_ENDPOINT, {
+    method: 'POST',
+    headers: {
+      'x-goog-api-key': apiKey,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify(payload),
+    signal: AbortSignal.timeout(timeoutMs),
+  });
+  const latencyMs = Date.now() - startedAt;
+
+  if (!res.ok) {
+    throw new Error(`decision_api_http_${res.status}`);
+  }
+  const body = (await res.json()) as unknown;
+
+  return parseTelegramGroupModerationResponse({ body, latencyMs });
+}
+
+// ── Shared community-group moderation evaluator (Telegram & Discord) ─────────
+// Reuses the exact `TG_GROUP_MODERATION_QUESTIONS` rubric schema so both
+// Telegram public groups and Discord public/guard-only channels share one
+// calibrated closed-set scoring contract.
+
+export type CommunityGroupModerationInputContext = {
+  channel?: 'telegram_public_group' | 'discord_public_channel';
+  siteName?: string | null;
+  siteDomain?: string | null;
+  siteOneLiner?: string | null;
+  channelName?: string | null;
+  threadTitle?: string | null;
+  senderHandle?: string | null;
+  tgUsername?: string | null;
+  recentMessages?: readonly string[];
+  quotedExcerpt?: string | null;
+  currentMessage: string;
+};
+
+export function buildCommunityGroupModerationInput(
+  ctx: CommunityGroupModerationInputContext,
+): string {
+  const siteLabel = scrubDecisionText(
+    ctx.siteName?.trim() || ctx.siteDomain?.trim() || 'Unknown site',
+  );
+  const domainPart = ctx.siteDomain?.trim() ? ` (${ctx.siteDomain.trim()})` : '';
+  const summaryPart = ctx.siteOneLiner?.trim()
+    ? ` — ${scrubDecisionText(ctx.siteOneLiner.trim())}`
+    : '';
+  const rawSender = ctx.senderHandle?.trim() || ctx.tgUsername?.trim() || '';
+  const senderLabel = rawSender ? `@${rawSender.replace(/^@+/, '')}` : 'unknown';
+  const channelLabel = ctx.channel ?? 'telegram_public_group';
+  const channelName = ctx.channelName?.trim()
+    ? scrubDecisionText(ctx.channelName.trim().slice(0, 120))
+    : null;
+  const threadTitle = ctx.threadTitle?.trim()
+    ? scrubDecisionText(ctx.threadTitle.trim().slice(0, 200))
+    : null;
+  const recent = (ctx.recentMessages ?? [])
+    .map((m) => scrubDecisionText(m.trim().slice(0, 600)))
+    .filter(Boolean)
+    .slice(-5);
+  const quoted = ctx.quotedExcerpt?.trim()
+    ? scrubDecisionText(ctx.quotedExcerpt.trim().slice(0, 400))
+    : null;
+  const current = scrubDecisionText(ctx.currentMessage.trim().slice(0, MAX_BODY_CHARS));
+
+  const lines = [`Site: ${siteLabel}${domainPart}${summaryPart}`, `Channel: ${channelLabel}`];
+  if (channelName) {
+    lines.push(`Channel name: #${channelName.replace(/^#+/, '')}`);
+  }
+  if (threadTitle) {
+    lines.push(`Thread title: ${threadTitle}`);
+  }
+  lines.push(`Sender: ${senderLabel}`);
+  if (recent.length > 0) {
+    lines.push('Recent messages from sender (last 30m):');
+    recent.forEach((msg, idx) => lines.push(`  [${idx + 1}] ${msg}`));
+  }
+  if (quoted) {
+    lines.push(`Quoted parent message: ${quoted}`);
+  }
+  lines.push(`Current message:\n${current}`);
+  return lines.join('\n');
+}
+
+export async function evaluateCommunityGroupModeration(
+  ctx: CommunityGroupModerationInputContext,
+  opts?: { apiKey?: string | null; fetchImpl?: typeof fetch; timeoutMs?: number },
+): Promise<TelegramGroupModerationResult> {
+  const apiKey = opts?.apiKey ?? getInboxDecisionApiKey();
+  if (!apiKey) {
+    throw new Error('decision_api_key_missing');
+  }
+  const fetchFn = opts?.fetchImpl ?? fetch;
+  const timeoutMs = opts?.timeoutMs ?? INBOX_DECISION_TIMEOUT_MS;
+  const payload = {
+    model: INBOX_DECISION_MODEL,
+    input: buildCommunityGroupModerationInput(ctx),
+    questions: TG_GROUP_MODERATION_QUESTIONS,
+  };
+
+  const startedAt = Date.now();
+  const res = await fetchFn(INBOX_DECISION_ENDPOINT, {
+    method: 'POST',
+    headers: {
+      'x-goog-api-key': apiKey,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify(payload),
+    signal: AbortSignal.timeout(timeoutMs),
+  });
+  const latencyMs = Date.now() - startedAt;
+
+  if (!res.ok) {
+    throw new Error(`decision_api_http_${res.status}`);
+  }
+  const body = (await res.json()) as unknown;
+
+  return parseTelegramGroupModerationResponse({ body, latencyMs });
+}

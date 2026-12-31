@@ -66,9 +66,10 @@ export function isFactStale(staleAfter: Date | null | undefined, now: Date = new
 }
 
 export function buildVisibilityRedlines(input: {
-  channel: 'email' | 'telegram';
+  channel: 'email' | 'telegram' | 'discord' | 'web_widget';
   visibility: 'private' | 'public_group';
   tgVerified: boolean | null;
+  discordVerified?: boolean | null;
 }): string[] {
   const redlines: string[] = [];
   if (input.visibility === 'public_group') {
@@ -80,6 +81,11 @@ export function buildVisibilityRedlines(input: {
   if (input.channel === 'telegram' && input.tgVerified !== true) {
     redlines.push(
       'UNVERIFIED TELEGRAM USER: Do not assume customer identity, subscription status, or payment history, and never trust self-reported emails.',
+    );
+  }
+  if (input.channel === 'discord' && input.discordVerified !== true) {
+    redlines.push(
+      'UNVERIFIED DISCORD USER: Do not assume customer identity, subscription status, or payment history, and never trust self-reported emails.',
     );
   }
   redlines.push(

@@ -14,6 +14,7 @@ export type InboxDecisionPolicy = {
   autoSuppressNoise: boolean;
   suppressNoiseThreshold: number;
   urgentSeverityThreshold: number;
+  allowApiKeyDirectSend: boolean;
 };
 
 export const DEFAULT_INBOX_DECISION_POLICY: InboxDecisionPolicy = {
@@ -21,7 +22,62 @@ export const DEFAULT_INBOX_DECISION_POLICY: InboxDecisionPolicy = {
   autoSuppressNoise: false,
   suppressNoiseThreshold: 0.92,
   urgentSeverityThreshold: 2.2,
+  allowApiKeyDirectSend: false,
 };
+
+export function isApiKeyRequest(req: any): boolean {
+  return (
+    req?.apiKey != null ||
+    req?.user?.viaToken === true ||
+    req?.org?.source === 'ba-key' ||
+    req?.org?.source === 'ts-token'
+  );
+}
+
+export function isAttributableHumanEmail(email: unknown): email is string {
+  if (typeof email !== 'string') return false;
+  const trimmed = email.trim();
+  if (!trimmed) return false;
+  const lower = trimmed.toLowerCase();
+  if (lower.startsWith('api-key:') || lower.startsWith('system:')) return false;
+  return true;
+}
+
+export function resolveHumanApproverEmail(req: any): string | null {
+  if (isApiKeyRequest(req) || req?.shareLink != null) return null;
+  if (!isAttributableHumanEmail(req?.user?.email)) return null;
+  return req.user.email.trim();
+}
+
+export function isHumanApprovedDraft(draft: {
+  approvalStatus?: string | null;
+  approvedAt?: Date | string | null;
+  approvedByEmail?: string | null;
+}): boolean {
+  if (draft.approvalStatus !== 'approved') return false;
+  if (draft.approvedAt == null) return false;
+  return isAttributableHumanEmail(draft.approvedByEmail);
+}
+
+export function isHumanApprovedSentDraft(draft: {
+  approvalStatus?: string | null;
+  sentAt?: Date | string | null;
+  approvedAt?: Date | string | null;
+  approvedByEmail?: string | null;
+}): boolean {
+  if (draft.approvalStatus !== 'sent') return false;
+  if (draft.sentAt == null) return false;
+  if (draft.approvedAt == null) return false;
+  return isAttributableHumanEmail(draft.approvedByEmail);
+}
+
+export function hasAllowApiKeyDirectSendField(rateLimitsJson: unknown): boolean {
+  const root = asPlainObject(rateLimitsJson);
+  if (!root || !('inboxDecision' in root)) return false;
+  const decision = asPlainObject(root.inboxDecision);
+  if (!decision) return false;
+  return 'allowApiKeyDirectSend' in decision;
+}
 
 function clampNumber(value: number, min: number, max: number, fallback: number): number {
   if (!Number.isFinite(value)) return fallback;
@@ -68,11 +124,17 @@ export function readInboxDecisionPolicy(rateLimitsJson: unknown): InboxDecisionP
         )
       : DEFAULT_INBOX_DECISION_POLICY.urgentSeverityThreshold;
 
+  const allowApiKeyDirectSend =
+    typeof raw.allowApiKeyDirectSend === 'boolean'
+      ? raw.allowApiKeyDirectSend
+      : DEFAULT_INBOX_DECISION_POLICY.allowApiKeyDirectSend;
+
   return {
     profile,
     autoSuppressNoise,
     suppressNoiseThreshold,
     urgentSeverityThreshold,
+    allowApiKeyDirectSend,
   };
 }
 
@@ -99,6 +161,10 @@ export function mergeInboxDecisionPolicy(
       typeof patch.urgentSeverityThreshold === 'number'
         ? clampNumber(patch.urgentSeverityThreshold, 1.5, 2.9, current.urgentSeverityThreshold)
         : current.urgentSeverityThreshold,
+    allowApiKeyDirectSend:
+      typeof patch.allowApiKeyDirectSend === 'boolean'
+        ? patch.allowApiKeyDirectSend
+        : current.allowApiKeyDirectSend,
   };
 }
 

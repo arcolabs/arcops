@@ -4,6 +4,7 @@ import { allMethods } from '@/server/next-shim';
 import { db } from '@/lib/db';
 import { sql } from 'drizzle-orm';
 import { withAuth } from '@/lib/withAuth';
+import { siteInRequestOrg } from '@/lib/db/tenant';
 
 const routeHandler = withAuth(async function handler(req: any, res: any) {
   if (req.method !== 'GET') {
@@ -11,9 +12,9 @@ const routeHandler = withAuth(async function handler(req: any, res: any) {
   }
 
   const { siteId } = req.query;
-  // Org membership for this site is enforced fail-closed by the withAuth
-  // wrapper (extractSiteIdFromRequest + siteInRequestOrg). The legacy
-  // per-user verifySiteAccess gate was retired with sites.user_id.
+  if (!(await siteInRequestOrg(req, Number(siteId)))) {
+    return res.status(404).json({ error: 'Site not found' });
+  }
 
   // Active visitors: most recent session per visitor with last_activity within 5 minutes
   const activeUsers = (await db.execute(sql`

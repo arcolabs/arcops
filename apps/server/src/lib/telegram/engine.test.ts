@@ -18,7 +18,8 @@ mock.module('@/db/client', () => ({ db: {} }));
 const { deliverQueuedTelegramMessage, enforceTelegramAutoReplyCap } =
   await import('@/lib/telegram/delivery');
 const { flushDueTelegramBuffers } = await import('@/lib/telegram/flush');
-const { ingestTelegramUpdates, pollActiveTelegramBots } = await import('@/lib/telegram/ingest');
+const { ingestTelegramUpdates, pollActiveTelegramBots, START_GREETING_REPLY_TEXT } =
+  await import('@/lib/telegram/ingest');
 
 interface Store {
   sites: Array<Record<string, any>>;
@@ -88,42 +89,114 @@ function createInMemorySystemDb(store: Store): SystemDbHandle {
     return s.replace(/_([a-z])/g, (_, ch) => ch.toUpperCase());
   }
 
+  function evalClause(row: Record<string, any>, clause: string, params: unknown[]): boolean {
+    const clean = clause.trim();
+    if (!clean) return true;
+    let m = clean.match(/"([^"]+)"\."([^"]+)"\s+is\s+null$/i);
+    if (m) {
+      const val = row[snakeToCamel(m[2])];
+      return val === null || val === undefined;
+    }
+    m = clean.match(/"([^"]+)"\."([^"]+)"\s*=\s*\$(\d+)$/);
+    if (m) {
+      const target = params[Number(m[3]) - 1];
+      const val = row[snakeToCamel(m[2])];
+      return val === target;
+    }
+    m = clean.match(/"([^"]+)"\."([^"]+)"\s*<>\s*\$(\d+)$/);
+    if (m) {
+      const target = params[Number(m[3]) - 1];
+      const val = row[snakeToCamel(m[2])];
+      return val !== target;
+    }
+    m = clean.match(/"([^"]+)"\."([^"]+)"\s*>=\s*\$(\d+)$/);
+    if (m) {
+      const target = params[Number(m[3]) - 1];
+      const val = row[snakeToCamel(m[2])];
+      const valMs = val instanceof Date ? val.getTime() : new Date(String(val)).getTime();
+      const tgtMs = target instanceof Date ? target.getTime() : new Date(String(target)).getTime();
+      if (Number.isFinite(valMs) && Number.isFinite(tgtMs)) return valMs >= tgtMs;
+      return Number(val) >= Number(target);
+    }
+    m = clean.match(/"([^"]+)"\."([^"]+)"\s*<=\s*\$(\d+)$/);
+    if (m) {
+      const target = params[Number(m[3]) - 1];
+      const val = row[snakeToCamel(m[2])];
+      const valMs = val instanceof Date ? val.getTime() : new Date(String(val)).getTime();
+      const tgtMs = target instanceof Date ? target.getTime() : new Date(String(target)).getTime();
+      if (Number.isFinite(valMs) && Number.isFinite(tgtMs)) return valMs <= tgtMs;
+      return Number(val) <= Number(target);
+    }
+    m = clean.match(/"([^"]+)"\."([^"]+)"\s*<\s*\$(\d+)$/);
+    if (m) {
+      const target = params[Number(m[3]) - 1];
+      const val = row[snakeToCamel(m[2])];
+      return Number(val) < Number(target);
+    }
+    m = clean.match(/"([^"]+)"\."([^"]+)"\s+in\s*\(([^)]+)\)$/i);
+    if (m) {
+      const idxMatches = [...m[3].matchAll(/\$(\d+)/g)].map((x) => params[Number(x[1]) - 1]);
+      const val = row[snakeToCamel(m[2])];
+      return idxMatches.includes(val);
+    }
+    return true;
+  }
+
+  function splitTopLevel(expr: string, keyword: 'and' | 'or'): string[] {
+    const out: string[] = [];
+    let depth = 0;
+    let start = 0;
+    const lower = expr.toLowerCase();
+    const token = ` ${keyword} `;
+    for (let i = 0; i < expr.length; i++) {
+      if (expr[i] === '(') depth++;
+      else if (expr[i] === ')') depth = Math.max(0, depth - 1);
+      else if (depth === 0 && lower.startsWith(token, i)) {
+        out.push(expr.slice(start, i));
+        i += token.length - 1;
+        start = i + 1;
+      }
+    }
+    out.push(expr.slice(start));
+    return out;
+  }
+
+  function stripOuterParens(s: string): string {
+    let cur = s.trim();
+    while (cur.startsWith('(') && cur.endsWith(')')) {
+      let depth = 0;
+      let wrapsAll = true;
+      for (let i = 0; i < cur.length; i++) {
+        if (cur[i] === '(') depth++;
+        else if (cur[i] === ')') depth--;
+        if (depth === 0 && i < cur.length - 1) {
+          wrapsAll = false;
+          break;
+        }
+      }
+      if (!wrapsAll) break;
+      cur = cur.slice(1, -1).trim();
+    }
+    return cur;
+  }
+
+  function evalWhereSql(row: Record<string, any>, raw: string, params: unknown[]): boolean {
+    const cur = stripOuterParens(raw);
+    const orParts = splitTopLevel(cur, 'or');
+    if (orParts.length > 1) {
+      return orParts.some((p) => evalWhereSql(row, p, params));
+    }
+    const andParts = splitTopLevel(cur, 'and');
+    if (andParts.length > 1) {
+      return andParts.every((p) => evalWhereSql(row, p, params));
+    }
+    return evalClause(row, cur, params);
+  }
+
   function matchesWhere(row: Record<string, any>, whereExpr: any): boolean {
     if (!whereExpr) return true;
     const { sql: rawSql, params } = dialect.sqlToQuery(whereExpr);
-    // Split top-level AND clauses
-    const parts = rawSql.split(/\s+and\s+/i);
-    for (const part of parts) {
-      const clean = part.replace(/^\(+|\)+$/g, '').trim();
-      let m = clean.match(/"([^"]+)"\."([^"]+)"\s+is\s+null$/i);
-      if (m) {
-        const val = row[snakeToCamel(m[2])];
-        if (val !== null && val !== undefined) return false;
-        continue;
-      }
-      m = clean.match(/"([^"]+)"\."([^"]+)"\s*=\s*\$(\d+)$/);
-      if (m) {
-        const target = params[Number(m[3]) - 1];
-        const val = row[snakeToCamel(m[2])];
-        if (val !== target) return false;
-        continue;
-      }
-      m = clean.match(/"([^"]+)"\."([^"]+)"\s*<\s*\$(\d+)$/);
-      if (m) {
-        const target = params[Number(m[3]) - 1];
-        const val = row[snakeToCamel(m[2])];
-        if (!(Number(val) < Number(target))) return false;
-        continue;
-      }
-      m = clean.match(/"([^"]+)"\."([^"]+)"\s+in\s*\(([^)]+)\)$/i);
-      if (m) {
-        const idxMatches = [...m[3].matchAll(/\$(\d+)/g)].map((x) => params[Number(x[1]) - 1]);
-        const val = row[snakeToCamel(m[2])];
-        if (!idxMatches.includes(val)) return false;
-        continue;
-      }
-    }
-    return true;
+    return evalWhereSql(row, rawSql, params);
   }
 
   function rowsForTable(name: string): Array<Record<string, any>> {
@@ -238,6 +311,9 @@ function createInMemorySystemDb(store: Store): SystemDbHandle {
           orderedDesc = true;
           return chain;
         },
+        for() {
+          return chain;
+        },
         limit(n: number) {
           limitCount = n;
           return chain;
@@ -297,7 +373,12 @@ function createInMemorySystemDb(store: Store): SystemDbHandle {
           }
           let filtered = rowsForTable(mainTable).filter((r) => matchesWhere(r, whereExpr));
           if (orderedDesc) {
-            filtered = [...filtered].sort((a, b) => (b.id ?? 0) - (a.id ?? 0));
+            filtered = [...filtered].sort((a, b) => {
+              const aMs = a.lastMessageAt instanceof Date ? a.lastMessageAt.getTime() : 0;
+              const bMs = b.lastMessageAt instanceof Date ? b.lastMessageAt.getTime() : 0;
+              if (bMs !== aMs) return bMs - aMs;
+              return (b.id ?? 0) - (a.id ?? 0);
+            });
           }
           const limited = filtered.slice(0, limitCount);
           const projected = projection
@@ -987,5 +1068,1180 @@ describe('Telegram ingest, debounce flush & delivery engine', () => {
       errors: 0,
     });
     expect(store.bots[0]!.lastError).toBeNull();
+  });
+
+  test('pure /start in private DM sends welcome reply without creating buffer or thread, and ignores /start in group', async () => {
+    const store = createInitialStore();
+    const db = createInMemorySystemDb(store);
+    const t0 = new Date('2026-12-08T16:00:00.000Z');
+    const sentPayloads: any[] = [];
+    const mockFetch = (async (_url: any, init: any) => {
+      sentPayloads.push(JSON.parse(String(init?.body ?? '{}')));
+      return new Response(
+        JSON.stringify({
+          ok: true,
+          result: { message_id: 900, date: 1733673600, chat: { id: 5001, type: 'private' } },
+        }),
+        { status: 200, headers: { 'content-type': 'application/json' } },
+      );
+    }) as typeof fetch;
+
+    const dmRes = await ingestTelegramUpdates(
+      10,
+      [
+        {
+          update_id: 6001,
+          message: {
+            message_id: 1,
+            chat: { id: 5001, type: 'private' },
+            from: { id: 5001, username: 'alice' },
+            text: '/start',
+          },
+        },
+        {
+          update_id: 6002,
+          message: {
+            message_id: 2,
+            chat: { id: -100123456, type: 'supergroup' },
+            from: { id: 5002, username: 'bob' },
+            text: '/start',
+          },
+        },
+      ],
+      { db, now: t0, clientOpts: { fetchFn: mockFetch } },
+    );
+
+    expect(dmRes.buffered).toBe(0);
+    expect(dmRes.ignored).toBe(2);
+    expect(store.buffers).toHaveLength(0);
+    expect(store.threads).toHaveLength(0);
+    expect(sentPayloads).toHaveLength(1);
+    expect(sentPayloads[0]).toMatchObject({ chat_id: 5001, text: START_GREETING_REPLY_TEXT });
+
+    // Duplicate update_id does not resend welcome reply
+    const dupRes = await ingestTelegramUpdates(
+      10,
+      [
+        {
+          update_id: 6001,
+          message: {
+            message_id: 1,
+            chat: { id: 5001, type: 'private' },
+            from: { id: 5001, username: 'alice' },
+            text: '/start',
+          },
+        },
+      ],
+      { db, now: t0, clientOpts: { fetchFn: mockFetch } },
+    );
+    expect(dupRes.deduped).toBe(1);
+    expect(sentPayloads).toHaveLength(1);
+
+    // Non-fatal sendMessage failure does not throw
+    const failingFetch = (async () =>
+      new Response(JSON.stringify({ ok: false, error_code: 403, description: 'Forbidden' }), {
+        status: 403,
+        headers: { 'content-type': 'application/json' },
+      })) as unknown as typeof fetch;
+    const failRes = await ingestTelegramUpdates(
+      10,
+      [
+        {
+          update_id: 6003,
+          message: {
+            message_id: 3,
+            chat: { id: 5003, type: 'private' },
+            from: { id: 5003, username: 'carol' },
+            text: '/start',
+          },
+        },
+      ],
+      { db, now: t0, clientOpts: { fetchFn: failingFetch } },
+    );
+    expect(failRes.ignored).toBe(1);
+  });
+
+  test('low-signal greetings hold for 180s, drop at flush without thread, or reset debounce on substantive follow-up', async () => {
+    const store = createInitialStore();
+    const db = createInMemorySystemDb(store);
+    const t0 = new Date('2026-12-08T17:00:00.000Z');
+
+    // User 5001 sends standalone greeting "hi 👋", then "hello" at t0+30s -> stays at 180s and drops cleanly
+    await ingestTelegramUpdates(
+      10,
+      [
+        {
+          update_id: 7001,
+          message: {
+            message_id: 10,
+            chat: { id: -100123456, type: 'supergroup' },
+            from: { id: 5001, username: 'alice' },
+            text: 'hi 👋',
+          },
+        },
+      ],
+      { db, now: t0 },
+    );
+    const aliceBuf = store.buffers.find((b) => b.tgUserId === 5001)!;
+    expect(aliceBuf.debounceUntil.toISOString()).toBe('2026-12-08T17:03:00.000Z');
+    expect(aliceBuf.maxHoldUntil.toISOString()).toBe('2026-12-08T17:03:00.000Z');
+
+    await ingestTelegramUpdates(
+      10,
+      [
+        {
+          update_id: 7002,
+          message: {
+            message_id: 11,
+            chat: { id: -100123456, type: 'supergroup' },
+            from: { id: 5001, username: 'alice' },
+            text: 'hello',
+          },
+        },
+      ],
+      { db, now: new Date(t0.getTime() + 30_000) },
+    );
+    expect(aliceBuf.debounceUntil.toISOString()).toBe('2026-12-08T17:03:00.000Z');
+
+    // User 5002 sends "你好" at t0, then substantive issue at t0+30s -> resets debounce to t0+75s
+    await ingestTelegramUpdates(
+      10,
+      [
+        {
+          update_id: 7003,
+          message: {
+            message_id: 20,
+            chat: { id: -100123456, type: 'supergroup' },
+            from: { id: 5002, username: 'bob' },
+            text: '你好',
+          },
+        },
+      ],
+      { db, now: t0 },
+    );
+    await ingestTelegramUpdates(
+      10,
+      [
+        {
+          update_id: 7004,
+          message: {
+            message_id: 21,
+            chat: { id: -100123456, type: 'supergroup' },
+            from: { id: 5002, username: 'bob' },
+            text: '我的 API 返回 401 错误',
+          },
+        },
+      ],
+      { db, now: new Date(t0.getTime() + 30_000) },
+    );
+    const bobBuf = store.buffers.find((b) => b.tgUserId === 5002)!;
+    expect(bobBuf.debounceUntil.toISOString()).toBe('2026-12-08T17:01:15.000Z');
+    expect(bobBuf.maxHoldUntil.toISOString()).toBe('2026-12-08T17:03:00.000Z');
+
+    // At t0+80s only Bob flushes into a thread; Alice is still observing
+    const earlyFlush = await flushDueTelegramBuffers({
+      db,
+      now: new Date(t0.getTime() + 80_000),
+      emitSideEffects: false,
+    });
+    expect(earlyFlush.threadsCreated).toBe(1);
+    expect(store.threads.map((t) => t.tgUserId)).toEqual([5002]);
+    expect(store.messages[0]?.bodyText).toBe('你好\n我的 API 返回 401 错误');
+
+    // At t0+185s Alice's greeting-only buffer finishes with state='done', flushedThreadId=null, row kept
+    const lateFlush = await flushDueTelegramBuffers({
+      db,
+      now: new Date(t0.getTime() + 185_000),
+      emitSideEffects: false,
+    });
+    expect(lateFlush.threadsCreated).toBe(0);
+    expect(aliceBuf.state).toBe('done');
+    expect(aliceBuf.flushedThreadId).toBeNull();
+    expect(store.threads).toHaveLength(1);
+  });
+
+  test('4-hour reopen grace window reopens recent non-spam closed thread only', async () => {
+    const store = createInitialStore();
+    const db = createInMemorySystemDb(store);
+    const now = new Date('2026-12-08T18:00:00.000Z');
+
+    // 1. Non-spam closed 2h ago -> reopens
+    store.threads.push({
+      id: 301,
+      siteId: 1,
+      channel: 'telegram',
+      visibility: 'public_group',
+      tgBotId: 10,
+      tgChatId: -100123456,
+      tgTopicId: null,
+      tgUserId: 5001,
+      tgUsername: 'alice',
+      status: 'closed',
+      classification: null,
+      snoozedUntil: new Date(now.getTime() - 3 * 60 * 60 * 1000),
+      unreadForOps: false,
+      lastMessageAt: new Date(now.getTime() - 2 * 60 * 60 * 1000),
+      createdAt: new Date(now.getTime() - 5 * 60 * 60 * 1000),
+    });
+    // 2. Non-spam closed 5h ago -> does NOT reopen
+    store.threads.push({
+      id: 302,
+      siteId: 1,
+      channel: 'telegram',
+      visibility: 'public_group',
+      tgBotId: 10,
+      tgChatId: -100123456,
+      tgTopicId: null,
+      tgUserId: 5002,
+      tgUsername: 'bob',
+      status: 'closed',
+      classification: 'support',
+      snoozedUntil: null,
+      unreadForOps: false,
+      lastMessageAt: new Date(now.getTime() - 5 * 60 * 60 * 1000),
+      createdAt: new Date(now.getTime() - 8 * 60 * 60 * 1000),
+    });
+    // 3. Spam closed 1h ago -> does NOT reopen
+    store.threads.push({
+      id: 303,
+      siteId: 1,
+      channel: 'telegram',
+      visibility: 'public_group',
+      tgBotId: 10,
+      tgChatId: -100123456,
+      tgTopicId: null,
+      tgUserId: 5003,
+      tgUsername: 'spammer',
+      status: 'closed',
+      classification: 'spam',
+      snoozedUntil: null,
+      unreadForOps: false,
+      lastMessageAt: new Date(now.getTime() - 1 * 60 * 60 * 1000),
+      createdAt: new Date(now.getTime() - 2 * 60 * 60 * 1000),
+    });
+
+    store.buffers.push(
+      {
+        id: 401,
+        botId: 10,
+        siteId: 1,
+        chatId: -100123456,
+        topicId: null,
+        tgUserId: 5001,
+        tgUsername: 'alice',
+        visibility: 'public_group',
+        individualSender: true,
+        replyToMessageId: null,
+        quotedContextJson: null,
+        messageIdsJson: [101],
+        combinedText: 'hi',
+        attachmentsJson: [],
+        state: 'buffering',
+        firstSeenAt: now,
+        debounceUntil: now,
+        maxHoldUntil: now,
+        flushedThreadId: null,
+      },
+      {
+        id: 402,
+        botId: 10,
+        siteId: 1,
+        chatId: -100123456,
+        topicId: null,
+        tgUserId: 5002,
+        tgUsername: 'bob',
+        visibility: 'public_group',
+        individualSender: true,
+        replyToMessageId: null,
+        quotedContextJson: null,
+        messageIdsJson: [102],
+        combinedText: 'New issue after 5 hours',
+        attachmentsJson: [],
+        state: 'buffering',
+        firstSeenAt: now,
+        debounceUntil: now,
+        maxHoldUntil: now,
+        flushedThreadId: null,
+      },
+      {
+        id: 403,
+        botId: 10,
+        siteId: 1,
+        chatId: -100123456,
+        topicId: null,
+        tgUserId: 5003,
+        tgUsername: 'spammer',
+        visibility: 'public_group',
+        individualSender: true,
+        replyToMessageId: null,
+        quotedContextJson: null,
+        messageIdsJson: [103],
+        combinedText: 'Legit new question',
+        attachmentsJson: [],
+        state: 'buffering',
+        firstSeenAt: now,
+        debounceUntil: now,
+        maxHoldUntil: now,
+        flushedThreadId: null,
+      },
+    );
+
+    const flushed = await flushDueTelegramBuffers({ db, now, emitSideEffects: false });
+    expect(flushed.flushed).toBe(3);
+    expect(flushed.threadsReused).toBe(1);
+    expect(flushed.threadsCreated).toBe(2);
+
+    const alice = store.threads.find((t) => t.id === 301)!;
+    expect(alice.status).toBe('open');
+    expect(alice.unreadForOps).toBe(true);
+    expect(alice.snoozedUntil).toBeNull();
+    expect(alice.lastInboundTgMessageId).toBe(101);
+    expect(alice.lastMessageAt.toISOString()).toBe(now.toISOString());
+
+    expect(store.threads.find((t) => t.id === 302)?.status).toBe('closed');
+    expect(store.threads.find((t) => t.id === 303)?.status).toBe('closed');
+  });
+
+  test('unreplied admin_takeover matches only when uniquely 1 active thread had activity in last 5m', async () => {
+    const store = createInitialStore();
+    const db = createInMemorySystemDb(store);
+    const now = new Date('2026-12-08T19:00:00.000Z');
+
+    // Case 1: Only stale thread (10m ago) -> do NOT hijack
+    store.threads.push({
+      id: 501,
+      siteId: 1,
+      channel: 'telegram',
+      visibility: 'public_group',
+      tgBotId: 10,
+      tgChatId: -100123456,
+      tgTopicId: null,
+      tgUserId: 5001,
+      status: 'open',
+      humanTakeoverUntil: null,
+      unreadForOps: true,
+      lastMessageAt: new Date(now.getTime() - 10 * 60 * 1000),
+      createdAt: new Date(now.getTime() - 20 * 60 * 1000),
+    });
+
+    await ingestTelegramUpdates(
+      10,
+      [
+        {
+          update_id: 8001,
+          message: {
+            message_id: 801,
+            chat: { id: -100123456, type: 'supergroup' },
+            from: { id: 777000, username: 'kai_admin' },
+            date: Math.floor(now.getTime() / 1000),
+            text: 'Unreplied admin message on stale chat',
+          },
+        },
+      ],
+      { db, now },
+    );
+    expect(store.threads[0]!.humanTakeoverUntil).toBeNull();
+    expect(store.messages).toHaveLength(0);
+
+    // Case 2: Uniquely 1 active thread within 5m -> attach takeover
+    store.threads.push({
+      id: 502,
+      siteId: 1,
+      channel: 'telegram',
+      visibility: 'public_group',
+      tgBotId: 10,
+      tgChatId: -100123456,
+      tgTopicId: null,
+      tgUserId: 5002,
+      status: 'waiting',
+      humanTakeoverUntil: null,
+      unreadForOps: true,
+      lastMessageAt: new Date(now.getTime() - 2 * 60 * 1000),
+      createdAt: new Date(now.getTime() - 3 * 60 * 1000),
+    });
+    await ingestTelegramUpdates(
+      10,
+      [
+        {
+          update_id: 8002,
+          message: {
+            message_id: 802,
+            chat: { id: -100123456, type: 'supergroup' },
+            from: { id: 777000, username: 'kai_admin' },
+            date: Math.floor(now.getTime() / 1000),
+            text: 'Checking this right now',
+          },
+        },
+      ],
+      { db, now },
+    );
+    expect(store.threads.find((t) => t.id === 502)?.humanTakeoverUntil).not.toBeNull();
+    expect(store.threads.find((t) => t.id === 501)?.humanTakeoverUntil).toBeNull();
+    expect(store.messages).toHaveLength(1);
+
+    // Case 3: 2 active threads within 5m -> ambiguous, do NOT hijack either
+    store.threads.push({
+      id: 503,
+      siteId: 1,
+      channel: 'telegram',
+      visibility: 'public_group',
+      tgBotId: 10,
+      tgChatId: -100123456,
+      tgTopicId: null,
+      tgUserId: 5003,
+      status: 'open',
+      humanTakeoverUntil: null,
+      unreadForOps: true,
+      lastMessageAt: new Date(now.getTime() - 60 * 1000),
+      createdAt: new Date(now.getTime() - 2 * 60 * 1000),
+    });
+    const t2 = new Date(now.getTime() + 5_000);
+    await ingestTelegramUpdates(
+      10,
+      [
+        {
+          update_id: 8003,
+          message: {
+            message_id: 803,
+            chat: { id: -100123456, type: 'supergroup' },
+            from: { id: 777000, username: 'kai_admin' },
+            date: Math.floor(t2.getTime() / 1000),
+            text: 'Ambiguous admin note',
+          },
+        },
+      ],
+      { db, now: t2 },
+    );
+    expect(store.threads.find((t) => t.id === 503)?.humanTakeoverUntil).toBeNull();
+    expect(store.messages).toHaveLength(1);
+  });
+
+  test('B2: concurrent buffer completion during ingest inserts a fresh buffering row instead of dropping follow-up', async () => {
+    const store = createInitialStore();
+    const baseDb = createInMemorySystemDb(store) as any;
+    const t0 = new Date('2026-12-08T20:00:00.000Z');
+    await ingestTelegramUpdates(
+      10,
+      [
+        {
+          update_id: 9001,
+          message: {
+            message_id: 901,
+            chat: { id: -100123456, type: 'supergroup' },
+            from: { id: 5001, username: 'alice' },
+            text: 'hi',
+          },
+        },
+      ],
+      { db: baseDb, now: t0 },
+    );
+    expect(store.buffers).toHaveLength(1);
+
+    // Simulate flush claiming/finishing the buffer right before ingest's guarded UPDATE runs.
+    let flipped = false;
+    const racingDb: SystemDbHandle = {
+      ...baseDb,
+      transaction: (fn: (tx: any) => Promise<any>) => fn(racingDb),
+      update(t: Table) {
+        if (!flipped && tableNameOf(t) === 'telegram_inbound_buffers') {
+          flipped = true;
+          store.buffers[0]!.state = 'done';
+          store.buffers[0]!.flushedThreadId = null;
+        }
+        return baseDb.update(t);
+      },
+    } as SystemDbHandle;
+
+    await ingestTelegramUpdates(
+      10,
+      [
+        {
+          update_id: 9002,
+          message: {
+            message_id: 902,
+            chat: { id: -100123456, type: 'supergroup' },
+            from: { id: 5001, username: 'alice' },
+            text: 'My production webhook returns 500',
+          },
+        },
+      ],
+      { db: racingDb, now: new Date(t0.getTime() + 10_000) },
+    );
+
+    expect(store.buffers).toHaveLength(2);
+    expect(store.buffers[0]!.state).toBe('done');
+    expect(store.buffers[0]!.combinedText).toBe('hi');
+    expect(store.buffers[1]!.state).toBe('buffering');
+    expect(store.buffers[1]!.combinedText).toBe('My production webhook returns 500');
+  });
+
+  test('B3: concurrent markThreadSpam during flush never overwrites spam thread back to open', async () => {
+    const store = createInitialStore();
+    const baseDb = createInMemorySystemDb(store) as any;
+    const now = new Date('2026-12-08T21:00:00.000Z');
+
+    store.threads.push({
+      id: 601,
+      siteId: 1,
+      channel: 'telegram',
+      visibility: 'public_group',
+      tgBotId: 10,
+      tgChatId: -100123456,
+      tgTopicId: null,
+      tgUserId: 5001,
+      tgUsername: 'alice',
+      status: 'closed',
+      classification: null,
+      snoozedUntil: null,
+      unreadForOps: false,
+      lastMessageAt: new Date(now.getTime() - 60 * 60 * 1000),
+      createdAt: new Date(now.getTime() - 2 * 60 * 60 * 1000),
+    });
+    store.buffers.push({
+      id: 701,
+      botId: 10,
+      siteId: 1,
+      chatId: -100123456,
+      topicId: null,
+      tgUserId: 5001,
+      tgUsername: 'alice',
+      visibility: 'public_group',
+      individualSender: true,
+      replyToMessageId: null,
+      quotedContextJson: null,
+      messageIdsJson: [950],
+      combinedText: 'Can you check my account?',
+      attachmentsJson: [],
+      state: 'buffering',
+      firstSeenAt: now,
+      debounceUntil: now,
+      maxHoldUntil: now,
+      flushedThreadId: null,
+    });
+
+    // Simulate markThreadSpam flipping thread 601 to spam right before flush's guarded UPDATE runs.
+    let flipped = false;
+    const racingDb: SystemDbHandle = {
+      ...baseDb,
+      transaction: (fn: (tx: any) => Promise<any>) => fn(racingDb),
+      update(t: Table) {
+        if (!flipped && tableNameOf(t) === 'inbox_threads') {
+          flipped = true;
+          store.threads[0]!.status = 'spam';
+          store.threads[0]!.classification = 'spam';
+        }
+        return baseDb.update(t);
+      },
+    } as SystemDbHandle;
+
+    const res = await flushDueTelegramBuffers({ db: racingDb, now, emitSideEffects: false });
+    expect(res.flushed).toBe(1);
+    expect(res.threadsReused).toBe(0);
+    expect(res.threadsCreated).toBe(1);
+    expect(store.threads[0]!.status).toBe('spam');
+    expect(store.threads[0]!.classification).toBe('spam');
+    expect(store.threads).toHaveLength(2);
+    expect(store.threads[1]!.status).toBe('open');
+  });
+
+  test('unreplied admin_takeover ignores threads with activity strictly after admin message eventDate', async () => {
+    const store = createInitialStore();
+    const db = createInMemorySystemDb(store);
+    const adminTime = new Date('2026-12-08T22:00:00.000Z');
+    const deliveredAt = new Date('2026-12-08T22:02:00.000Z');
+
+    store.threads.push({
+      id: 801,
+      siteId: 1,
+      channel: 'telegram',
+      visibility: 'public_group',
+      tgBotId: 10,
+      tgChatId: -100123456,
+      tgTopicId: null,
+      tgUserId: 5001,
+      status: 'open',
+      humanTakeoverUntil: null,
+      unreadForOps: true,
+      lastMessageAt: new Date(adminTime.getTime() + 60_000),
+      createdAt: new Date(adminTime.getTime() + 60_000),
+    });
+
+    await ingestTelegramUpdates(
+      10,
+      [
+        {
+          update_id: 9501,
+          message: {
+            message_id: 951,
+            chat: { id: -100123456, type: 'supergroup' },
+            from: { id: 777000, username: 'kai_admin' },
+            date: Math.floor(adminTime.getTime() / 1000),
+            text: 'Delayed unreplied admin message',
+          },
+        },
+      ],
+      { db, now: deliveredAt },
+    );
+    expect(store.threads[0]!.humanTakeoverUntil).toBeNull();
+    expect(store.messages).toHaveLength(0);
+  });
+
+  test('unreplied admin_takeover anchors 5m window to eventDate under delayed delivery so ambiguity is preserved', async () => {
+    const store = createInitialStore();
+    const db = createInMemorySystemDb(store);
+    const adminTime = new Date('2026-12-08T23:00:00.000Z');
+    const deliveredAt = new Date('2026-12-08T23:02:00.000Z');
+
+    // Both threads fall within [eventDate - 5m, eventDate] (11:56 and 11:59),
+    // even though delivery is delayed until 23:02 (where now - 5m would drop 22:56).
+    store.threads.push(
+      {
+        id: 901,
+        siteId: 1,
+        channel: 'telegram',
+        visibility: 'public_group',
+        tgBotId: 10,
+        tgChatId: -100123456,
+        tgTopicId: null,
+        tgUserId: 5001,
+        status: 'open',
+        humanTakeoverUntil: null,
+        unreadForOps: true,
+        lastMessageAt: new Date(adminTime.getTime() - 4 * 60 * 1000),
+        createdAt: new Date(adminTime.getTime() - 10 * 60 * 1000),
+      },
+      {
+        id: 902,
+        siteId: 1,
+        channel: 'telegram',
+        visibility: 'public_group',
+        tgBotId: 10,
+        tgChatId: -100123456,
+        tgTopicId: null,
+        tgUserId: 5002,
+        status: 'open',
+        humanTakeoverUntil: null,
+        unreadForOps: true,
+        lastMessageAt: new Date(adminTime.getTime() - 1 * 60 * 1000),
+        createdAt: new Date(adminTime.getTime() - 5 * 60 * 1000),
+      },
+    );
+
+    await ingestTelegramUpdates(
+      10,
+      [
+        {
+          update_id: 9601,
+          message: {
+            message_id: 961,
+            chat: { id: -100123456, type: 'supergroup' },
+            from: { id: 777000, username: 'kai_admin' },
+            date: Math.floor(adminTime.getTime() / 1000),
+            text: 'Delayed ambiguous admin reply',
+          },
+        },
+      ],
+      { db, now: deliveredAt },
+    );
+
+    expect(store.threads[0]!.humanTakeoverUntil).toBeNull();
+    expect(store.threads[1]!.humanTakeoverUntil).toBeNull();
+    expect(store.messages).toHaveLength(0);
+  });
+
+  test('delayed unreplied admin_takeover does not cancel a newer customer buffer (messageId > admin.messageId)', async () => {
+    const store = createInitialStore();
+    const db = createInMemorySystemDb(store);
+    const adminTime = new Date('2026-12-08T23:30:00.000Z');
+    const deliveredAt = new Date('2026-12-08T23:32:00.000Z');
+
+    // Uniquely 1 active thread in [adminTime - 5m, adminTime]
+    store.threads.push({
+      id: 951,
+      siteId: 1,
+      channel: 'telegram',
+      visibility: 'public_group',
+      tgBotId: 10,
+      tgChatId: -100123456,
+      tgTopicId: null,
+      tgUserId: 5001,
+      status: 'open',
+      humanTakeoverUntil: null,
+      unreadForOps: true,
+      lastMessageAt: new Date(adminTime.getTime() - 60_000),
+      createdAt: new Date(adminTime.getTime() - 2 * 60 * 1000),
+    });
+
+    // Customer sent a newer follow-up (msg 501) before delayed admin msg 500 arrived
+    store.buffers.push({
+      id: 952,
+      botId: 10,
+      siteId: 1,
+      chatId: -100123456,
+      topicId: null,
+      tgUserId: 5001,
+      tgUsername: 'alice',
+      visibility: 'public_group',
+      individualSender: true,
+      replyToMessageId: null,
+      quotedContextJson: null,
+      messageIdsJson: [501],
+      combinedText: 'New issue after admin replied',
+      attachmentsJson: [],
+      state: 'buffering',
+      firstSeenAt: deliveredAt,
+      debounceUntil: new Date(deliveredAt.getTime() + 45_000),
+      maxHoldUntil: new Date(deliveredAt.getTime() + 120_000),
+      flushedThreadId: null,
+    });
+
+    await ingestTelegramUpdates(
+      10,
+      [
+        {
+          update_id: 9701,
+          message: {
+            message_id: 500,
+            chat: { id: -100123456, type: 'supergroup' },
+            from: { id: 777000, username: 'kai_admin' },
+            date: Math.floor(adminTime.getTime() / 1000),
+            text: 'Earlier admin reply',
+          },
+        },
+      ],
+      { db, now: deliveredAt },
+    );
+
+    // Takeover still records on thread 951, while newer buffer 952 remains 'buffering'
+    expect(store.threads[0]!.humanTakeoverUntil).not.toBeNull();
+    expect(store.buffers[0]!.state).toBe('buffering');
+  });
+
+  test('Phase 2 PII fast-path redacts buffer text before commit and invokes moderation with sanitized text', async () => {
+    const store = createInitialStore();
+    const db = createInMemorySystemDb(store);
+    const piiCalls: Array<{ text: string; messageId: number; botUsername?: string | null }> = [];
+    const modCalls: Array<{ currentText: string; tgUserId: number; currentMessageId: number }> = [];
+
+    const res = await ingestTelegramUpdates(
+      10,
+      [
+        {
+          update_id: 9801,
+          message: {
+            message_id: 601,
+            chat: { id: -100123456, type: 'supergroup' },
+            from: { id: 6001, username: 'alice' },
+            date: Math.floor(Date.now() / 1000),
+            text: 'My email is alice@gmail.com and my $10 credit pack failed',
+          },
+        },
+        {
+          update_id: 9802,
+          message: {
+            message_id: 602,
+            chat: { id: -100123456, type: 'supergroup' },
+            from: { id: 6002, username: 'bob' },
+            date: Math.floor(Date.now() / 1000),
+            text: 'How many images do I get for $10 or 100 credits?',
+          },
+        },
+        {
+          update_id: 9803,
+          message: {
+            message_id: 603,
+            chat: { id: 6003, type: 'private' },
+            from: { id: 6003, username: 'dm_user' },
+            date: Math.floor(Date.now() / 1000),
+            text: 'Private DM email is secret@gmail.com',
+          },
+        },
+      ],
+      {
+        db,
+        piiRedactionFn: async (input) => {
+          piiCalls.push({
+            text: input.text,
+            messageId: input.messageId,
+            botUsername: input.botUsername,
+          });
+          return {
+            matched: true,
+            flags: ['email_address_in_public_group'],
+            redactedText: input.text.replace('alice@gmail.com', '[redacted-email]'),
+            deleted: true,
+            noticeSent: true,
+            noticeMessageId: 999,
+            cooldownSkipped: false,
+            actionId: 1,
+          };
+        },
+        moderationFn: async (input) => {
+          modCalls.push({
+            currentText: input.currentText,
+            tgUserId: input.tgUserId,
+            currentMessageId: input.currentMessageId,
+          });
+          return input.tgUserId === 6001
+            ? {
+                outcome: 'restricted',
+                source: 'decision_model',
+                status: 'applied',
+                deletedMessageIds: [601],
+                actionId: 2,
+              }
+            : { outcome: 'skipped_unconfigured' };
+        },
+      },
+    );
+
+    expect(res.buffered).toBe(3);
+    expect(res.piiRedacted).toBe(1);
+    expect(res.moderated).toBe(1);
+
+    // Raw email was passed to piiRedactionFn (for delete/notice), NEVER stored in buffer or sent to moderation.
+    expect(piiCalls).toEqual([
+      {
+        text: 'My email is alice@gmail.com and my $10 credit pack failed',
+        messageId: 601,
+        botUsername: 'example_support_bot',
+      },
+    ]);
+    expect(store.buffers[0]!.combinedText).toBe(
+      'My email is [redacted-email] and my $10 credit pack failed',
+    );
+    expect(store.buffers[0]!.combinedText).not.toContain('alice@gmail.com');
+
+    // Ordinary "$10" / "100 credits" message was NOT redacted.
+    expect(store.buffers[1]!.combinedText).toBe('How many images do I get for $10 or 100 credits?');
+
+    // Private DM was NOT redacted or moderated.
+    expect(store.buffers[2]!.combinedText).toBe('Private DM email is secret@gmail.com');
+    expect(modCalls).toEqual([
+      {
+        currentText: 'My email is [redacted-email] and my $10 credit pack failed',
+        tgUserId: 6001,
+        currentMessageId: 601,
+      },
+      {
+        currentText: 'How many images do I get for $10 or 100 credits?',
+        tgUserId: 6002,
+        currentMessageId: 602,
+      },
+    ]);
+  });
+
+  test('Phase 2 hooks fail open when piiRedactionFn or moderationFn throw', async () => {
+    const store = createInitialStore();
+    const db = createInMemorySystemDb(store);
+
+    const res = await ingestTelegramUpdates(
+      10,
+      [
+        {
+          update_id: 9810,
+          message: {
+            message_id: 610,
+            chat: { id: -100123456, type: 'supergroup' },
+            from: { id: 6010, username: 'alice' },
+            date: Math.floor(Date.now() / 1000),
+            text: 'Help with key sk_live_1234567890abcdef',
+          },
+        },
+      ],
+      {
+        db,
+        piiRedactionFn: async () => {
+          throw new Error('telegram_api_down');
+        },
+        moderationFn: async () => {
+          throw new Error('gemini_timeout');
+        },
+      },
+    );
+
+    expect(res.buffered).toBe(1);
+    expect(store.buffers[0]!.combinedText).toBe('Help with key [redacted-secret]');
+    expect(store.buffers[0]!.state).toBe('buffering');
+  });
+
+  test('Phase 2 redacts PII inside quoted parent excerpt without deleting a clean reply', async () => {
+    const store = createInitialStore();
+    const db = createInMemorySystemDb(store);
+    let piiDeleteCalled = false;
+    let seenQuotedExcerpt: string | null = null;
+
+    const res = await ingestTelegramUpdates(
+      10,
+      [
+        {
+          update_id: 9820,
+          message: {
+            message_id: 620,
+            chat: { id: -100123456, type: 'supergroup' },
+            from: { id: 6020, username: 'helper_user' },
+            date: Math.floor(Date.now() / 1000),
+            text: 'Same issue happening for me too',
+            reply_to_message: {
+              message_id: 619,
+              chat: { id: -100123456, type: 'supergroup' },
+              from: { id: 6019, username: 'victim' },
+              text: 'Please check alice@gmail.com and key sk_live_1234567890abcdef',
+            },
+          },
+        },
+      ],
+      {
+        db,
+        piiRedactionFn: async () => {
+          piiDeleteCalled = true;
+          return {
+            matched: true,
+            flags: [],
+            redactedText: '',
+            deleted: true,
+            noticeSent: false,
+            noticeMessageId: null,
+            cooldownSkipped: false,
+            actionId: 1,
+          };
+        },
+        moderationFn: async (input) => {
+          seenQuotedExcerpt = input.quotedExcerpt ?? null;
+          return { outcome: 'skipped_unconfigured' };
+        },
+      },
+    );
+
+    expect(res.buffered).toBe(1);
+    expect(piiDeleteCalled).toBe(false);
+    const storedQuoted = store.buffers[0]!.quotedContextJson?.text ?? '';
+    expect(storedQuoted).not.toContain('alice@gmail.com');
+    expect(storedQuoted).not.toContain('sk_live_1234567890abcdef');
+    expect(storedQuoted).toContain('[redacted-email]');
+    expect(storedQuoted).toContain('[redacted-secret]');
+    expect(seenQuotedExcerpt).not.toContain('alice@gmail.com');
+    expect(seenQuotedExcerpt).not.toContain('sk_live_1234567890abcdef');
+  });
+
+  test('Phase 2 policy lookup DB error fails safe to off/piiAutoRedact=false', async () => {
+    const store = createInitialStore();
+    const baseDb = createInMemorySystemDb(store);
+    const throwingDb: any = {
+      ...baseDb,
+      select: (...args: any[]) => {
+        const chain: any = (baseDb as any).select(...args);
+        const origFrom = chain.from.bind(chain);
+        chain.from = (t: Table) => {
+          if (getTableName(t) === 'site_agent_policies') {
+            return {
+              where: () => ({
+                limit: () => Promise.reject(new Error('db_connection_reset')),
+              }),
+            };
+          }
+          return origFrom(t);
+        };
+        return chain;
+      },
+    };
+    let piiCalled = false;
+    let modCalled = false;
+
+    const res = await ingestTelegramUpdates(
+      10,
+      [
+        {
+          update_id: 9825,
+          message: {
+            message_id: 625,
+            chat: { id: -100123456, type: 'supergroup' },
+            from: { id: 6025, username: 'alice' },
+            date: Math.floor(Date.now() / 1000),
+            text: 'My email is alice@gmail.com',
+          },
+        },
+      ],
+      {
+        db: throwingDb,
+        piiRedactionFn: async () => {
+          piiCalled = true;
+          return {
+            matched: true,
+            flags: [],
+            redactedText: '',
+            deleted: true,
+            noticeSent: false,
+            noticeMessageId: null,
+            cooldownSkipped: false,
+            actionId: 1,
+          };
+        },
+        moderationFn: async () => {
+          modCalled = true;
+          return { outcome: 'skipped_unconfigured' };
+        },
+      },
+    );
+
+    expect(res.buffered).toBe(1);
+    expect(piiCalled).toBe(false);
+    expect(modCalled).toBe(false);
+    // Local PII scrubbing MUST still protect buffers on transient policy lookup failure.
+    expect(store.buffers[0]!.combinedText).toBe('My email is [redacted-email]');
+    expect(store.buffers[0]!.combinedText).not.toContain('alice@gmail.com');
+  });
+
+  test('Phase 2 scrubs PII in quoted parent excerpt for external sender_chat identities too', async () => {
+    const store = createInitialStore();
+    const db = createInMemorySystemDb(store);
+    let piiDeleteCalled = false;
+
+    const res = await ingestTelegramUpdates(
+      10,
+      [
+        {
+          update_id: 9830,
+          message: {
+            message_id: 630,
+            chat: { id: -100123456, type: 'supergroup' },
+            sender_chat: { id: -100777888, type: 'channel', title: 'External Channel' },
+            date: Math.floor(Date.now() / 1000),
+            text: 'External channel reply commenting on alice@gmail.com',
+            reply_to_message: {
+              message_id: 629,
+              chat: { id: -100123456, type: 'supergroup' },
+              from: { id: 6029, username: 'victim' },
+              text: 'Original with victim@gmail.com and sk_live_1234567890abcdef',
+            },
+          },
+        },
+      ],
+      {
+        db,
+        piiRedactionFn: async () => {
+          piiDeleteCalled = true;
+          return {
+            matched: true,
+            flags: [],
+            redactedText: '',
+            deleted: true,
+            noticeSent: false,
+            noticeMessageId: null,
+            cooldownSkipped: false,
+            actionId: 1,
+          };
+        },
+      },
+    );
+
+    expect(res.buffered).toBe(1);
+    expect(piiDeleteCalled).toBe(false);
+    expect(store.buffers[0]!.combinedText).not.toContain('alice@gmail.com');
+    const storedQuoted = store.buffers[0]!.quotedContextJson?.text ?? '';
+    expect(storedQuoted).not.toContain('victim@gmail.com');
+    expect(storedQuoted).not.toContain('sk_live_1234567890abcdef');
+    expect(storedQuoted).toContain('[redacted-email]');
+    expect(storedQuoted).toContain('[redacted-secret]');
+  });
+
+  test('flushDueTelegramBuffers hydrates inbound TG photos post-commit and degrades gracefully on error', async () => {
+    const store = createInitialStore();
+    const db = createInMemorySystemDb(store);
+    const t0 = new Date('2026-12-29T10:00:00.000Z');
+    const due = new Date('2026-12-29T10:01:00.000Z');
+    const jpgBytes = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10]);
+
+    store.buffers.push({
+      id: 901,
+      botId: 10,
+      siteId: 1,
+      chatId: -100123456,
+      topicId: null,
+      tgUserId: 7001,
+      tgUsername: 'photouser',
+      visibility: 'public_group',
+      individualSender: true,
+      replyToMessageId: null,
+      quotedContextJson: null,
+      messageIdsJson: [801],
+      combinedText: '[Photo/screenshot attached]',
+      attachmentsJson: [{ kind: 'photo', fileId: 'tg_photo_ok', mimeType: 'image/jpeg' }],
+      state: 'buffering',
+      firstSeenAt: t0,
+      debounceUntil: due,
+      maxHoldUntil: due,
+      flushedThreadId: null,
+    });
+
+    const flushedOk = await flushDueTelegramBuffers({
+      db,
+      now: due,
+      emitSideEffects: true,
+      downloadTelegramFileFn: async () => ({
+        bytes: jpgBytes,
+        filePath: 'photos/ok.jpg',
+        fileSize: jpgBytes.length,
+      }),
+      putAttachmentFn: async (opts) => ({
+        storageKey: `inbox/${opts.siteId}/${opts.messageId}/${opts.idx}-${opts.filename}`,
+        sha256: 'sha_ok',
+        size: opts.body.length,
+      }),
+    });
+
+    expect(flushedOk.flushed).toBe(1);
+    const okMsg = store.messages[0]!;
+    expect(okMsg.attachmentsJson).toEqual([
+      {
+        filename: 'telegram-photo-1.jpg',
+        content_type: 'image/jpeg',
+        size: jpgBytes.length,
+        storage_key: `inbox/1/${okMsg.id}/0-telegram-photo-1.jpg`,
+        sha256: 'sha_ok',
+        content_id: null,
+        disposition: 'inline',
+        attachment_error: null,
+        tg_file_id: 'tg_photo_ok',
+      },
+    ]);
+
+    store.buffers.push({
+      id: 902,
+      botId: 10,
+      siteId: 1,
+      chatId: -100123456,
+      topicId: null,
+      tgUserId: 7002,
+      tgUsername: 'failuser',
+      visibility: 'public_group',
+      individualSender: true,
+      replyToMessageId: null,
+      quotedContextJson: null,
+      messageIdsJson: [802],
+      combinedText: '[Photo/screenshot attached]',
+      attachmentsJson: [{ kind: 'photo', fileId: 'tg_photo_fail', mimeType: 'image/jpeg' }],
+      state: 'buffering',
+      firstSeenAt: t0,
+      debounceUntil: due,
+      maxHoldUntil: due,
+      flushedThreadId: null,
+    });
+
+    const flushedFail = await flushDueTelegramBuffers({
+      db,
+      now: due,
+      emitSideEffects: true,
+      downloadTelegramFileFn: async () => {
+        throw new Error('telegram_timeout');
+      },
+      putAttachmentFn: async () => {
+        throw new Error('should not be called');
+      },
+    });
+
+    expect(flushedFail.flushed).toBe(1);
+    expect(store.messages).toHaveLength(2);
+    expect(store.messages[1]!.attachmentsJson).toBeUndefined();
   });
 });

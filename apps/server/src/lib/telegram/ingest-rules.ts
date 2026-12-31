@@ -36,6 +36,7 @@ export type TgQuotedContext = {
 export type TgMessage = {
   message_id: number;
   message_thread_id?: number;
+  is_topic_message?: boolean;
   from?: TgUser;
   sender_chat?: TgChat;
   chat: TgChat;
@@ -85,7 +86,17 @@ export type TgClassifiedUpdate =
         | 'other_bot'
         | 'chat_not_allowed'
         | 'empty_message'
+        | 'empty_start'
         | 'trivial_ack';
+    }
+  | {
+      kind: 'start_greeting';
+      updateId: number;
+      chatId: number;
+      messageId: number;
+      tgUserId: number;
+      tgUsername: string | null;
+      dateSeconds: number | null;
     }
   | {
       kind: 'chat_migrated';
@@ -316,6 +327,48 @@ export function isTgServiceMessage(msg: TgMessage): boolean {
   return false;
 }
 
+const PURE_START_COMMAND_RE = /^\s*\/start(?:@[A-Za-z0-9_]+)?\s*$/i;
+
+const LOW_SIGNAL_GREETING_WORDS = new Set([
+  'hi',
+  'hello',
+  'hey',
+  'yo',
+  'hola',
+  '你好',
+  '您好',
+  '在吗',
+  '在么',
+  '有人吗',
+]);
+
+const GREETING_STRIP_RE =
+  /[\p{P}~～\p{Extended_Pictographic}\p{Emoji_Presentation}\p{Emoji_Modifier}\uFE0F\u200D]/gu;
+
+/** Return true for a pure `/start` or `/start@bot` command without a deep-link payload or extra text. */
+export function isPureStartCommand(text: string): boolean {
+  return PURE_START_COMMAND_RE.test(text);
+}
+
+function isSingleLowSignalGreeting(line: string): boolean {
+  const cleaned = line.replace(GREETING_STRIP_RE, ' ').replace(/\s+/g, ' ').trim().toLowerCase();
+  if (!cleaned) return false;
+  return LOW_SIGNAL_GREETING_WORDS.has(cleaned);
+}
+
+/**
+ * Return true when text consists solely of short standalone greeting words
+ * (e.g. "hi", "hello 👋", "你好？", "在吗") with optional punctuation or emojis.
+ */
+export function isLowSignalTgGreeting(text: string): boolean {
+  const lines = text
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter(Boolean);
+  if (lines.length === 0) return false;
+  return lines.every(isSingleLowSignalGreeting);
+}
+
 /** Return true for short acknowledgment chatter ("ok", "thx", "好的", thumbs-up). */
 export function isTrivialTgAck(text: string): boolean {
   const trimmed = text.trim();
@@ -429,12 +482,15 @@ export function classifyTelegramUpdate(
         ? msg.sender_chat.username
         : null;
 
+  // Telegram sets message_thread_id on ordinary replies inside non-forum groups;
+  // only treat it as a forum topic when is_topic_message is explicitly true.
   const topicId =
-    visibility === 'private'
-      ? null
-      : typeof msg.message_thread_id === 'number' && msg.message_thread_id > 0
-        ? msg.message_thread_id
-        : null;
+    visibility === 'public_group' &&
+    msg.is_topic_message === true &&
+    typeof msg.message_thread_id === 'number' &&
+    msg.message_thread_id > 0
+      ? msg.message_thread_id
+      : null;
 
   const quotedContext = extractTgQuotedContext(msg);
   const replyToMessageId = quotedContext?.replyToMessageId ?? null;
@@ -446,6 +502,23 @@ export function classifyTelegramUpdate(
 
   const attachment = extractTgMediaInfo(msg);
   const effectiveText = extractTgEffectiveText(msg);
+
+  // Handle pure /start commands (without deep-link payload, extra text, or attachments)
+  // before admin takeover so admins sending /start in a public group never hijack threads.
+  if (effectiveText && !attachment && isPureStartCommand(effectiveText)) {
+    if (visibility === 'private') {
+      return {
+        kind: 'start_greeting',
+        updateId,
+        chatId,
+        messageId: msg.message_id,
+        tgUserId,
+        tgUsername,
+        dateSeconds,
+      };
+    }
+    return { kind: 'ignore', updateId, reason: 'empty_start' };
+  }
 
   if (isAnonymousAdmin || isConfiguredAdmin) {
     const displayUser = isFromAnonymousSystemBot ? undefined : msg.from;

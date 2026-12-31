@@ -1,12 +1,13 @@
 // src/commands/auth.ts
 import {
+  CliUsageError,
+  assertSafeTokenTarget,
   saveCredentials,
   clearCredentials,
   loadCredentials,
   resolveAuth,
-  resolveApiEnv,
+  resolveExplicitApi,
   resolveWorkspace,
-  DEFAULT_API,
 } from '../config';
 import { apiGet } from '../api';
 import { info, success, error, printJson, detectOutputFormat } from '../output';
@@ -32,13 +33,29 @@ function extractOrgLabel(sites: SitesStatusResponse, auth: { org?: string }): st
   return undefined;
 }
 
-export async function login(args: { token?: string; api?: string; workspace?: string }) {
+export async function login(args: {
+  token?: string;
+  api?: string;
+  cloud?: boolean | string;
+  workspace?: string;
+}) {
   if (!args.token) {
-    error('--token <api-key> required (browser OAuth flow not implemented in v1)');
-    process.exit(2);
+    throw new CliUsageError(
+      '--token <api-key> required (browser OAuth flow not implemented in v1)',
+      'missing_token',
+      2,
+    );
   }
   const ws = resolveWorkspace({ workspace: args.workspace }, { allowMissing: true, ignoreRepoConfig: true });
-  const api = args.api ?? resolveApiEnv() ?? DEFAULT_API;
+  const api = resolveExplicitApi({ api: args.api, cloud: args.cloud });
+  if (!api) {
+    throw new CliUsageError(
+      'Target API URL required. Pass --api <url> (for self-hosted), set ARCOPS_API, or pass --cloud (for https://arcops.cc).',
+      'missing_api_target',
+      2,
+    );
+  }
+  assertSafeTokenTarget(args.token, api);
   // Sanity-check the key by hitting /api/sites. Let ApiError propagate so
   // dispatch renders the agent-first JSON envelope under `--output json`
   // (contract item 2) instead of a plaintext `✖` line - the cold-start auth
@@ -55,8 +72,15 @@ export async function login(args: { token?: string; api?: string; workspace?: st
   success(ws.name ? `Logged in to ${api} (workspace: ${ws.name})` : `Logged in to ${api}`);
 }
 
-export async function status(args: { token?: string; api?: string; workspace?: string; output?: string }) {
-  const hasExplicitTokenAndApi = Boolean(args.token && args.api);
+export async function status(args: {
+  token?: string;
+  api?: string;
+  cloud?: boolean | string;
+  workspace?: string;
+  output?: string;
+}) {
+  const explicitApi = resolveExplicitApi({ api: args.api, cloud: args.cloud });
+  const hasExplicitTokenAndApi = Boolean(args.token && explicitApi);
   const ws = hasExplicitTokenAndApi && args.workspace === undefined
     ? { name: null as string | null, source: 'flag' as const, credPath: '', configPath: undefined }
     : resolveWorkspace(args);
@@ -68,13 +92,15 @@ export async function status(args: { token?: string; api?: string; workspace?: s
     if (fmt === 'json') {
       printJson({
         authenticated: false,
-        api: auth.api,
+        api: auth.api || null,
         workspace: wsLabel,
         workspace_source: ws.source,
         ...(ws.configPath ? { repo_config_path: ws.configPath } : {}),
       });
     } else {
-      error(`Not logged in (workspace: ${wsLabel}, source: ${ws.source}). Run: arcops auth login --token <api-key>`);
+      error(
+        `Not logged in (workspace: ${wsLabel}, source: ${ws.source}). Run: arcops auth login --token <api-key> --api <url> (or --cloud)`,
+      );
     }
     process.exit(1);
   }

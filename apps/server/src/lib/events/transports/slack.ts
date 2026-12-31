@@ -5,9 +5,14 @@ import { DeliveryFailure } from './failure';
 
 const TIMEOUT_MS = 10_000;
 
-export async function deliverSlack(envelope: OutboundEnvelope, config: SlackConfig): Promise<void> {
+export async function deliverSlack(
+  envelope: OutboundEnvelope,
+  config: SlackConfig,
+  beforePost?: () => Promise<void>,
+): Promise<void> {
   await assertDeliveryUrlAllowed(config.webhookUrl);
 
+  await beforePost?.();
   let res: Response;
   try {
     res = await fetch(config.webhookUrl, {
@@ -17,12 +22,16 @@ export async function deliverSlack(envelope: OutboundEnvelope, config: SlackConf
       body: JSON.stringify(renderSlackMessage(envelope)),
       signal: AbortSignal.timeout(TIMEOUT_MS),
     });
-  } catch (err) {
-    throw new DeliveryFailure(
-      `slack fetch failed host=${urlHost(config.webhookUrl)}: ${(err as Error).message}`,
-    );
+  } catch {
+    throw new DeliveryFailure('slack_outcome_unknown_review_before_replay', { retryable: false });
   }
 
+  if (res.status >= 500 || res.status === 408) {
+    throw new DeliveryFailure('slack_outcome_unknown_review_before_replay', {
+      retryable: false,
+      httpStatus: res.status,
+    });
+  }
   const body = (await res.text().catch(() => '')).slice(0, 1024);
   if (!res.ok) {
     throw new DeliveryFailure(

@@ -1,4 +1,5 @@
 import { brand } from '@/ui/brand';
+import { isCloudOrigin } from '@/ui/runtime-origin';
 
 import type {
   DocsHeading,
@@ -1034,12 +1035,47 @@ export const DOCS_SIDEBAR_SECTIONS: readonly DocsSidebarSection[] = SECTION_ORDE
   }),
 );
 
-export function getDocPage(slug: string): DocsPageEntry | null {
-  const normalized = slug.trim().toLowerCase();
-  if (normalized === '' || normalized === 'quickstart') {
-    return DOCS_PAGE_MAP.get('index') ?? null;
+export function rewriteDocsMarkdownForOrigin(markdown: string, origin: string): string {
+  const base = origin.trim().replace(/\/+$/, '');
+  if (!base || isCloudOrigin(base)) {
+    return markdown;
   }
-  return DOCS_PAGE_MAP.get(normalized) ?? null;
+
+  return markdown
+    .replace(
+      /https:\/\/arcops\.cc(?=\/(?:t\.js\b|api\/mcp(?:\/connector)?\b|api\/sites\/|agent-install\.txt\b))/g,
+      base,
+    )
+    .replace(/"api":"https:\/\/arcops\.cc"/g, `"api":"${base}"`)
+    .replace(/^(arcops auth login --token <[^>]+>)$/gm, `$1 --api ${base}`);
+}
+
+export function getDocPage(slug: string, origin?: string): DocsPageEntry | null {
+  const normalized = slug.trim().toLowerCase();
+  const page =
+    normalized === '' || normalized === 'quickstart'
+      ? (DOCS_PAGE_MAP.get('index') ?? null)
+      : (DOCS_PAGE_MAP.get(normalized) ?? null);
+  if (!page) return null;
+
+  const effectiveOrigin = origin ? origin.trim().replace(/\/+$/, '') : '';
+  if (!effectiveOrigin || isCloudOrigin(effectiveOrigin)) {
+    return page;
+  }
+
+  return {
+    ...page,
+    markdown: rewriteDocsMarkdownForOrigin(page.markdown, effectiveOrigin),
+    ...(page.commands
+      ? {
+          commands: page.commands.map((cmd) =>
+            /^arcops auth login --token <[^>]+>$/.test(cmd)
+              ? `${cmd} --api ${effectiveOrigin}`
+              : cmd,
+          ),
+        }
+      : {}),
+  };
 }
 
 export function getDocNeighbors(slug: string): {

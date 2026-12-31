@@ -20,6 +20,7 @@ import {
   AGENT_RUNTIME_DRIVERS,
   agentJobs,
   agentRuntimes,
+  discordCustomerLinks,
   inboxDrafts,
   inboxMessages,
   inboxThreads,
@@ -79,9 +80,12 @@ import {
   type OpsIssueVerificationResult,
 } from '@/lib/ops-issues';
 import { getAttachmentStream, safeFilename } from '@/lib/r2';
+import { resolveTelegramBotTokenForThread, sniffRasterImageMime } from '@/lib/telegram/attachments';
 import { downloadTelegramFile, TelegramApiError } from '@/lib/telegram/client';
 import { resolveVerifiedTelegramCustomer } from '@/lib/telegram/customer-links';
 import { resolveTelegramThreadSafetyContext } from '@/lib/telegram/safety-context';
+
+export { sniffRasterImageMime };
 
 export const AGENT_RUNTIME_STALE_MS = 120_000;
 export const DEFAULT_AUTO_DRAFT_DEBOUNCE_MS = 15_000;
@@ -1683,40 +1687,6 @@ function normalizeImageMime(
   return mime;
 }
 
-export function sniffRasterImageMime(
-  bytes: Buffer,
-): 'image/png' | 'image/jpeg' | 'image/webp' | 'image/gif' | null {
-  if (bytes.length >= 8) {
-    if (
-      bytes[0] === 0x89 &&
-      bytes[1] === 0x50 &&
-      bytes[2] === 0x4e &&
-      bytes[3] === 0x47 &&
-      bytes[4] === 0x0d &&
-      bytes[5] === 0x0a &&
-      bytes[6] === 0x1a &&
-      bytes[7] === 0x0a
-    ) {
-      return 'image/png';
-    }
-  }
-  if (bytes.length >= 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) {
-    return 'image/jpeg';
-  }
-  if (bytes.length >= 6) {
-    const hdr6 = bytes.subarray(0, 6).toString('ascii');
-    if (hdr6 === 'GIF87a' || hdr6 === 'GIF89a') return 'image/gif';
-  }
-  if (
-    bytes.length >= 12 &&
-    bytes.subarray(0, 4).toString('ascii') === 'RIFF' &&
-    bytes.subarray(8, 12).toString('ascii') === 'WEBP'
-  ) {
-    return 'image/webp';
-  }
-  return null;
-}
-
 function mapTelegramKind(
   rawKind: string | null | undefined,
   isImage: boolean,
@@ -1736,12 +1706,26 @@ export function extractClaimedMessageAttachments(input: {
   channelMetaJson: unknown;
 }): ClaimedJobAttachmentRef[] {
   const refs: ClaimedJobAttachmentRef[] = [];
+  const rawTgMeta =
+    input.channelMetaJson && typeof input.channelMetaJson === 'object'
+      ? (input.channelMetaJson as { tg_attachments?: unknown }).tg_attachments
+      : null;
+  const tgMeta = Array.isArray(rawTgMeta) ? rawTgMeta : [];
+  const tgFileIds = new Set<string>();
+  for (const raw of tgMeta) {
+    if (!raw || typeof raw !== 'object') continue;
+    const fid = (raw as { fileId?: unknown }).fileId;
+    if (typeof fid === 'string' && fid.trim()) tgFileIds.add(fid.trim());
+  }
+  const coveredTgFileIds = new Set<string>();
 
   if (Array.isArray(input.attachmentsJson)) {
     for (let idx = 0; idx < input.attachmentsJson.length; idx++) {
       const raw = input.attachmentsJson[idx];
       if (!raw || typeof raw !== 'object') continue;
       const row = raw as Record<string, unknown>;
+      const tgFileId =
+        typeof row.tg_file_id === 'string' && row.tg_file_id.trim() ? row.tg_file_id.trim() : null;
       const filename =
         typeof row.filename === 'string' && row.filename.trim() ? row.filename.trim() : null;
       const rawMime = typeof row.content_type === 'string' ? row.content_type : null;
@@ -1761,6 +1745,15 @@ export function extractClaimedMessageAttachments(input: {
           : null;
       const disposition =
         row.disposition === 'inline' || row.disposition === 'attachment' ? row.disposition : null;
+
+      if (tgFileId) {
+        if (storageKey) {
+          coveredTgFileIds.add(tgFileId);
+        } else if (tgFileIds.has(tgFileId)) {
+          // Defer to the live tg_attachments entry when R2 hydration is missing.
+          continue;
+        }
+      }
 
       let unavailableReason: string | null = null;
       if (attachmentError) unavailableReason = attachmentError;
@@ -1788,52 +1781,49 @@ export function extractClaimedMessageAttachments(input: {
     }
   }
 
-  const tgMeta =
-    input.channelMetaJson && typeof input.channelMetaJson === 'object'
-      ? (input.channelMetaJson as { tg_attachments?: unknown }).tg_attachments
-      : null;
-  if (Array.isArray(tgMeta)) {
-    for (let idx = 0; idx < tgMeta.length; idx++) {
-      const raw = tgMeta[idx];
-      if (!raw || typeof raw !== 'object') continue;
-      const att = raw as Partial<TelegramInboundAttachment>;
-      const filename =
-        typeof att.fileName === 'string' && att.fileName.trim() ? att.fileName.trim() : null;
-      const mimeType = normalizeImageMime(att.mimeType ?? null, filename, att.kind ?? null);
-      const isImage = Boolean(
-        (att.kind === 'photo' || att.kind === 'document' || att.kind === 'animation') &&
-        mimeType &&
-        SAFE_AGENT_IMAGE_MIME_TYPES.has(mimeType),
-      );
-      const sizeBytes =
-        typeof att.fileSize === 'number' && Number.isFinite(att.fileSize) && att.fileSize >= 0
-          ? att.fileSize
-          : null;
-      const fileId = typeof att.fileId === 'string' && att.fileId.trim() ? att.fileId.trim() : null;
-
-      let unavailableReason: string | null = null;
-      if (!isImage) unavailableReason = 'unsupported_type';
-      else if (!fileId) unavailableReason = 'missing_file_id';
-      else if (sizeBytes !== null && sizeBytes > MAX_AGENT_ATTACHMENT_BYTES)
-        unavailableReason = 'oversized';
-
-      const id = `tg-${input.messageId}-${idx}`;
-      const downloadable = unavailableReason === null;
-      refs.push({
-        id,
-        message_id: input.messageId,
-        source: 'telegram',
-        kind: mapTelegramKind(att.kind, isImage),
-        filename,
-        mime_type: mimeType,
-        size_bytes: sizeBytes,
-        disposition: null,
-        is_image: isImage,
-        downloadable,
-        unavailable_reason: unavailableReason,
-        download_path: downloadable ? `/api/agent/jobs/${input.jobUid}/attachments/${id}` : null,
-      });
+  for (let idx = 0; idx < tgMeta.length; idx++) {
+    const raw = tgMeta[idx];
+    if (!raw || typeof raw !== 'object') continue;
+    const att = raw as Partial<TelegramInboundAttachment>;
+    const fileId = typeof att.fileId === 'string' && att.fileId.trim() ? att.fileId.trim() : null;
+    if (fileId && coveredTgFileIds.has(fileId)) {
+      continue;
     }
+    const filename =
+      typeof att.fileName === 'string' && att.fileName.trim() ? att.fileName.trim() : null;
+    const mimeType = normalizeImageMime(att.mimeType ?? null, filename, att.kind ?? null);
+    const isImage = Boolean(
+      (att.kind === 'photo' || att.kind === 'document' || att.kind === 'animation') &&
+      mimeType &&
+      SAFE_AGENT_IMAGE_MIME_TYPES.has(mimeType),
+    );
+    const sizeBytes =
+      typeof att.fileSize === 'number' && Number.isFinite(att.fileSize) && att.fileSize >= 0
+        ? att.fileSize
+        : null;
+
+    let unavailableReason: string | null = null;
+    if (!isImage) unavailableReason = 'unsupported_type';
+    else if (!fileId) unavailableReason = 'missing_file_id';
+    else if (sizeBytes !== null && sizeBytes > MAX_AGENT_ATTACHMENT_BYTES)
+      unavailableReason = 'oversized';
+
+    const id = `tg-${input.messageId}-${idx}`;
+    const downloadable = unavailableReason === null;
+    refs.push({
+      id,
+      message_id: input.messageId,
+      source: 'telegram',
+      kind: mapTelegramKind(att.kind, isImage),
+      filename,
+      mime_type: mimeType,
+      size_bytes: sizeBytes,
+      disposition: null,
+      is_image: isImage,
+      downloadable,
+      unavailable_reason: unavailableReason,
+      download_path: downloadable ? `/api/agent/jobs/${input.jobUid}/attachments/${id}` : null,
+    });
   }
 
   return refs;
@@ -3333,7 +3323,8 @@ export async function claimNextAgentJob(
     .limit(25);
   const messages = [...rawMessages].reverse();
 
-  const channel: InboxChannel = thread.channel === 'telegram' ? 'telegram' : 'email';
+  const channel: InboxChannel =
+    thread.channel === 'telegram' ? 'telegram' : thread.channel === 'discord' ? 'discord' : 'email';
   const visibility: InboxVisibility =
     thread.visibility === 'public_group' ? 'public_group' : 'private';
   const participants = Array.isArray(thread.participantEmailsJson)
@@ -3341,6 +3332,14 @@ export async function claimNextAgentJob(
     : [];
 
   let tgVerified: boolean | null = null;
+  let discordVerified: boolean | null = null;
+  let activeDiscordUserId: string | null = null;
+  let activeDiscordUsername: string | null = null;
+  let verifiedDiscordLink: {
+    id: number;
+    productUserId: number | null;
+    email: string | null;
+  } | null = null;
   if (channel === 'telegram') {
     if (thread.tgUserId != null) {
       const link = await resolveVerifiedTelegramCustomer(db, site.id, thread.tgUserId);
@@ -3348,16 +3347,72 @@ export async function claimNextAgentJob(
     } else {
       tgVerified = false;
     }
+  } else if (channel === 'discord') {
+    // Always resolve speaker identity from the latest snapshot-capped inbound
+    // message (`channel_meta_json.dc_user_id`), NEVER from `thread.externalSenderId`
+    // (which preserves the original thread starter in multi-user Discord threads).
+    const latestInbound = [...messages].reverse().find((m) => m.direction === 'inbound');
+    const meta =
+      latestInbound?.channelMetaJson &&
+      typeof latestInbound.channelMetaJson === 'object' &&
+      !Array.isArray(latestInbound.channelMetaJson)
+        ? (latestInbound.channelMetaJson as Record<string, unknown>)
+        : null;
+    activeDiscordUserId =
+      typeof meta?.dc_user_id === 'string' && meta.dc_user_id.trim()
+        ? meta.dc_user_id.trim()
+        : null;
+    activeDiscordUsername =
+      typeof meta?.dc_username === 'string' && meta.dc_username.trim()
+        ? meta.dc_username.trim()
+        : null;
+
+    if (activeDiscordUserId) {
+      const [dcLink] = await db
+        .select({
+          id: discordCustomerLinks.id,
+          productUserId: discordCustomerLinks.productUserId,
+          email: discordCustomerLinks.email,
+        })
+        .from(discordCustomerLinks)
+        .where(
+          and(
+            eq(discordCustomerLinks.siteId, site.id),
+            eq(discordCustomerLinks.discordUserId, activeDiscordUserId),
+            eq(discordCustomerLinks.verified, true),
+          ),
+        )
+        .limit(1);
+      if (dcLink) {
+        verifiedDiscordLink = dcLink;
+        discordVerified = true;
+      } else {
+        discordVerified = false;
+      }
+    } else {
+      discordVerified = false;
+    }
   }
 
   const factSheet = await getSiteFactSheet(db, site.id);
-  const context = await queryCustomerDossier(db, {
-    siteId: site.id,
-    senderEmail: participants[0] ?? null,
-    tgUserId: thread.tgUserId ?? null,
-    productUserId: thread.linkedProductUserId ?? null,
-    currentThreadId: thread.id,
-  });
+  const context =
+    channel === 'discord'
+      ? discordVerified === true && verifiedDiscordLink
+        ? await queryCustomerDossier(db, {
+            siteId: site.id,
+            senderEmail: verifiedDiscordLink.email ?? null,
+            tgUserId: null,
+            productUserId: verifiedDiscordLink.productUserId ?? null,
+            currentThreadId: thread.id,
+          })
+        : null
+      : await queryCustomerDossier(db, {
+          siteId: site.id,
+          senderEmail: participants[0] ?? null,
+          tgUserId: thread.tgUserId ?? null,
+          productUserId: thread.linkedProductUserId ?? null,
+          currentThreadId: thread.id,
+        });
 
   return {
     job: serializeJobRow(claimed, runtime.runtimeUid),
@@ -3373,6 +3428,13 @@ export async function claimNextAgentJob(
       tg_user_id: thread.tgUserId ?? null,
       tg_username: thread.tgUsername ?? null,
       tg_verified: tgVerified,
+      ...(channel === 'discord'
+        ? {
+            discord_user_id: activeDiscordUserId,
+            discord_username: activeDiscordUsername,
+            discord_verified: discordVerified,
+          }
+        : {}),
       participant_emails: participants,
     },
     messages: messages.map((m) => ({
@@ -3392,7 +3454,12 @@ export async function claimNextAgentJob(
     })),
     context,
     fact_sheet: factSheet,
-    visibility_redlines: buildVisibilityRedlines({ channel, visibility, tgVerified }),
+    visibility_redlines: buildVisibilityRedlines({
+      channel,
+      visibility,
+      tgVerified,
+      ...(channel === 'discord' ? { discordVerified } : {}),
+    }),
   };
 }
 
@@ -4785,25 +4852,10 @@ export async function downloadAgentJobAttachment(
       );
     }
 
-    const [thread] = await db
-      .select({ tgBotId: inboxThreads.tgBotId })
-      .from(inboxThreads)
-      .where(and(eq(inboxThreads.id, jobThreadId), eq(inboxThreads.siteId, job.siteId)))
-      .limit(1);
-    const [bot] = await db
-      .select({
-        encryptedBotToken: telegramBots.encryptedBotToken,
-        ciphertextKeyId: telegramBots.ciphertextKeyId,
-      })
-      .from(telegramBots)
-      .where(
-        thread?.tgBotId
-          ? and(eq(telegramBots.id, thread.tgBotId), eq(telegramBots.siteId, job.siteId))
-          : and(eq(telegramBots.siteId, job.siteId), eq(telegramBots.status, 'active')),
-      )
-      .orderBy(desc(telegramBots.id))
-      .limit(1);
-    const botToken = bot ? decrypt(bot.encryptedBotToken, bot.ciphertextKeyId) : null;
+    const botToken = await resolveTelegramBotTokenForThread(db, {
+      siteId: job.siteId,
+      threadId: jobThreadId,
+    });
     if (!botToken) {
       throw new AgentJobError(
         'attachment_unavailable',

@@ -423,7 +423,7 @@ export class TenantDB {
   async inboxQueue(opts: {
     siteId?: number;
     siteIds?: number[];
-    channel?: 'all' | 'email' | 'telegram';
+    channel?: 'all' | 'email' | 'telegram' | 'discord' | 'web_widget';
     status?: 'open' | 'waiting' | 'snoozed' | 'closed' | 'spam' | 'all';
     unread?: boolean;
     search?: string;

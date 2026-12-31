@@ -1,5 +1,10 @@
 import { and, eq, inArray, sql } from 'drizzle-orm';
 
+import {
+  isBootstrapFirstAdminUser,
+  isSelfHostedMode,
+  PLATFORM_ADMIN_ORG_ID_SETTING_KEY,
+} from '@/lib/auth-policy';
 import { systemDb } from '@/lib/db/tenant';
 import { codingReceiptCostUsd, realCostUsd } from '@/lib/workspace-usage-costs';
 import {
@@ -84,12 +89,26 @@ export async function resolveWorkspaceState(
   return stateFromMemberships(memberships, activeOrganizationId);
 }
 
+export interface ProvisionWorkspaceDeps {
+  transaction?: <T>(fn: (tx: Executor) => Promise<T>) => Promise<T>;
+  createOrgFn?: typeof createOrg;
+  env?: Record<string, string | undefined>;
+}
+
 export async function provisionWorkspaceForUser(
   input: CreateOrgInput,
   baUserId: string,
   activeOrganizationId?: string | null,
+  deps: ProvisionWorkspaceDeps = {},
 ): Promise<{ workspace: UserWorkspace; created: boolean }> {
-  return systemDb.transaction(async (tx) => {
+  const runTransaction =
+    deps.transaction ?? (<T>(fn: (tx: Executor) => Promise<T>) => systemDb.transaction(fn));
+  const env = deps.env ?? process.env;
+  const createOrgFn =
+    deps.createOrgFn ??
+    ((orgInput: CreateOrgInput, userId: string) => createOrg(orgInput, userId, { env }));
+
+  return runTransaction(async (tx) => {
     // Serialize first-workspace creation per BA user. createOrg uses Better
     // Auth's own transaction for organization + owner membership; holding this
     // advisory lock prevents two concurrent onboarding submissions from each
@@ -107,7 +126,28 @@ export async function provisionWorkspaceForUser(
       return { workspace: state.workspaces[0], created: false };
     }
 
-    const created: CreatedOrg = await createOrg(input, baUserId);
+    const created: CreatedOrg = await createOrgFn(input, baUserId);
+    if (isSelfHostedMode(env)) {
+      const oldestUsers = (await tx.execute(sql`
+        SELECT id FROM "user"
+        ORDER BY created_at ASC, id ASC
+        LIMIT 1
+      `)) as unknown as { id: string }[];
+      if (
+        isBootstrapFirstAdminUser({
+          selfHosted: true,
+          userId: baUserId,
+          oldestUsers,
+        })
+      ) {
+        await tx.execute(sql`
+          INSERT INTO app_settings (key, value)
+          VALUES (${PLATFORM_ADMIN_ORG_ID_SETTING_KEY}, ${created.id})
+          ON CONFLICT (key) DO NOTHING
+        `);
+      }
+    }
+
     return {
       workspace: {
         id: created.id,

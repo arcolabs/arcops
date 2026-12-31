@@ -2698,6 +2698,109 @@ describe('agent job routes scope enforcement', () => {
     ]);
   });
 
+  test('extractClaimedMessageAttachments deduplicates hydrated Telegram attachments via tg_file_id and falls back on missing storage_key', () => {
+    const fullyHydrated = extractClaimedMessageAttachments({
+      jobUid: 'job_tg_dedup_1',
+      messageId: 701,
+      attachmentsJson: [
+        {
+          filename: 'telegram-photo-1.png',
+          content_type: 'image/png',
+          size: 2048,
+          content_id: null,
+          disposition: 'inline',
+          storage_key: 'inbox/6/701/0-telegram-photo-1.png',
+          sha256: 'abc',
+          attachment_error: null,
+          tg_file_id: 'AgAC_dup_1',
+        },
+      ],
+      channelMetaJson: {
+        tg_attachments: [
+          {
+            kind: 'photo',
+            fileId: 'AgAC_dup_1',
+            mimeType: 'image/png',
+          },
+        ],
+      },
+    });
+
+    expect(fullyHydrated).toHaveLength(1);
+    expect(fullyHydrated[0]).toMatchObject({
+      id: 'email-701-0',
+      source: 'email',
+      downloadable: true,
+      filename: 'telegram-photo-1.png',
+    });
+
+    const partiallyHydrated = extractClaimedMessageAttachments({
+      jobUid: 'job_tg_dedup_2',
+      messageId: 702,
+      attachmentsJson: [
+        {
+          filename: 'telegram-photo-1.png',
+          content_type: 'image/png',
+          size: 2048,
+          content_id: null,
+          disposition: 'inline',
+          storage_key: 'inbox/6/702/0-telegram-photo-1.png',
+          sha256: 'abc',
+          attachment_error: null,
+          tg_file_id: 'AgAC_p0',
+        },
+        {
+          filename: 'telegram-photo-2.jpg',
+          content_type: 'image/jpeg',
+          size: null,
+          content_id: null,
+          disposition: 'inline',
+          storage_key: null,
+          sha256: null,
+          attachment_error: 'fetch_failed',
+          tg_file_id: 'AgAC_p1',
+        },
+      ],
+      channelMetaJson: {
+        tg_attachments: [
+          { kind: 'photo', fileId: 'AgAC_p0', mimeType: 'image/png' },
+          { kind: 'photo', fileId: 'AgAC_p1', mimeType: 'image/jpeg' },
+        ],
+      },
+    });
+
+    expect(partiallyHydrated).toHaveLength(2);
+    expect(partiallyHydrated[0]).toMatchObject({
+      id: 'email-702-0',
+      source: 'email',
+      downloadable: true,
+    });
+    expect(partiallyHydrated[1]).toMatchObject({
+      id: 'tg-702-1',
+      source: 'telegram',
+      downloadable: true,
+    });
+
+    const withMalformedLeading = extractClaimedMessageAttachments({
+      jobUid: 'job_tg_raw_idx',
+      messageId: 703,
+      attachmentsJson: null,
+      channelMetaJson: {
+        tg_attachments: [
+          null,
+          { kind: 'photo', fileId: 'AgAC_after_null', mimeType: 'image/jpeg' },
+        ],
+      },
+    });
+    expect(withMalformedLeading).toHaveLength(1);
+    expect(withMalformedLeading[0]).toMatchObject({
+      id: 'tg-703-1',
+      source: 'telegram',
+      downloadable: true,
+      download_path: '/api/agent/jobs/job_tg_raw_idx/attachments/tg-703-1',
+    });
+  });
+
   test('downloadAgentJobAttachment validates lease, snapshot, magic bytes, and serves Email/Telegram images', async () => {
     const pngBytes = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00]);
     const jpgBytes = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10]);
@@ -3895,5 +3998,209 @@ describe('agent job routes scope enforcement', () => {
     expect('ownerUserId' in (legacyUpdatePatch ?? {})).toBe(false);
     expect(hbResNoTakeover.owner_user_id).toBeNull();
     expect(unownedHbNoTakeoverRemaining()).toBe(0);
+  });
+
+  test('claimNextAgentJob resolves Discord speaker identity from latest inbound dc_user_id, never thread starter', async () => {
+    const dialect = new PgDialect();
+    const now = new Date('2026-12-26T12:00:00.000Z');
+
+    async function runScenario(
+      dcLinkRow: {
+        id: number;
+        productUserId: number | null;
+        email: string | null;
+      } | null,
+    ) {
+      const dossierSqlQueries: Array<{ sql: string; params: unknown[] }> = [];
+      let executeCall = 0;
+
+      const db: any = {
+        async transaction(fn: (tx: any) => Promise<any>) {
+          return fn(db);
+        },
+        async execute(q: SQL) {
+          executeCall += 1;
+          if (executeCall === 1) {
+            return [
+              {
+                id: 901,
+                site_id: 10,
+                thread_id: 50,
+                trigger_message_id: 602,
+                kind: 'draft_reply',
+                source: 'manual_override',
+              },
+            ];
+          }
+          const rendered = dialect.sqlToQuery(q);
+          dossierSqlQueries.push(rendered);
+          return [];
+        },
+        update() {
+          const ch: any = {
+            set: () => ch,
+            where: () => ch,
+            returning: async () => [
+              {
+                id: 901,
+                jobUid: 'job_dc_multi',
+                orgId: 'org-a',
+                siteId: 10,
+                threadId: 50,
+                issueId: null,
+                kind: 'draft_reply',
+                status: 'claimed',
+                source: 'manual_override',
+                triggerMessageId: 602,
+                coveredMessageId: 602,
+                claimedByRuntimeId: 5,
+                leaseToken: 'tok_m602',
+                leaseExpiresAt: new Date(now.getTime() + 60_000),
+                attempts: 1,
+                maxAttempts: 3,
+                priority: 100,
+                createdAt: now,
+                updatedAt: now,
+              },
+            ],
+            then: (resolve: (v: unknown) => unknown) => Promise.resolve(undefined).then(resolve),
+          };
+          return ch;
+        },
+        select(cols?: Record<string, any>) {
+          let table = '';
+          const ch: any = {
+            from(tbl: unknown) {
+              table = String((tbl as any)?.[Symbol.for('drizzle:Name')] ?? '');
+              return ch;
+            },
+            leftJoin: () => ch,
+            where: () => ch,
+            orderBy: () => ch,
+            limit: async () => {
+              if (table === 'agent_runtimes') {
+                return [
+                  {
+                    id: 5,
+                    orgId: 'org-a',
+                    siteId: 10,
+                    siteIdsJson: [10],
+                    ownershipScope: 'site',
+                    ownerUserId: null,
+                    dispatchPolicy: 'workspace',
+                    allowedDispatcherUserIdsJson: [],
+                    runtimeUid: 'rt-dc-1',
+                    machineName: 'box',
+                    capabilitiesJson: ['draft_reply'],
+                    boundDomainsJson: ['example.org'],
+                    status: 'online',
+                  },
+                ];
+              }
+              if (table === 'sites') {
+                return [{ id: 10, name: 'Example', domain: 'example.org', logoUrl: null }];
+              }
+              if (table === 'inbox_threads') {
+                return [
+                  {
+                    id: 50,
+                    siteId: 10,
+                    channel: 'discord',
+                    visibility: 'public_group',
+                    subject: 'Multi-user thread',
+                    status: 'open',
+                    externalSenderId: 'userA_verified',
+                    externalSenderHandle: '@alice_verified',
+                    linkedProductUserId: 111,
+                    participantEmailsJson: ['alice@example.com'],
+                    tgBotId: null,
+                    tgUserId: null,
+                    tgUsername: null,
+                  },
+                ];
+              }
+              if (table === 'inbox_messages') {
+                if (cols && 'id' in cols && Object.keys(cols).length === 1) {
+                  return [{ id: 602 }];
+                }
+                return [
+                  {
+                    id: 602,
+                    direction: 'inbound',
+                    fromEmail: null,
+                    fromName: '@bob',
+                    subject: 'Re: Multi-user thread',
+                    bodyText: 'Can you check my account?',
+                    receivedAt: now,
+                    attachmentsJson: [],
+                    channelMetaJson: { dc_user_id: 'userB', dc_username: 'bob_replier' },
+                  },
+                  {
+                    id: 601,
+                    direction: 'inbound',
+                    fromEmail: null,
+                    fromName: '@alice_verified',
+                    subject: 'Multi-user thread',
+                    bodyText: 'Starting this thread',
+                    receivedAt: new Date(now.getTime() - 10_000),
+                    attachmentsJson: [],
+                    channelMetaJson: {
+                      dc_user_id: 'userA_verified',
+                      dc_username: 'alice_verified',
+                    },
+                  },
+                ];
+              }
+              if (table === 'discord_customer_links') {
+                return dcLinkRow ? [dcLinkRow] : [];
+              }
+              return [];
+            },
+            then: (resolve: (v: unknown) => unknown) => Promise.resolve([]).then(resolve),
+          };
+          return ch;
+        },
+      };
+
+      const res = await claimNextAgentJob(db, {
+        orgId: 'org-a',
+        runtimeUid: 'rt-dc-1',
+        kinds: ['draft_reply'],
+        siteConstraints: [10],
+      });
+      return { res, dossierSqlQueries };
+    }
+
+    // 1. Unverified User B in verified User A's thread MUST get unverified state + null context
+    const unverified = await runScenario(null);
+    if (!unverified.res || !('thread' in unverified.res)) {
+      throw new Error('Expected draft_reply payload with thread');
+    }
+    const unverifiedThread = unverified.res.thread as Record<string, unknown>;
+    expect(unverifiedThread.discord_user_id).toBe('userB');
+    expect(unverifiedThread.discord_username).toBe('bob_replier');
+    expect(unverifiedThread.discord_verified).toBe(false);
+    expect(unverified.res.context).toBeNull();
+    expect(unverified.res.visibility_redlines).toEqual(
+      expect.arrayContaining([expect.stringContaining('UNVERIFIED DISCORD USER')]),
+    );
+    expect(unverified.dossierSqlQueries).toHaveLength(0);
+
+    // 2. Verified User B in verified User A's thread MUST query User B's dossier, NEVER User A's
+    const verifiedB = await runScenario({
+      id: 77,
+      productUserId: 222,
+      email: 'bob@example.com',
+    });
+    if (!verifiedB.res || !('thread' in verifiedB.res)) {
+      throw new Error('Expected draft_reply payload with thread');
+    }
+    const verifiedBThread = verifiedB.res.thread as Record<string, unknown>;
+    expect(verifiedBThread.discord_user_id).toBe('userB');
+    expect(verifiedBThread.discord_verified).toBe(true);
+    const allParams = verifiedB.dossierSqlQueries.flatMap((q) => q.params);
+    expect(allParams).toContain('bob@example.com');
+    expect(allParams).not.toContain('alice@example.com');
+    expect(allParams).not.toContain(111);
   });
 });

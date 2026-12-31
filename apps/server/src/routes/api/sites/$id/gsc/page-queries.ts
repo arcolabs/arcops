@@ -3,8 +3,8 @@ import { allMethods } from '@/server/next-shim';
 
 import { withAuth } from '@/lib/withAuth';
 import { db } from '@/lib/db';
-import { sites } from '@/db/schema';
-import { eq, sql } from 'drizzle-orm';
+import { siteInRequestOrg } from '@/lib/db/tenant';
+import { sql } from 'drizzle-orm';
 import { getSiteLink } from '@/lib/gsc';
 import { resolveGscDateRange } from '@/lib/gsc-date-range';
 import { numifyRows } from '@/lib/analytics';
@@ -16,8 +16,9 @@ const routeHandler = withAuth(async function handler(req, res) {
   if (!page) return res.status(400).json({ error: 'page required' });
   const range = resolveGscDateRange(req.query);
 
-  const [site] = await db.select({ id: sites.id }).from(sites).where(eq(sites.id, id));
-  if (!site) return res.status(404).json({ error: 'Site not found' });
+  if (!(await siteInRequestOrg(req, id))) {
+    return res.status(404).json({ error: 'Site not found' });
+  }
 
   const link = await getSiteLink(id);
   if (!link || link.status === 'disabled') return res.status(400).json({ error: 'Not linked' });

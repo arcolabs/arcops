@@ -640,6 +640,162 @@ function buildOpsIssueOpenedCard(envelope: OutboundEnvelope) {
   };
 }
 
+function buildTelegramModerationCard(envelope: OutboundEnvelope) {
+  const d = envelope.data;
+  const siteSuffix = envelope.site ? ` · ${envelope.site.domain}` : '';
+  const action = str(d.action) || 'moderation';
+  const kind = str(d.kind) || 'competitor_spam';
+  const status = str(d.status) || 'applied';
+  const tgUsername = str(d.tgUsername);
+  const tgUserId = num(d.tgUserId);
+  const chatId = num(d.chatId);
+  const threadId = num(d.threadId);
+  const siteId = envelope.site?.id ?? num(d.siteId);
+  const intent = str(d.decisionIntent);
+  const confidence = num(d.decisionConfidence);
+  const reason = str(d.reason);
+  const excerpt = normalizeBody(str(d.excerpt));
+  const actorEmail = str(d.actorEmail);
+  const deletedIds = Array.isArray(d.deletedMessageIds)
+    ? d.deletedMessageIds.filter((x): x is number => typeof x === 'number' && Number.isFinite(x))
+    : [];
+
+  const isRed =
+    action === 'delete_and_restrict_24h' ||
+    action === 'manual_ban' ||
+    action === 'manual_delete_mute';
+  const isGreen = action === 'manual_unmute' || action === 'manual_trust';
+  const template = isRed ? 'red' : isGreen ? 'green' : 'orange';
+  const icon = isRed ? '🛡️' : isGreen ? '✅' : '⚠️';
+
+  const senderLabel = tgUsername
+    ? `@${tgUsername.replace(/^@+/, '')}${tgUserId != null ? ` (${tgUserId})` : ''}`
+    : tgUserId != null
+      ? `user:${tgUserId}`
+      : 'unknown';
+
+  const fields: PlainField[] = [
+    plainField(`Action: ${action} (${kind}, ${status})`),
+    plainField(`User: ${clip(senderLabel, SENDER_MAX_CHARS)}`),
+  ];
+  if (chatId != null) fields.push(plainField(`Chat ID: ${chatId}`));
+  if (intent) {
+    const confStr = confidence != null ? ` (${(confidence * 100).toFixed(1)}%)` : '';
+    fields.push(plainField(`Decision: ${clip(intent, 120)}${confStr}`));
+  }
+  if (deletedIds.length > 0) {
+    fields.push(plainField(`Deleted messages: ${deletedIds.length}`));
+  }
+  if (actorEmail) fields.push(plainField(`Actor: ${clip(actorEmail, SENDER_MAX_CHARS)}`));
+  if (reason) fields.push(plainField(`Reason: ${clip(reason, 300)}`));
+  if (excerpt) fields.push(plainField(`Excerpt:\n${clip(excerpt, PREVIEW_MAX)}`));
+
+  const elements: unknown[] = [{ tag: 'div', fields }];
+  if (siteId && threadId) {
+    elements.push(
+      primaryLinkAction('Open in Arcops →', inboxThreadUrl(envelope, siteId, threadId)),
+    );
+  }
+
+  return {
+    msg_type: 'interactive',
+    card: {
+      config: { wide_screen_mode: true },
+      header: {
+        template,
+        title: {
+          tag: 'plain_text',
+          content: `${icon} TG Moderation · ${action}${siteSuffix}`,
+        },
+      },
+      elements,
+    },
+  };
+}
+
+function buildDiscordModerationCard(envelope: OutboundEnvelope) {
+  const d = envelope.data;
+  const siteSuffix = envelope.site ? ` · ${envelope.site.domain}` : '';
+  const action = str(d.action) || 'moderation';
+  const kind = str(d.kind) || 'competitor_spam';
+  const status = str(d.status) || 'applied';
+  const discordUsername = str(d.discordUsername);
+  const discordUserId = str(d.discordUserId);
+  const channelName = str(d.channelName);
+  const channelId = str(d.channelId);
+  const threadTitle = str(d.threadTitle);
+  const threadId = num(d.threadId);
+  const siteId = envelope.site?.id ?? num(d.siteId);
+  const intent = str(d.decisionIntent);
+  const confidence = num(d.decisionConfidence);
+  const reason = str(d.reason);
+  const excerpt = normalizeBody(str(d.excerpt));
+  const actorEmail = str(d.actorEmail);
+  const deletedIds = Array.isArray(d.deletedMessageIds)
+    ? d.deletedMessageIds.filter((x): x is string => typeof x === 'string' && x.trim().length > 0)
+    : [];
+
+  const isRed =
+    action === 'delete_and_timeout_24h' ||
+    action === 'delete_thread_and_timeout_24h' ||
+    action === 'manual_ban' ||
+    action === 'manual_delete_timeout' ||
+    action === 'manual_delete_thread';
+  const isGreen = action === 'manual_unmute' || action === 'manual_trust';
+  const template = isRed ? 'red' : isGreen ? 'green' : 'orange';
+  const icon = isRed ? '🛡️' : isGreen ? '✅' : '⚠️';
+
+  const senderLabel = discordUsername
+    ? `@${discordUsername.replace(/^@+/, '')}${discordUserId ? ` (${discordUserId})` : ''}`
+    : discordUserId
+      ? `user:${discordUserId}`
+      : 'unknown';
+
+  const fields: PlainField[] = [
+    plainField(`Action: ${action} (${kind}, ${status})`),
+    plainField(`User: ${clip(senderLabel, SENDER_MAX_CHARS)}`),
+  ];
+  if (channelName || channelId) {
+    const chLabel = channelName
+      ? `#${channelName.replace(/^#+/, '')}${channelId ? ` (${channelId})` : ''}`
+      : channelId;
+    fields.push(plainField(`Channel: ${clip(chLabel, 140)}`));
+  }
+  if (threadTitle) fields.push(plainField(`Thread: ${clip(threadTitle, SUBJECT_MAX_CHARS)}`));
+  if (intent) {
+    const confStr = confidence != null ? ` (${(confidence * 100).toFixed(1)}%)` : '';
+    fields.push(plainField(`Decision: ${clip(intent, 120)}${confStr}`));
+  }
+  if (deletedIds.length > 0) {
+    fields.push(plainField(`Deleted messages: ${deletedIds.length}`));
+  }
+  if (actorEmail) fields.push(plainField(`Actor: ${clip(actorEmail, SENDER_MAX_CHARS)}`));
+  if (reason) fields.push(plainField(`Reason: ${clip(reason, 300)}`));
+  if (excerpt) fields.push(plainField(`Excerpt:\n${clip(excerpt, PREVIEW_MAX)}`));
+
+  const elements: unknown[] = [{ tag: 'div', fields }];
+  if (siteId && threadId) {
+    elements.push(
+      primaryLinkAction('Open in Arcops →', inboxThreadUrl(envelope, siteId, threadId)),
+    );
+  }
+
+  return {
+    msg_type: 'interactive',
+    card: {
+      config: { wide_screen_mode: true },
+      header: {
+        template,
+        title: {
+          tag: 'plain_text',
+          content: `${icon} Discord Moderation · ${action}${siteSuffix}`,
+        },
+      },
+      elements,
+    },
+  };
+}
+
 function buildPingCard(envelope: OutboundEnvelope) {
   const siteSuffix = envelope.site ? ` · ${envelope.site.domain}` : '';
   return {
@@ -702,6 +858,10 @@ export function renderLarkCard(
     }
     case 'inbox.draft.ready':
       return buildInboxDraftReadyCard(envelope);
+    case 'inbox.telegram.moderation':
+      return buildTelegramModerationCard(envelope);
+    case 'inbox.discord.moderation':
+      return buildDiscordModerationCard(envelope);
     case 'payments.charge.succeeded':
       return buildChargeSucceededCard(envelope);
     case 'payments.refund.created':

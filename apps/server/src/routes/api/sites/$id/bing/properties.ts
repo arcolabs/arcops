@@ -1,6 +1,7 @@
 import { createFileRoute } from '@tanstack/react-router';
 import { allMethods } from '@/server/next-shim';
 import { withAuth } from '@/lib/withAuth';
+import { siteInRequestOrg } from '@/lib/db/tenant';
 import { requireCurrentOrgAdminActor, workspaceAdminRequired } from '@/lib/org-admin';
 import {
   bingPropertyUid,
@@ -16,6 +17,8 @@ const routeHandler = withAuth(async function handler(req, res) {
   if (!actor) return workspaceAdminRequired(res);
   const siteId = parsePositiveSiteId(req.query.id);
   if (!siteId) return res.status(404).json({ error: 'Site not found' });
+  if (!(await siteInRequestOrg(req, siteId)))
+    return res.status(404).json({ error: 'Site not found' });
   try {
     const connectionUid =
       typeof req.query.connection_uid === 'string' ? req.query.connection_uid.trim() : undefined;

@@ -1,7 +1,7 @@
 import { createFileRoute } from '@tanstack/react-router';
 import { allMethods } from '@/server/next-shim';
 
-import { eq } from 'drizzle-orm';
+import { and, eq } from 'drizzle-orm';
 
 import { sites } from '@/db/schema';
 import { db } from '@/lib/db';
@@ -15,10 +15,13 @@ const routeHandler = withAuthOrToken(
     const siteId = parseId(req.query.id);
     if (!siteId) return res.status(400).json({ error: 'Invalid site id' });
 
+    const orgId = req.org?.orgId;
+    if (!orgId) return res.status(401).json({ error: 'Workspace is not resolved' });
+
     const [site] = await db
       .select({ id: sites.id, domain: sites.domain })
       .from(sites)
-      .where(eq(sites.id, siteId));
+      .where(and(eq(sites.id, siteId), eq(sites.orgId, orgId)));
     if (!site) return res.status(404).json({ error: 'Site not found' });
 
     const files = await loadKnowledgeForSite(site.domain);

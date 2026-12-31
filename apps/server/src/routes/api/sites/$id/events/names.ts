@@ -3,7 +3,7 @@ import { allMethods } from '@/server/next-shim';
 
 import { withAuth } from '@/lib/withAuth';
 import { db } from '@/lib/db';
-import { events, pageViews } from '@/db/schema';
+import { siteInRequestOrg } from '@/lib/db/tenant';
 import { sql } from 'drizzle-orm';
 import { parseDateRange } from '@/lib/analytics';
 
@@ -11,6 +11,8 @@ const routeHandler = withAuth(async function handler(req, res) {
   if (req.method !== 'GET') return res.status(405).json({ error: 'Method not allowed' });
 
   const id = parseInt(req.query.id as string, 10);
+  if (!Number.isInteger(id) || id <= 0) return res.status(400).json({ error: 'Invalid site id' });
+  if (!(await siteInRequestOrg(req, id))) return res.status(404).json({ error: 'Site not found' });
 
   const range = parseDateRange(req.query);
 

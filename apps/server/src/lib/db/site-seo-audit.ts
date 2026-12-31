@@ -20,6 +20,14 @@ import {
   type ResolvedDeliveryAddress,
 } from '@/lib/events/url-guard';
 import { readMonidApiKey, runMonidEndpoint } from '@/lib/monid/client';
+import {
+  analyzeSitemapXmlHygiene,
+  buildSitemapHygieneFindings,
+  findRobotsBlockedSitemapUrls,
+  inspectSampledSitemapUrls,
+  type SitemapHygieneSummary,
+  type SitemapXmlHygieneReport,
+} from '@/lib/seo/sitemap-hygiene';
 import { TenantError, type TenantScope } from './internal';
 
 export type SeoAuditFinding = {
@@ -314,6 +322,9 @@ type GuardedFetchResult = {
   firstHopLocation?: string | null;
   ok: boolean;
   body: string;
+  xRobotsTag?: string | null;
+  truncated?: boolean;
+  contentLength?: number | null;
   blockedReason?: string;
   errorReason?: string;
 };
@@ -355,20 +366,27 @@ function createPinnedLookup(address: ResolvedDeliveryAddress): PinnedLookupFunct
 const defaultPinnedRequest: PinnedRequestFn = (isHttps, options, callback) =>
   isHttps ? https.request(options, callback) : http.request(options, callback);
 
+function parseContentLengthHeader(raw: string | string[] | null | undefined): number | null {
+  const value = (Array.isArray(raw) ? raw[0] : raw)?.trim();
+  if (!value || !/^\d+$/.test(value)) return null;
+  const parsed = Number(value);
+  return Number.isSafeInteger(parsed) && parsed >= 0 ? parsed : null;
+}
+
 async function readResponseStreamBounded(
   response: Response,
   maxBodyBytes: number,
-): Promise<string> {
+): Promise<{ body: string; truncated: boolean }> {
   if (maxBodyBytes <= 0) {
     await Promise.resolve(response.body?.cancel()).catch(() => undefined);
-    return '';
+    return { body: '', truncated: false };
   }
   if (!response.body) {
     if (typeof response.text === 'function') {
       const text = await response.text();
-      return text.slice(0, maxBodyBytes);
+      return { body: text.slice(0, maxBodyBytes), truncated: text.length > maxBodyBytes };
     }
-    return '';
+    return { body: '', truncated: false };
   }
 
   const reader = response.body.getReader();
@@ -380,17 +398,17 @@ async function readResponseStreamBounded(
       const { done, value } = await reader.read();
       if (done) break;
       if (!value || value.byteLength === 0) continue;
-      if (totalBytes + value.byteLength >= maxBodyBytes) {
+      if (totalBytes + value.byteLength > maxBodyBytes) {
         const remaining = maxBodyBytes - totalBytes;
         result += decoder.decode(value.subarray(0, remaining), { stream: false });
         await reader.cancel().catch(() => undefined);
-        return result;
+        return { body: result, truncated: true };
       }
       totalBytes += value.byteLength;
       result += decoder.decode(value, { stream: true });
     }
     result += decoder.decode();
-    return result;
+    return { body: result, truncated: false };
   } finally {
     reader.releaseLock();
   }
@@ -404,7 +422,14 @@ async function performPinnedNodeRequest(input: {
   maxBodyBytes: number;
   accept: string;
   requestImpl: PinnedRequestFn;
-}): Promise<{ status: number; location: string | null; body: string }> {
+}): Promise<{
+  status: number;
+  location: string | null;
+  xRobotsTag: string | null;
+  truncated: boolean;
+  contentLength: number | null;
+  body: string;
+}> {
   const isHttps = input.url.protocol === 'https:';
   const bareHost = input.url.hostname.replace(/^\[|\]$/g, '');
   const port = input.url.port ? Number(input.url.port) : isHttps ? 443 : 80;
@@ -421,7 +446,14 @@ async function performPinnedNodeRequest(input: {
       clearTimeout(deadline);
     };
 
-    const resolveOnce = (value: { status: number; location: string | null; body: string }) => {
+    const resolveOnce = (value: {
+      status: number;
+      location: string | null;
+      xRobotsTag: string | null;
+      truncated: boolean;
+      contentLength: number | null;
+      body: string;
+    }) => {
       if (settled) return;
       settled = true;
       cleanup();
@@ -461,18 +493,23 @@ async function performPinnedNodeRequest(input: {
       const status = response.statusCode ?? 0;
       const rawLocation = response.headers?.location;
       const location = (Array.isArray(rawLocation) ? rawLocation[0] : rawLocation)?.trim() || null;
+      const rawRobotsTag = response.headers?.['x-robots-tag'];
+      const xRobotsTag =
+        (Array.isArray(rawRobotsTag) ? rawRobotsTag.join(', ') : rawRobotsTag)?.trim() || null;
+      const contentLength = parseContentLengthHeader(response.headers?.['content-length']);
 
       if (input.method !== 'GET' || input.maxBodyBytes <= 0 || (status >= 300 && status < 400)) {
         finishedReading = true;
         response.destroy();
         request.destroy();
-        resolveOnce({ status, location, body: '' });
+        resolveOnce({ status, location, xRobotsTag, truncated: false, contentLength, body: '' });
         return;
       }
 
       const chunks: Buffer[] = [];
       let decodedBytes = 0;
       let rawBytes = 0;
+      let truncated = false;
       const maxCompressedBytes = Math.max(input.maxBodyBytes * 4, 2 * 1024 * 1024);
 
       const finishWithCaptured = () => {
@@ -484,6 +521,9 @@ async function performPinnedNodeRequest(input: {
         resolveOnce({
           status,
           location,
+          xRobotsTag,
+          truncated,
+          contentLength,
           body: Buffer.concat(chunks).toString('utf8'),
         });
       };
@@ -494,12 +534,14 @@ async function performPinnedNodeRequest(input: {
         if (buf.length === 0) return;
         const remaining = input.maxBodyBytes - decodedBytes;
         if (remaining <= 0) {
+          truncated = true;
           finishWithCaptured();
           return;
         }
-        if (buf.length >= remaining) {
+        if (buf.length > remaining) {
           chunks.push(buf.subarray(0, remaining));
           decodedBytes += remaining;
+          truncated = true;
           finishWithCaptured();
           return;
         }
@@ -705,9 +747,12 @@ export async function fetchWithUrlGuard(input: {
       }
 
       let body = '';
+      let truncated = false;
       if (input.method === 'GET') {
         try {
-          body = await readResponseStreamBounded(response, input.maxBodyChars);
+          const readRes = await readResponseStreamBounded(response, input.maxBodyChars);
+          body = readRes.body;
+          truncated = readRes.truncated;
         } catch {
           body = '';
         }
@@ -715,17 +760,29 @@ export async function fetchWithUrlGuard(input: {
         await Promise.resolve(response.body?.cancel()).catch(() => undefined);
       }
 
+      const xRobotsTag = response.headers?.get?.('x-robots-tag')?.trim() || null;
+      const contentLength = parseContentLengthHeader(response.headers?.get?.('content-length'));
       return {
         finalUrl: currentUrl,
         status: response.status,
         firstHopStatus,
         firstHopLocation,
         ok: response.ok,
+        xRobotsTag,
+        truncated,
+        contentLength,
         body,
       };
     }
 
-    let pinnedRes: { status: number; location: string | null; body: string };
+    let pinnedRes: {
+      status: number;
+      location: string | null;
+      xRobotsTag: string | null;
+      truncated: boolean;
+      contentLength: number | null;
+      body: string;
+    };
     try {
       pinnedRes = await performPinnedNodeRequest({
         url: validatedUrl,
@@ -795,6 +852,9 @@ export async function fetchWithUrlGuard(input: {
       firstHopStatus,
       firstHopLocation,
       ok: pinnedRes.status >= 200 && pinnedRes.status < 300,
+      xRobotsTag: pinnedRes.xRobotsTag,
+      truncated: pinnedRes.truncated,
+      contentLength: pinnedRes.contentLength,
       body: pinnedRes.body,
     };
   }
@@ -1054,6 +1114,30 @@ function robotsRuleMatchesPath(pattern: string, path: string): boolean {
   return true;
 }
 
+export function isPathAllowedByRobotsTxt(
+  robotsBody: string,
+  path: string,
+  botToken = 'googlebot',
+): boolean {
+  const normalizedPath = path.startsWith('/') ? path : `/${path}`;
+  const groups = parseRobotsGroups(robotsBody);
+  const lowerBot = botToken.toLowerCase();
+  const exactGroups = groups.filter((group) => group.agents.includes(lowerBot));
+  const rules =
+    exactGroups.length > 0
+      ? exactGroups.flatMap((group) => group.rules)
+      : groups.filter((group) => group.agents.includes('*')).flatMap((group) => group.rules);
+
+  let best: RobotsRule | null = null;
+  for (const rule of rules) {
+    if (!robotsRuleMatchesPath(rule.pattern, normalizedPath)) continue;
+    if (!best || rule.length > best.length || (rule.length === best.length && rule.allow)) {
+      best = rule;
+    }
+  }
+  return best ? best.allow : true;
+}
+
 export function evaluateAiCrawlersFromRobotsTxt(
   robotsBody: string,
   path = '/',
@@ -1272,8 +1356,9 @@ function buildSeoAuditFindings(input: {
   ranked: SeoAuditRankedKeyword[];
   demandGaps: SeoAuditDemandGap[];
   brokenBacklinks: number;
+  sitemapHygiene?: SitemapHygieneSummary;
 }): SeoAuditFinding[] {
-  const { technical, ranked, demandGaps, brokenBacklinks } = input;
+  const { technical, ranked, demandGaps, brokenBacklinks, sitemapHygiene } = input;
   const findings: SeoAuditFinding[] = [];
 
   if (technical.httpStatus === null || technical.httpStatus >= 400) {
@@ -1431,6 +1516,10 @@ function buildSeoAuditFindings(input: {
         'Include canonical product, landing, and programmatic SEO pages in your XML sitemap.',
       pageUrl: `${new URL(technical.url).origin}/sitemap.xml`,
     });
+  }
+
+  if (sitemapHygiene) {
+    findings.push(...buildSitemapHygieneFindings(sitemapHygiene));
   }
 
   if (technical.brokenLinks.length > 0) {
@@ -1874,6 +1963,9 @@ export async function runLiveSiteSeoAudit(
 
   let sitemapUrlCount: number | null = null;
   let sitemapSampleUrls: string[] = [];
+  const sitemapXmlReports: SitemapXmlHygieneReport[] = [];
+  let sitemapAllLocsForHygiene: string[] = [];
+  const auditStartedAt = new Date();
   if (sitemapRes.ok && sitemapRes.body) {
     const locs = extractXmlLocUrls(sitemapRes.body);
     if (/<sitemapindex\b/i.test(sitemapRes.body)) {
@@ -1882,7 +1974,13 @@ export async function runLiveSiteSeoAudit(
       } else {
         const withinBound = locs.length <= MAX_CHILD_SITEMAPS;
         const targets = locs.slice(0, MAX_CHILD_SITEMAPS);
-        const childResults: Array<{ ok: boolean; locs: string[] }> = new Array(targets.length);
+        const childResults: Array<{
+          ok: boolean;
+          locs: string[];
+          body: string;
+          truncated: boolean;
+          contentLength: number | null;
+        }> = new Array(targets.length);
         let cursor = 0;
         const workers = Math.min(SITEMAP_FETCH_CONCURRENCY, targets.length);
         await Promise.all(
@@ -1905,6 +2003,9 @@ export async function runLiveSiteSeoAudit(
               childResults[idx] = {
                 ok: childRes.ok,
                 locs: childRes.ok && childRes.body ? extractXmlLocUrls(childRes.body) : [],
+                body: childRes.ok && childRes.body ? childRes.body : '',
+                truncated: Boolean(childRes.truncated),
+                contentLength: childRes.contentLength ?? null,
               };
             }
           }),
@@ -1918,10 +2019,24 @@ export async function runLiveSiteSeoAudit(
             allChildrenOk = false;
             continue;
           }
+          if (child.truncated) {
+            allChildrenOk = false;
+          }
           childTotal += child.locs.length;
+          if (child.body) {
+            sitemapXmlReports.push(
+              analyzeSitemapXmlHygiene(child.body, auditStartedAt, {
+                truncated: child.truncated,
+                contentLength: child.contentLength,
+              }),
+            );
+          }
           for (const sample of child.locs) {
             if (childSamples.length < 10 && !childSamples.includes(sample)) {
               childSamples.push(sample);
+            }
+            if (sitemapAllLocsForHygiene.length < 200) {
+              sitemapAllLocsForHygiene.push(sample);
             }
           }
         }
@@ -1930,10 +2045,42 @@ export async function runLiveSiteSeoAudit(
         sitemapSampleUrls = childSamples.length > 0 ? childSamples : locs.slice(0, 10);
       }
     } else if (locs.length > 0 || /<urlset\b/i.test(sitemapRes.body)) {
-      sitemapUrlCount = locs.length;
+      sitemapUrlCount = sitemapRes.truncated ? null : locs.length;
       sitemapSampleUrls = locs.slice(0, 10);
+      sitemapAllLocsForHygiene = locs.slice(0, 200);
+      sitemapXmlReports.push(
+        analyzeSitemapXmlHygiene(sitemapRes.body, auditStartedAt, {
+          truncated: Boolean(sitemapRes.truncated),
+          contentLength: sitemapRes.contentLength ?? null,
+        }),
+      );
     }
   }
+
+  const robotsBlockedUrls =
+    robotsRes.ok && robotsRes.body && sitemapAllLocsForHygiene.length > 0
+      ? findRobotsBlockedSitemapUrls(
+          sitemapAllLocsForHygiene,
+          robotsRes.body,
+          isPathAllowedByRobotsTxt,
+        )
+      : [];
+
+  const sitemapInspectionPromise =
+    sitemapAllLocsForHygiene.length > 0
+      ? inspectSampledSitemapUrls(sitemapAllLocsForHygiene, (url) =>
+          fetchWithUrlGuard({
+            url,
+            method: 'GET',
+            timeoutMs: 4_000,
+            maxBodyChars: 64_000,
+            accept: 'text/html,application/xhtml+xml;q=0.9,*/*;q=0.8',
+            fetchImpl: input.fetchImpl,
+            requestImpl: input.requestImpl,
+            lookup: input.lookup,
+          }),
+        )
+      : Promise.resolve({ noindexUrls: [], non200Urls: [], canonicalMismatchUrls: [] });
 
   const aiCrawlers =
     robotsRes.status !== null && robotsRes.status < 500
@@ -2038,12 +2185,22 @@ export async function runLiveSiteSeoAudit(
   }
 
   technical.braveSearch = await bravePromise;
+  const sitemapInspection = await sitemapInspectionPromise;
 
   const findings = buildSeoAuditFindings({
     technical,
     ranked,
     demandGaps,
     brokenBacklinks,
+    sitemapHygiene:
+      sitemapXmlReports.length > 0
+        ? {
+            sitemapUrl: primarySitemapUrl,
+            xmlReports: sitemapXmlReports,
+            robotsBlockedUrls,
+            inspection: sitemapInspection,
+          }
+        : undefined,
   });
 
   const snapshot: SiteSeoAuditSnapshot = {

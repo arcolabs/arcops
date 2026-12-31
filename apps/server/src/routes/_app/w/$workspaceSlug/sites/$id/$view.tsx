@@ -38,6 +38,12 @@ import {
   siteContextQueryOptions,
 } from '@/ui/query-options';
 import {
+  connectModalHash,
+  pickOAuthCallbackSearch,
+  resolveLegacySiteIntegrationRedirect,
+  type OAuthCallbackSearch,
+} from '@/ui/site-dashboard/connect-modal-state';
+import {
   inboxFocusParam,
   inboxStatusParam,
   positiveIntParam,
@@ -96,21 +102,22 @@ const V1SettingsView = lazy(() =>
   import('@/ui/site-dashboard/v1-settings-view').then((m) => ({ default: m.V1SettingsView })),
 );
 
-type SiteWorkspaceSearch = AnalyticsRangeSearch & {
-  provider?: SiteOrganicSearchProvider;
-  work?: string;
-  thread?: string;
-  context?: number;
-  mailThread?: number;
-  draft?: number;
-  focus?: InboxFocusMode;
-  status?: InboxStatusFilter;
-  unread?: boolean;
-  billing?: 'success' | 'canceled';
-  checkoutSession?: string;
-  billingPreview?: 'subscribed';
-  subscriptionPreview?: 'unsubscribed' | 'trial' | 'active' | 'past_due' | 'included';
-};
+type SiteWorkspaceSearch = AnalyticsRangeSearch &
+  OAuthCallbackSearch & {
+    provider?: SiteOrganicSearchProvider;
+    work?: string;
+    thread?: string;
+    context?: number;
+    mailThread?: number;
+    draft?: number;
+    focus?: InboxFocusMode;
+    status?: InboxStatusFilter;
+    unread?: boolean;
+    billing?: 'success' | 'canceled';
+    checkoutSession?: string;
+    billingPreview?: 'subscribed';
+    subscriptionPreview?: 'unsubscribed' | 'trial' | 'active' | 'past_due' | 'included';
+  };
 
 function parseSiteSearchProvider(raw: unknown): SiteOrganicSearchProvider {
   if (raw === 'bing') return 'bing';
@@ -147,6 +154,7 @@ function validateSiteWorkspaceSearch(search: Record<string, unknown>): SiteWorks
     : undefined;
   return {
     ...range,
+    ...pickOAuthCallbackSearch(search),
     provider,
     work,
     thread,
@@ -285,17 +293,33 @@ function SiteWorkspacePage() {
         return;
       }
       if (provider) {
+        const redirect = resolveLegacySiteIntegrationRedirect(provider);
+        if (redirect.kind === 'workspace-notifications') {
+          void navigate({
+            to: '/w/$workspaceSlug/settings/$section',
+            params: { workspaceSlug, section: 'integrations' },
+          });
+          return;
+        }
+        if (redirect.kind === 'keep-email') {
+          void navigate({
+            to: '/w/$workspaceSlug/sites/$id/integrations/$integration',
+            params: { workspaceSlug, id, integration: 'email' },
+            search: { route: undefined },
+          });
+          return;
+        }
         void navigate({
-          to: '/w/$workspaceSlug/sites/$id/integrations/$integration',
-          params: { workspaceSlug, id, integration: provider },
-          search: { route: undefined },
+          to: '/w/$workspaceSlug/sites/$id/$view',
+          params: { workspaceSlug, id, view: 'overview' },
+          hash: redirect.hash,
         });
         return;
       }
       void navigate({
-        to: '/w/$workspaceSlug/sites/$id/integrations',
-        params: { workspaceSlug, id },
-        search: { provider: undefined },
+        to: '/w/$workspaceSlug/sites/$id/$view',
+        params: { workspaceSlug, id, view: 'overview' },
+        hash: connectModalHash(null),
       });
     },
     [id, navigate, workspaceRoute, workspaceSlug],
@@ -390,9 +414,9 @@ function SiteWorkspacePage() {
   if (view === 'integrations') {
     return (
       <Navigate
-        to="/w/$workspaceSlug/sites/$id/integrations"
-        params={{ workspaceSlug, id }}
-        search={{ provider: undefined }}
+        to="/w/$workspaceSlug/sites/$id/$view"
+        params={{ workspaceSlug, id, view: 'overview' }}
+        hash={connectModalHash(null)}
         replace
       />
     );

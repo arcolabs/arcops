@@ -2,9 +2,7 @@ import { createFileRoute } from '@tanstack/react-router';
 import { allMethods } from '@/server/next-shim';
 
 import { withAuth } from '@/lib/withAuth';
-import { db } from '@/lib/db';
-import { sites } from '@/db/schema';
-import { eq } from 'drizzle-orm';
+import { siteInRequestOrg } from '@/lib/db/tenant';
 import { getSiteLink } from '@/lib/gsc';
 import { syncSite } from '@/lib/gsc-sync';
 
@@ -19,8 +17,9 @@ const routeHandler = withAuth(async function handler(req, res) {
   const id = Number(req.query.id);
   if (!Number.isInteger(id) || id <= 0) return res.status(400).json({ error: 'Invalid site id' });
 
-  const [site] = await db.select({ id: sites.id }).from(sites).where(eq(sites.id, id));
-  if (!site) return res.status(404).json({ error: 'Site not found' });
+  if (!(await siteInRequestOrg(req, id))) {
+    return res.status(404).json({ error: 'Site not found' });
+  }
 
   const link = await getSiteLink(id);
   if (!link) return res.status(400).json({ error: 'Site is not linked to a GSC property' });

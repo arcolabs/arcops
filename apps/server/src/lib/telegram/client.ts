@@ -129,6 +129,67 @@ export interface TelegramSendMessageInput {
   disableWebPagePreview?: boolean;
 }
 
+export interface TelegramChatPermissions {
+  can_send_messages?: boolean;
+  can_send_audios?: boolean;
+  can_send_documents?: boolean;
+  can_send_photos?: boolean;
+  can_send_videos?: boolean;
+  can_send_video_notes?: boolean;
+  can_send_voice_notes?: boolean;
+  can_send_polls?: boolean;
+  can_send_other_messages?: boolean;
+  can_add_web_page_previews?: boolean;
+  can_change_info?: boolean;
+  can_invite_users?: boolean;
+  can_pin_messages?: boolean;
+  can_manage_topics?: boolean;
+}
+
+export interface TelegramChatMember {
+  status: 'creator' | 'administrator' | 'member' | 'restricted' | 'left' | 'kicked' | string;
+  user: TelegramUser;
+  is_anonymous?: boolean;
+  can_manage_chat?: boolean;
+  can_delete_messages?: boolean;
+  can_restrict_members?: boolean;
+  until_date?: number;
+}
+
+export interface TelegramDeleteMessageInput {
+  chatId: number | string;
+  messageId: number;
+}
+
+export interface TelegramDeleteMessagesInput {
+  chatId: number | string;
+  messageIds: readonly number[];
+}
+
+export interface TelegramRestrictChatMemberInput {
+  chatId: number | string;
+  userId: number;
+  permissions: TelegramChatPermissions;
+  untilDate?: number;
+  useIndependentChatPermissions?: boolean;
+}
+
+export interface TelegramBanChatMemberInput {
+  chatId: number | string;
+  userId: number;
+  untilDate?: number;
+  revokeMessages?: boolean;
+}
+
+export interface TelegramGetChatMemberInput {
+  chatId: number | string;
+  userId: number;
+}
+
+export interface TelegramGetChatInput {
+  chatId: number | string;
+}
+
 export class TelegramApiError extends Error {
   readonly method: string;
   readonly httpStatus: number;
@@ -398,6 +459,119 @@ export async function sendMessage(
       ...(input.disableWebPagePreview !== undefined
         ? { disable_web_page_preview: input.disableWebPagePreview }
         : {}),
+    },
+    opts,
+  );
+}
+
+export async function deleteMessage(
+  token: string,
+  input: TelegramDeleteMessageInput,
+  opts?: TelegramClientOptions,
+): Promise<boolean> {
+  return callTelegramApi<boolean>(
+    token,
+    'deleteMessage',
+    {
+      chat_id: input.chatId,
+      message_id: input.messageId,
+    },
+    opts,
+  );
+}
+
+/** Delete 1..100 messages in a single Telegram Bot API batch call. */
+export async function deleteMessages(
+  token: string,
+  input: TelegramDeleteMessagesInput,
+  opts?: TelegramClientOptions,
+): Promise<boolean> {
+  const uniqueIds = [
+    ...new Set(input.messageIds.filter((id) => Number.isSafeInteger(id) && id > 0)),
+  ];
+  if (uniqueIds.length === 0 || uniqueIds.length > 100) {
+    throw new TelegramApiError({
+      method: 'deleteMessages',
+      httpStatus: 0,
+      description: `deleteMessages requires between 1 and 100 valid message IDs (got ${uniqueIds.length})`,
+    });
+  }
+  return callTelegramApi<boolean>(
+    token,
+    'deleteMessages',
+    {
+      chat_id: input.chatId,
+      message_ids: uniqueIds,
+    },
+    opts,
+  );
+}
+
+export async function restrictChatMember(
+  token: string,
+  input: TelegramRestrictChatMemberInput,
+  opts?: TelegramClientOptions,
+): Promise<boolean> {
+  return callTelegramApi<boolean>(
+    token,
+    'restrictChatMember',
+    {
+      chat_id: input.chatId,
+      user_id: input.userId,
+      permissions: input.permissions,
+      ...(input.untilDate !== undefined ? { until_date: input.untilDate } : {}),
+      ...(input.useIndependentChatPermissions !== undefined
+        ? { use_independent_chat_permissions: input.useIndependentChatPermissions }
+        : {}),
+    },
+    opts,
+  );
+}
+
+export async function banChatMember(
+  token: string,
+  input: TelegramBanChatMemberInput,
+  opts?: TelegramClientOptions,
+): Promise<boolean> {
+  return callTelegramApi<boolean>(
+    token,
+    'banChatMember',
+    {
+      chat_id: input.chatId,
+      user_id: input.userId,
+      ...(input.untilDate !== undefined ? { until_date: input.untilDate } : {}),
+      ...(input.revokeMessages !== undefined ? { revoke_messages: input.revokeMessages } : {}),
+    },
+    opts,
+  );
+}
+
+export async function getChatMember(
+  token: string,
+  input: TelegramGetChatMemberInput,
+  opts?: TelegramClientOptions,
+): Promise<TelegramChatMember> {
+  return callTelegramApi<TelegramChatMember>(
+    token,
+    'getChatMember',
+    {
+      chat_id: input.chatId,
+      user_id: input.userId,
+    },
+    opts,
+  );
+}
+
+export async function getChat(
+  token: string,
+  input: TelegramGetChatInput,
+  opts?: TelegramClientOptions,
+): Promise<TelegramChat> {
+  return callTelegramApi<TelegramChat>(
+    token,
+    'getChat',
+    {
+      chat_id: input.chatId,
     },
     opts,
   );

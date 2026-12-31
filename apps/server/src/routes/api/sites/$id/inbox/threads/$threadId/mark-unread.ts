@@ -2,7 +2,8 @@ import { createFileRoute } from '@tanstack/react-router';
 import { allMethods } from '@/server/next-shim';
 
 import { logAudit } from '@/lib/audit';
-import { methodNotAllowed, threadNotFound } from '@/lib/api-error';
+import { methodNotAllowed, siteNotFound, threadNotFound } from '@/lib/api-error';
+import { siteInRequestOrg } from '@/lib/db/tenant';
 import { markThreadUnread } from '@/lib/inbox';
 import { withAuthOrToken } from '@/lib/withAuthOrToken';
 
@@ -10,6 +11,7 @@ const handler = async function handler(req: any, res: any) {
   if (req.method !== 'POST') return methodNotAllowed(res, ['POST']);
   const siteId = Number(req.query.id);
   const threadId = Number(req.query.threadId);
+  if (!(await siteInRequestOrg(req, siteId))) return siteNotFound(res, siteId);
   try {
     await markThreadUnread(siteId, threadId);
     await logAudit({

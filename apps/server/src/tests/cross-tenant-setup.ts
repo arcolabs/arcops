@@ -82,6 +82,7 @@ import {
   stripeCharges,
   stripeCustomers,
   stripeProviderConnections,
+  discordBots,
   telegramBots,
   user as baUser,
   users,
@@ -641,6 +642,19 @@ async function seedTenantResourceSet(input: {
       status: 'paused',
     })
     .returning();
+  const [discordBot] = await db
+    .insert(discordBots)
+    .values({
+      orgId: input.orgId,
+      siteId: input.siteId,
+      botUid: `8000000000000${String(input.siteId).padStart(5, '0')}`,
+      botUsername: `ct_dc_${input.marker.toLowerCase()}`,
+      guildId: `7000000000000${String(input.siteId).padStart(5, '0')}`,
+      encryptedBotToken: encrypt(`dc_ct_${input.siteId}_${input.marker}`)!,
+      ciphertextKeyId: 'test',
+      status: 'paused',
+    })
+    .returning();
   const inboxDelivery = await seedOutboundDelivery(
     input.orgId,
     input.siteId,
@@ -1040,6 +1054,7 @@ async function seedTenantResourceSet(input: {
     signal: signal.signalUid,
     site: input.siteId,
     submission: submission.id,
+    discord_bot: discordBot.id,
     telegram_bot: telegramBot.id,
     webhook_endpoint: endpointUid,
     work_card: workCard.workCardUid,

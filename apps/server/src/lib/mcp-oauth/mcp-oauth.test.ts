@@ -1100,4 +1100,111 @@ describe('WWW-Authenticate, membership revocation, OpenAI challenge, and /docs/c
     );
     expect(demotedRefresh.status).toBe(400);
   });
+
+  it('makes public (none) DCR idempotent while keeping confidential DCR distinct and enforcing client match on token exchange', async () => {
+    const h = setupTestHarness();
+    const redirectA = 'https://www.workbuddy.cn/console/as/p/connector/oauth/arcops/connect';
+    const redirectB = 'https://claude.ai/api/mcp/auth_callback';
+
+    // 1. Two identical public DCR calls (even with reordered redirect_uris and scope) return the exact same client_id
+    const pub1 = await h.registerClient({
+      client_name: 'CodeBuddy',
+      redirect_uris: [redirectA, redirectB],
+      grant_types: ['refresh_token', 'authorization_code'],
+      response_types: ['code'],
+      scope: 'openid arcops:read email',
+      token_endpoint_auth_method: 'none',
+    });
+    const pub2 = await h.registerClient({
+      client_name: 'CodeBuddy',
+      redirect_uris: [redirectB, redirectA],
+      grant_types: ['authorization_code', 'refresh_token'],
+      response_types: ['code'],
+      scope: 'email arcops:read openid',
+      token_endpoint_auth_method: 'none',
+    });
+    expect(pub1.status).toBe(201);
+    expect(pub2.status).toBe(201);
+    expect(pub2.json.client_id).toBe(pub1.json.client_id);
+    expect(pub2.json.client_id_issued_at).toBe(pub1.json.client_id_issued_at);
+
+    // 2. Authorization code issued to pub1 exchanges cleanly using pub2's client_id
+    const verifier = 'idempotent-dcr-pkce-verifier-with-43-plus-characters';
+    const challenge = sha256Base64Url(verifier);
+    const approved = await h.approveAuthorize({
+      clientId: String(pub1.json.client_id),
+      redirectUri: redirectA,
+      codeChallenge: challenge,
+      state: 'idem1',
+    });
+    expect(approved.status).toBe(302);
+    const code = new URL(approved.headers.get('location')!).searchParams.get('code')!;
+    const tokOk = await h.exchangeToken({
+      grant_type: 'authorization_code',
+      client_id: String(pub2.json.client_id),
+      code,
+      redirect_uri: redirectA,
+      code_verifier: verifier,
+    });
+    expect(tokOk.status).toBe(200);
+    expect(typeof tokOk.json.access_token).toBe('string');
+
+    // 3. Different redirect_uri, scope, or client_name produces a distinct client_id
+    const diffName = await h.registerClient({
+      client_name: 'OtherBuddy',
+      redirect_uris: [redirectA, redirectB],
+      scope: 'openid arcops:read email',
+      token_endpoint_auth_method: 'none',
+    });
+    const diffRedirect = await h.registerClient({
+      client_name: 'CodeBuddy',
+      redirect_uris: [redirectA],
+      scope: 'openid arcops:read email',
+      token_endpoint_auth_method: 'none',
+    });
+    const diffScope = await h.registerClient({
+      client_name: 'CodeBuddy',
+      redirect_uris: [redirectA, redirectB],
+      scope: 'openid arcops:read',
+      token_endpoint_auth_method: 'none',
+    });
+    expect(diffName.json.client_id).not.toBe(pub1.json.client_id);
+    expect(diffRedirect.json.client_id).not.toBe(pub1.json.client_id);
+    expect(diffScope.json.client_id).not.toBe(pub1.json.client_id);
+
+    // 4. Cross-client code redemption still returns 400 invalid_grant
+    const approvedCross = await h.approveAuthorize({
+      clientId: String(pub1.json.client_id),
+      redirectUri: redirectA,
+      codeChallenge: challenge,
+      state: 'idem2',
+    });
+    const codeCross = new URL(approvedCross.headers.get('location')!).searchParams.get('code')!;
+    const mismatch = await h.exchangeToken({
+      grant_type: 'authorization_code',
+      client_id: String(diffName.json.client_id),
+      code: codeCross,
+      redirect_uri: redirectA,
+      code_verifier: verifier,
+    });
+    expect(mismatch.status).toBe(400);
+    expect(mismatch.json.error).toBe('invalid_grant');
+    expect(mismatch.json.error_description).toBe('Authorization code client mismatch');
+
+    // 5. Confidential DCR always returns distinct client_id and client_secret
+    const conf1 = await h.registerClient({
+      client_name: 'Confidential Client',
+      redirect_uris: [redirectB],
+      token_endpoint_auth_method: 'client_secret_post',
+    });
+    const conf2 = await h.registerClient({
+      client_name: 'Confidential Client',
+      redirect_uris: [redirectB],
+      token_endpoint_auth_method: 'client_secret_post',
+    });
+    expect(conf1.status).toBe(201);
+    expect(conf2.status).toBe(201);
+    expect(conf2.json.client_id).not.toBe(conf1.json.client_id);
+    expect(conf2.json.client_secret).not.toBe(conf1.json.client_secret);
+  });
 });

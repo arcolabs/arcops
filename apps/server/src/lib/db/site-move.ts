@@ -7,6 +7,7 @@
 import { TenantError, translateSchemaDrift } from './internal';
 import type { TenantScope } from './internal';
 import { organization, sites } from '@/db/schema';
+import { revokeSiteWidgetStreams } from '@/lib/widget/bus';
 import { and, or, sql } from 'drizzle-orm';
 
 function hasPostgresConstraint(error: unknown, constraintName: string): boolean {
@@ -27,6 +28,9 @@ export const SITE_MOVE_COMPOSITE_CONSTRAINTS = [
   'agent_conversations_org_site_fk',
   'bing_oauth_sessions_org_site_fk',
   'bing_site_bindings_org_site_fk',
+  'discord_bots_org_site_fk',
+  'discord_moderation_actions_org_site_fk',
+  'discord_moderation_overrides_org_site_fk',
   'email_receive_addresses_org_site_fk',
   'email_site_channels_org_site_fk',
   'employee_inbox_states_org_site_fk',
@@ -46,12 +50,15 @@ export const SITE_MOVE_COMPOSITE_CONSTRAINTS = [
   'seo_calendar_plans_org_site_fk',
   'seo_onboarding_drafts_org_site_fk',
   'site_git_sources_org_site_fk',
+  'site_web_widgets_org_site_fk',
   'stripe_account_mapping_org_site_fk',
   'stripe_claim_candidate_org_site_fk',
   'stripe_claim_generation_org_site_fk',
   'stripe_claim_intents_target_site_fk',
   'stripe_site_bindings_org_site_fk',
   'telegram_bots_org_site_fk',
+  'telegram_moderation_actions_org_site_fk',
+  'telegram_moderation_overrides_org_site_fk',
   'translation_jobs_org_site_fk',
   'yandex_site_bindings_org_site_fk',
 ] as const;
@@ -133,7 +140,7 @@ export async function adminOrgTarget(
 // the source org (pinned by tenant.move.pg.test.ts).
 export async function moveSiteToOrg(ctx: TenantScope, siteId: number, targetOrgId: string) {
   try {
-    return await ctx.db.transaction(async (tx) => {
+    const result = await ctx.db.transaction(async (tx) => {
       const lockedSite = (await tx.execute(sql`
         SELECT id FROM sites
         WHERE id = ${siteId} AND org_id = ${ctx.orgId}
@@ -587,15 +594,58 @@ export async function moveSiteToOrg(ctx: TenantScope, siteId: number, targetOrgI
         `);
       }
 
-      // Telegram bots are Site-owned (per-site bot token/secret) and carry
-      // an immediate composite FK onto sites(org_id, id). Stage bots, buffers,
-      // seen updates, and thread references before updating sites.org_id.
+      // Lock telegram_bots FIRST (matching DELETE /telegram/bots/:botId lock order)
+      // so concurrent bot deletion cannot deadlock against moderation action deletes.
+      // Then stage & delete moderation actions/overrides BEFORE deleting telegram_bots
+      // so bot_id is preserved (telegram_moderation_actions.bot_id uses ON DELETE SET NULL).
       const lockedTelegramBots = (await tx.execute(sql`
         SELECT id
         FROM telegram_bots
         WHERE org_id = ${ctx.orgId} AND site_id = ${siteId}
         FOR UPDATE
       `)) as unknown as Array<{ id: number }>;
+      const lockedTelegramModActions = (await tx.execute(sql`
+        SELECT id
+        FROM telegram_moderation_actions
+        WHERE org_id = ${ctx.orgId} AND site_id = ${siteId}
+        FOR UPDATE
+      `)) as unknown as Array<{ id: number }>;
+      if (lockedTelegramModActions.length > 0) {
+        await tx.execute(sql`
+          CREATE TEMP TABLE arcops_site_move_telegram_mod_actions
+          ON COMMIT DROP AS
+          SELECT *
+          FROM telegram_moderation_actions
+          WHERE org_id = ${ctx.orgId} AND site_id = ${siteId}
+        `);
+        await tx.execute(sql`
+          DELETE FROM telegram_moderation_actions
+          WHERE org_id = ${ctx.orgId} AND site_id = ${siteId}
+        `);
+      }
+      const lockedTelegramModOverrides = (await tx.execute(sql`
+        SELECT id
+        FROM telegram_moderation_overrides
+        WHERE org_id = ${ctx.orgId} AND site_id = ${siteId}
+        FOR UPDATE
+      `)) as unknown as Array<{ id: number }>;
+      if (lockedTelegramModOverrides.length > 0) {
+        await tx.execute(sql`
+          CREATE TEMP TABLE arcops_site_move_telegram_mod_overrides
+          ON COMMIT DROP AS
+          SELECT *
+          FROM telegram_moderation_overrides
+          WHERE org_id = ${ctx.orgId} AND site_id = ${siteId}
+        `);
+        await tx.execute(sql`
+          DELETE FROM telegram_moderation_overrides
+          WHERE org_id = ${ctx.orgId} AND site_id = ${siteId}
+        `);
+      }
+
+      // Telegram bots are Site-owned (per-site bot token/secret) and carry
+      // an immediate composite FK onto sites(org_id, id). Stage bots, buffers,
+      // seen updates, and thread references before updating sites.org_id.
       if (lockedTelegramBots.length > 0) {
         await tx.execute(sql`
           CREATE TEMP TABLE arcops_site_move_telegram_bots
@@ -627,6 +677,105 @@ export async function moveSiteToOrg(ctx: TenantScope, siteId: number, targetOrgI
         `);
         await tx.execute(sql`
           DELETE FROM telegram_bots
+          WHERE org_id = ${ctx.orgId} AND site_id = ${siteId}
+        `);
+      }
+
+      // Discord bots are Site-owned (per-site bot token/guild) and carry an immediate
+      // composite FK onto sites(org_id, id). Lock discord_bots FIRST (canonical lock order
+      // `sites -> discord_bots -> discord_moderation_*`), then stage & delete moderation rows
+      // BEFORE deleting discord_bots so bot_id is preserved (ON DELETE SET NULL).
+      const lockedDiscordBots = (await tx.execute(sql`
+        SELECT id
+        FROM discord_bots
+        WHERE org_id = ${ctx.orgId} AND site_id = ${siteId}
+        FOR UPDATE
+      `)) as unknown as Array<{ id: number }>;
+      const lockedDiscordModActions = (await tx.execute(sql`
+        SELECT id
+        FROM discord_moderation_actions
+        WHERE org_id = ${ctx.orgId} AND site_id = ${siteId}
+        FOR UPDATE
+      `)) as unknown as Array<{ id: number }>;
+      if (lockedDiscordModActions.length > 0) {
+        await tx.execute(sql`
+          CREATE TEMP TABLE arcops_site_move_discord_mod_actions
+          ON COMMIT DROP AS
+          SELECT *
+          FROM discord_moderation_actions
+          WHERE org_id = ${ctx.orgId} AND site_id = ${siteId}
+        `);
+        await tx.execute(sql`
+          DELETE FROM discord_moderation_actions
+          WHERE org_id = ${ctx.orgId} AND site_id = ${siteId}
+        `);
+      }
+      const lockedDiscordModOverrides = (await tx.execute(sql`
+        SELECT id
+        FROM discord_moderation_overrides
+        WHERE org_id = ${ctx.orgId} AND site_id = ${siteId}
+        FOR UPDATE
+      `)) as unknown as Array<{ id: number }>;
+      if (lockedDiscordModOverrides.length > 0) {
+        await tx.execute(sql`
+          CREATE TEMP TABLE arcops_site_move_discord_mod_overrides
+          ON COMMIT DROP AS
+          SELECT *
+          FROM discord_moderation_overrides
+          WHERE org_id = ${ctx.orgId} AND site_id = ${siteId}
+        `);
+        await tx.execute(sql`
+          DELETE FROM discord_moderation_overrides
+          WHERE org_id = ${ctx.orgId} AND site_id = ${siteId}
+        `);
+      }
+      if (lockedDiscordBots.length > 0) {
+        await tx.execute(sql`
+          CREATE TEMP TABLE arcops_site_move_discord_bots
+          ON COMMIT DROP AS
+          SELECT *
+          FROM discord_bots
+          WHERE org_id = ${ctx.orgId} AND site_id = ${siteId}
+        `);
+        await tx.execute(sql`
+          CREATE TEMP TABLE arcops_site_move_discord_buffers
+          ON COMMIT DROP AS
+          SELECT b.*
+          FROM discord_inbound_buffers b
+          WHERE b.bot_id IN (SELECT id FROM arcops_site_move_discord_bots)
+        `);
+        await tx.execute(sql`
+          CREATE TEMP TABLE arcops_site_move_discord_messages_seen
+          ON COMMIT DROP AS
+          SELECT m.*
+          FROM discord_messages_seen m
+          WHERE m.bot_id IN (SELECT id FROM arcops_site_move_discord_bots)
+        `);
+        await tx.execute(sql`
+          DELETE FROM discord_bots
+          WHERE org_id = ${ctx.orgId} AND site_id = ${siteId}
+        `);
+      }
+
+      // Web widgets are Site-owned (per-site public key & signing secret) and carry
+      // an immediate composite FK onto sites(org_id, id). Stage & delete before
+      // updating sites.org_id, then re-insert under targetOrgId.
+      const lockedWebWidgets = (await tx.execute(sql`
+        SELECT id
+        FROM site_web_widgets
+        WHERE org_id = ${ctx.orgId} AND site_id = ${siteId}
+        FOR UPDATE
+      `)) as unknown as Array<{ id: number }>;
+      if (lockedWebWidgets.length > 0) {
+        await tx.execute(sql`
+          CREATE TEMP TABLE arcops_site_move_web_widgets
+          ON COMMIT DROP AS
+          SELECT *
+          FROM site_web_widgets
+          WHERE org_id = ${ctx.orgId} AND site_id = ${siteId}
+        `);
+        await tx.execute(sql`
+          DELETE FROM site_web_widgets
           WHERE org_id = ${ctx.orgId} AND site_id = ${siteId}
         `);
       }
@@ -1051,6 +1200,133 @@ export async function moveSiteToOrg(ctx: TenantScope, siteId: number, targetOrgI
           WHERE t.id = s.id AND t.site_id = ${siteId}
         `);
       }
+      if (lockedTelegramModActions.length > 0) {
+        await tx.execute(sql`
+          INSERT INTO telegram_moderation_actions (
+            id, org_id, site_id, bot_id, chat_id, tg_user_id, tg_username,
+            thread_id, kind, action, status, deleted_message_ids_json,
+            notice_message_id, notice_delete_after, notice_deleted_at,
+            decision_intent, decision_confidence, reason, actor_email,
+            reverted_at, reverted_by_email, created_at
+          )
+          SELECT
+            id, ${targetOrgId}, site_id, bot_id, chat_id, tg_user_id, tg_username,
+            thread_id, kind, action, status, deleted_message_ids_json,
+            notice_message_id, notice_delete_after, notice_deleted_at,
+            decision_intent, decision_confidence, reason, actor_email,
+            reverted_at, reverted_by_email, created_at
+          FROM arcops_site_move_telegram_mod_actions
+        `);
+      }
+      if (lockedTelegramModOverrides.length > 0) {
+        await tx.execute(sql`
+          INSERT INTO telegram_moderation_overrides (
+            id, org_id, site_id, tg_user_id, tg_username, override,
+            reason, created_by_email, created_at, updated_at
+          )
+          SELECT
+            id, ${targetOrgId}, site_id, tg_user_id, tg_username, override,
+            reason, created_by_email, created_at, updated_at
+          FROM arcops_site_move_telegram_mod_overrides
+        `);
+      }
+
+      if (lockedWebWidgets.length > 0) {
+        await tx.execute(sql`
+          INSERT INTO site_web_widgets (
+            id, org_id, site_id, public_key, enabled,
+            encrypted_signing_secret, signing_secret_ciphertext_key_id,
+            signing_secret_credential_version, encrypted_prev_signing_secret,
+            prev_signing_secret_ciphertext_key_id, prev_signing_secret_expires_at,
+            allowed_origins_json, theme_json, require_verified_identity,
+            max_attachment_bytes, created_at, updated_at
+          )
+          SELECT
+            id, ${targetOrgId}, site_id, public_key, enabled,
+            encrypted_signing_secret, signing_secret_ciphertext_key_id,
+            signing_secret_credential_version, encrypted_prev_signing_secret,
+            prev_signing_secret_ciphertext_key_id, prev_signing_secret_expires_at,
+            allowed_origins_json, theme_json, require_verified_identity,
+            max_attachment_bytes, created_at, updated_at
+          FROM arcops_site_move_web_widgets
+        `);
+      }
+
+      if (lockedDiscordBots.length > 0) {
+        await tx.execute(sql`
+          INSERT INTO discord_bots (
+            id, org_id, site_id, bot_uid, application_id, bot_username, guild_id,
+            encrypted_bot_token, ciphertext_key_id, ticket_category_ids_json,
+            forum_channel_ids_json, public_channel_ids_json, guard_only_channel_ids_json,
+            ticket_panel_channel_id, staff_role_ids_json, trusted_role_ids_json,
+            admin_discord_user_ids_json, forbidden_terms_json, auto_thread_on_reply,
+            debounce_secs, max_hold_secs, gateway_session_id, gateway_resume_url,
+            gateway_last_seq, status, last_error, created_at, updated_at
+          )
+          SELECT
+            id, ${targetOrgId}, site_id, bot_uid, application_id, bot_username, guild_id,
+            encrypted_bot_token, ciphertext_key_id, ticket_category_ids_json,
+            forum_channel_ids_json, public_channel_ids_json, guard_only_channel_ids_json,
+            ticket_panel_channel_id, staff_role_ids_json, trusted_role_ids_json,
+            admin_discord_user_ids_json, forbidden_terms_json, auto_thread_on_reply,
+            debounce_secs, max_hold_secs, gateway_session_id, gateway_resume_url,
+            gateway_last_seq, status, last_error, created_at, updated_at
+          FROM arcops_site_move_discord_bots
+        `);
+        await tx.execute(sql`
+          INSERT INTO discord_inbound_buffers (
+            id, bot_id, site_id, guild_id, channel_id, parent_channel_id, thread_id,
+            conversation_key, visibility, discord_user_id, discord_username, channel_name,
+            thread_title, reply_to_message_id, quoted_context_json, message_ids_json,
+            combined_text, attachments_json, state, first_seen_at, debounce_until,
+            max_hold_until, flushed_thread_id
+          )
+          SELECT
+            id, bot_id, site_id, guild_id, channel_id, parent_channel_id, thread_id,
+            conversation_key, visibility, discord_user_id, discord_username, channel_name,
+            thread_title, reply_to_message_id, quoted_context_json, message_ids_json,
+            combined_text, attachments_json, state, first_seen_at, debounce_until,
+            max_hold_until, flushed_thread_id
+          FROM arcops_site_move_discord_buffers
+        `);
+        await tx.execute(sql`
+          INSERT INTO discord_messages_seen (bot_id, message_id, seen_at)
+          SELECT bot_id, message_id, seen_at
+          FROM arcops_site_move_discord_messages_seen
+        `);
+      }
+      if (lockedDiscordModActions.length > 0) {
+        await tx.execute(sql`
+          INSERT INTO discord_moderation_actions (
+            id, org_id, site_id, bot_id, guild_id, channel_id, thread_id_external,
+            discord_user_id, discord_username, inbox_thread_id, kind, action, status,
+            deleted_message_ids_json, notice_channel_id, notice_message_id,
+            notice_delete_after, notice_deleted_at, decision_intent,
+            decision_confidence, reason, actor_email, reverted_at,
+            reverted_by_email, created_at
+          )
+          SELECT
+            id, ${targetOrgId}, site_id, bot_id, guild_id, channel_id, thread_id_external,
+            discord_user_id, discord_username, inbox_thread_id, kind, action, status,
+            deleted_message_ids_json, notice_channel_id, notice_message_id,
+            notice_delete_after, notice_deleted_at, decision_intent,
+            decision_confidence, reason, actor_email, reverted_at,
+            reverted_by_email, created_at
+          FROM arcops_site_move_discord_mod_actions
+        `);
+      }
+      if (lockedDiscordModOverrides.length > 0) {
+        await tx.execute(sql`
+          INSERT INTO discord_moderation_overrides (
+            id, org_id, site_id, discord_user_id, discord_username, override,
+            reason, created_by_email, created_at, updated_at
+          )
+          SELECT
+            id, ${targetOrgId}, site_id, discord_user_id, discord_username, override,
+            reason, created_by_email, created_at, updated_at
+          FROM arcops_site_move_discord_mod_overrides
+        `);
+      }
 
       await tx.execute(sql`
         UPDATE agent_jobs
@@ -1151,6 +1427,9 @@ export async function moveSiteToOrg(ctx: TenantScope, siteId: number, targetOrgI
           canceledGithubInstallSessions.length,
       };
     });
+    // Close any live widget SSE streams authenticated under the source org.
+    revokeSiteWidgetStreams(siteId);
+    return result;
   } catch (err: any) {
     if (hasPostgresConstraint(err, 'translation_jobs_org_site_fk')) {
       throw new TenantError(

@@ -381,4 +381,44 @@ describePg('events emit — real Postgres', () => {
     expect(rows.map((r) => r.endpoint_id)).toEqual([epActive]);
     void epDisabled;
   });
+  test('five schedulers elect one owner and fail over on disconnect', async () => {
+    const { cronOwner } = await import('@/server/cron-owner');
+    const owners = Array.from({ length: 5 }, () => cronOwner(PG_URL!));
+    try {
+      const poll = () => Promise.all(owners.map((o) => o.ownsSchedule()));
+      const first = await poll();
+      expect(first.filter(Boolean)).toHaveLength(1);
+      expect(await poll()).toEqual(first);
+      await owners.splice(first.indexOf(true), 1)[0].close();
+      expect((await poll()).filter(Boolean)).toHaveLength(1);
+    } finally {
+      await Promise.all(owners.map((o) => o.close()));
+    }
+  });
+
+  test('delivery claim excludes competitors, fences expired attempts and parks uncertain sends', async () => {
+    const { claimDelivery, markDispatch, deliverDeliveryById } =
+      await import('@/lib/events/runner');
+    const { replayDelivery } = await import('@/lib/events/replay');
+    const event = await emitEvent({ orgId: ORG, siteId, type: 'inbox.claim', data: {} });
+    const [row] =
+      await sql`SELECT d.id FROM event_deliveries d JOIN outbound_events e ON e.id=d.event_id
+      WHERE d.endpoint_id=${epA} AND e.event_uid=${event!.eventUid}`;
+    const id = Number(row.id);
+    await sql`UPDATE event_deliveries SET status='failed', next_attempt_at=now() WHERE id=${id}`;
+    const claims = await Promise.all(Array.from({ length: 5 }, () => claimDelivery(id)));
+    expect(claims.filter(Boolean)).toHaveLength(1);
+    expect(await replayDelivery(id)).toBeNull();
+    expect(await deliverDeliveryById(id)).toBe('skipped');
+    await sql`UPDATE event_deliveries SET next_attempt_at=now() WHERE id=${id}`;
+    const replacement = await claimDelivery(id);
+    expect(replacement).toBeDefined();
+    await expect(markDispatch(claims.find(Boolean)!)).rejects.toThrow('delivery_lease_lost');
+    await markDispatch(replacement!);
+    await sql`UPDATE event_deliveries SET next_attempt_at=now() WHERE id=${id}`;
+    expect(await deliverDeliveryById(id)).toBe('dead');
+    const [state] = await sql`SELECT last_error FROM event_deliveries WHERE id=${id}`;
+    expect(state.last_error).toBe('outcome_unknown_review_before_replay');
+    expect(await deliverDeliveryById(id)).toBe('skipped');
+  });
 });

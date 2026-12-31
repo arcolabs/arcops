@@ -6,6 +6,7 @@ import fs from 'fs';
 import crypto from 'crypto';
 import { withAuthOrToken } from '@/lib/withAuthOrToken';
 import { isInboxAsyncDeliveryEnabled, sendNewMessage } from '@/lib/inbox';
+import { getSiteInboxDecisionPolicy, isApiKeyRequest } from '@/lib/inbox-decision-policy';
 import { MAX_NEW_THREAD_RECIPIENTS } from '@/lib/inbox-new-thread-policy';
 import { withTenant } from '@/lib/db/tenant';
 import { ApiError, sendApiError, withApiErrorBoundary } from '@/lib/api-error';
@@ -114,206 +115,247 @@ async function parseJson(req: NextApiRequest): Promise<ParsedRequest> {
   };
 }
 
-export const handler = withApiErrorBoundary(
-  async function handler(req: any, res: any) {
-    if (req.method !== 'POST') {
-      res.setHeader('Allow', 'POST');
-      return sendApiError(
-        res,
-        new ApiError({
-          code: 'method_not_allowed',
-          httpStatus: 405,
-          message: 'Method not allowed. POST is required.',
-          detail: { allow: ['POST'] },
-        }),
-      );
-    }
-    const { id } = req.query;
-    let orgId: string | undefined;
-    await withTenant(req, res, async (tdb) => {
-      await tdb.assertSiteInOrg(Number(id));
-      orgId = tdb.orgId;
-    });
-    if (!orgId) return;
+export function createInboxSendHandler(
+  deps: {
+    getDecisionPolicyFn?: typeof getSiteInboxDecisionPolicy;
+    sendNewMessageFn?: typeof sendNewMessage;
+    logAuditFn?: typeof logAudit;
+    runIdempotentFn?: typeof runIdempotent;
+    isAsyncDeliveryEnabledFn?: typeof isInboxAsyncDeliveryEnabled;
+    verifySiteAccess?: (req: any, res: any, siteId: number) => Promise<string | undefined>;
+  } = {},
+) {
+  return withApiErrorBoundary(
+    async function handler(req: any, res: any) {
+      const getDecisionPolicy = deps.getDecisionPolicyFn ?? getSiteInboxDecisionPolicy;
+      const sendMessageFn = deps.sendNewMessageFn ?? sendNewMessage;
+      const auditFn = deps.logAuditFn ?? logAudit;
+      const idempotentFn = deps.runIdempotentFn ?? runIdempotent;
+      const asyncDeliveryFn = deps.isAsyncDeliveryEnabledFn ?? isInboxAsyncDeliveryEnabled;
+      const verifySite =
+        deps.verifySiteAccess ??
+        (async (r: any, response: any, targetSiteId: number) => {
+          let orgId: string | undefined;
+          await withTenant(r, response, async (tdb) => {
+            await tdb.assertSiteInOrg(targetSiteId);
+            orgId = tdb.orgId;
+          });
+          return orgId;
+        });
 
-    let parsed: ParsedRequest;
-    try {
-      const ct = req.headers['content-type'] ?? '';
-      parsed = ct.includes('multipart/form-data')
-        ? await parseMultipart(req)
-        : await parseJson(req);
-    } catch (err) {
-      return sendApiError(
-        res,
-        new ApiError({
-          code: 'parse_failed',
-          httpStatus: 400,
-          message: 'Could not parse request body.',
-          detail: { error: (err as Error).message },
-        }),
-      );
-    }
+      if (req.method !== 'POST') {
+        res.setHeader('Allow', 'POST');
+        return sendApiError(
+          res,
+          new ApiError({
+            code: 'method_not_allowed',
+            httpStatus: 405,
+            message: 'Method not allowed. POST is required.',
+            detail: { allow: ['POST'] },
+          }),
+        );
+      }
+      const { id } = req.query;
+      const siteId = Number(id);
+      const orgId = await verifySite(req, res, siteId);
+      if (!orgId) return;
 
-    if (parsed.to.length === 0)
-      return sendApiError(
-        res,
-        new ApiError({
-          code: 'no_recipients',
-          httpStatus: 400,
-          message: 'No recipients specified.',
-        }),
-      );
-    if (parsed.to.length + parsed.cc.length > MAX_NEW_THREAD_RECIPIENTS) {
-      return sendApiError(
-        res,
-        new ApiError({
-          code: 'too_many_recipients',
-          httpStatus: 400,
-          message: `Too many recipients (max ${MAX_NEW_THREAD_RECIPIENTS} across To and Cc).`,
-        }),
-      );
-    }
-    if (!parsed.subject.trim())
-      return sendApiError(
-        res,
-        new ApiError({
-          code: 'subject_required',
-          httpStatus: 400,
-          message: 'Subject is required.',
-        }),
-      );
-    if (!parsed.body.trim())
-      return sendApiError(
-        res,
-        new ApiError({
-          code: 'body_required',
-          httpStatus: 400,
-          message: 'Email body is required.',
-        }),
-      );
+      if (isApiKeyRequest(req)) {
+        const decisionPolicy = await getDecisionPolicy(siteId);
+        if (!decisionPolicy.allowApiKeyDirectSend) {
+          return sendApiError(
+            res,
+            new ApiError({
+              code: 'human_approval_required',
+              httpStatus: 403,
+              message:
+                'Direct API-key outbound sends are disabled for this site. Create a draft via POST /api/sites/:id/inbox/threads/:threadId/drafts for human approval, or ask a workspace admin to enable allowApiKeyDirectSend in the site inbox decision policy.',
+            }),
+          );
+        }
+      }
 
-    const totalAttachBytes = parsed.attachments.reduce((s, a) => s + a.content.length, 0);
-    if (totalAttachBytes > MAX_ATTACH_BYTES) {
-      return sendApiError(
-        res,
-        new ApiError({
-          code: 'attachments_too_large',
-          httpStatus: 413,
-          message: 'Attachments exceed the 20MB cap.',
-        }),
-      );
-    }
-    if (parsed.attachments.length > MAX_ATTACH_COUNT) {
-      return sendApiError(
-        res,
-        new ApiError({
-          code: 'too_many_attachments',
-          httpStatus: 413,
-          message: 'Too many attachments (max 10).',
-        }),
-      );
-    }
+      let parsed: ParsedRequest;
+      try {
+        const ct = req.headers['content-type'] ?? '';
+        parsed = ct.includes('multipart/form-data')
+          ? await parseMultipart(req)
+          : await parseJson(req);
+      } catch (err) {
+        return sendApiError(
+          res,
+          new ApiError({
+            code: 'parse_failed',
+            httpStatus: 400,
+            message: 'Could not parse request body.',
+            detail: { error: (err as Error).message },
+          }),
+        );
+      }
 
-    try {
-      // Idempotency (C1/KEH-116): if the client sent an Idempotency-Key, reserve
-      // a slot before the side effect so a retry replays the first result instead
-      // of sending a second email. Fingerprint from the parsed payload (not raw
-      // body - multipart boundary is randomized per request). No key => pass-through.
-      const idempotencyKey = readIdempotencyKey(req.headers as Record<string, unknown>);
-      const fingerprint = fingerprintIdempotency({
-        method: 'POST',
-        path: `/api/sites/${id}/inbox/send`,
-        payload: {
-          to: parsed.to,
-          cc: parsed.cc,
-          subject: parsed.subject,
-          body: parsed.body,
-          bodyHtml: parsed.bodyHtml,
-          from: parsed.fromLocal,
-        },
-        attachments: parsed.attachments.map((a) => ({
-          filename: a.filename,
-          contentType: a.contentType,
-          sha256: crypto.createHash('sha256').update(a.content).digest('hex'),
-        })),
-      });
-      const result = await runIdempotent(drizzleIdempotencyStore, {
-        siteId: Number(id),
-        key: idempotencyKey,
-        fingerprint,
-        createdByEmail: req.user.email,
-        run: async ({ recordId }) => {
-          const asyncDelivery = isInboxAsyncDeliveryEnabled();
-          const r = await sendNewMessage(id as string, {
+      if (parsed.to.length === 0)
+        return sendApiError(
+          res,
+          new ApiError({
+            code: 'no_recipients',
+            httpStatus: 400,
+            message: 'No recipients specified.',
+          }),
+        );
+      if (parsed.to.length + parsed.cc.length > MAX_NEW_THREAD_RECIPIENTS) {
+        return sendApiError(
+          res,
+          new ApiError({
+            code: 'too_many_recipients',
+            httpStatus: 400,
+            message: `Too many recipients (max ${MAX_NEW_THREAD_RECIPIENTS} across To and Cc).`,
+          }),
+        );
+      }
+      if (!parsed.subject.trim())
+        return sendApiError(
+          res,
+          new ApiError({
+            code: 'subject_required',
+            httpStatus: 400,
+            message: 'Subject is required.',
+          }),
+        );
+      if (!parsed.body.trim())
+        return sendApiError(
+          res,
+          new ApiError({
+            code: 'body_required',
+            httpStatus: 400,
+            message: 'Email body is required.',
+          }),
+        );
+
+      const totalAttachBytes = parsed.attachments.reduce((s, a) => s + a.content.length, 0);
+      if (totalAttachBytes > MAX_ATTACH_BYTES) {
+        return sendApiError(
+          res,
+          new ApiError({
+            code: 'attachments_too_large',
+            httpStatus: 413,
+            message: 'Attachments exceed the 20MB cap.',
+          }),
+        );
+      }
+      if (parsed.attachments.length > MAX_ATTACH_COUNT) {
+        return sendApiError(
+          res,
+          new ApiError({
+            code: 'too_many_attachments',
+            httpStatus: 413,
+            message: 'Too many attachments (max 10).',
+          }),
+        );
+      }
+
+      try {
+        // Idempotency (C1/KEH-116): if the client sent an Idempotency-Key, reserve
+        // a slot before the side effect so a retry replays the first result instead
+        // of sending a second email. Fingerprint from the parsed payload (not raw
+        // body - multipart boundary is randomized per request). No key => pass-through.
+        const idempotencyKey = readIdempotencyKey(req.headers as Record<string, unknown>);
+        const fingerprint = fingerprintIdempotency({
+          method: 'POST',
+          path: `/api/sites/${id}/inbox/send`,
+          payload: {
             to: parsed.to,
             cc: parsed.cc,
             subject: parsed.subject,
             body: parsed.body,
             bodyHtml: parsed.bodyHtml,
-            fromLocal: parsed.fromLocal,
-            operatorEmail: req.user.email,
-            attachments: parsed.attachments.length > 0 ? parsed.attachments : undefined,
-            deliveryRequestRecordId: recordId,
-            ...(asyncDelivery ? { deliveryOrgId: orgId } : {}),
-          });
-          // §8.3.2 ③: audit the actual outbound send so `arcops audit ls
-          // <site>` surfaces what each agent/key sent. Auditing lives INSIDE
-          // the run callback so an idempotency replay (which skips run, and
-          // therefore skips sendNewMessage) does NOT emit a duplicate audit
-          // row for a send that was never re-sent. Mirrors the sibling
-          // draft-send route's placement.
-          await logAudit({
+            from: parsed.fromLocal,
+          },
+          attachments: parsed.attachments.map((a) => ({
+            filename: a.filename,
+            contentType: a.contentType,
+            sha256: crypto.createHash('sha256').update(a.content).digest('hex'),
+          })),
+        });
+        const result = await idempotentFn(drizzleIdempotencyStore, {
+          siteId,
+          key: idempotencyKey,
+          fingerprint,
+          createdByEmail: req.user.email,
+          run: async ({ recordId }) => {
+            const asyncDelivery = asyncDeliveryFn();
+            const r = await sendMessageFn(id as string, {
+              to: parsed.to,
+              cc: parsed.cc,
+              subject: parsed.subject,
+              body: parsed.body,
+              bodyHtml: parsed.bodyHtml,
+              fromLocal: parsed.fromLocal,
+              operatorEmail: req.user.email,
+              attachments: parsed.attachments.length > 0 ? parsed.attachments : undefined,
+              deliveryRequestRecordId: recordId,
+              ...(asyncDelivery ? { deliveryOrgId: orgId } : {}),
+            });
+            // §8.3.2 ③: audit the actual outbound send so `arcops audit ls
+            // <site>` surfaces what each agent/key sent. Auditing lives INSIDE
+            // the run callback so an idempotency replay (which skips run, and
+            // therefore skips sendNewMessage) does NOT emit a duplicate audit
+            // row for a send that was never re-sent. Mirrors the sibling
+            // draft-send route's placement.
+            await auditFn({
+              user: req.user,
+              req,
+              siteId,
+              action: r.delivery ? 'inbox.delivery.accepted' : 'inbox.send',
+              targetType: 'inbox_thread',
+              targetId: r.threadId ?? r.messageId ?? null,
+              metadata: {
+                subject: parsed.subject,
+                recipients: parsed.to,
+                deliveryUid: r.delivery?.uid ?? null,
+              },
+            });
+            if (r.delivery) {
+              void import('@/lib/inbox-delivery-runner')
+                .then(({ kickInboxDeliveryRunner }) => kickInboxDeliveryRunner())
+                .catch((err) => console.error('[Inbox Delivery] kick failed:', err));
+            }
+            return { status: r.delivery ? 202 : 200, body: r };
+          },
+        });
+        return res.status(result.status).json(result.body);
+      } catch (err) {
+        // toApiError maps the lib's string-coded errors (incl. cf_send_failed ->
+        // 502 with the real CF reason in detail.upstream) to the envelope.
+        // Idempotency 409s (idempotency_conflict / idempotency_in_progress) are
+        // ApiError instances and pass through verbatim.
+        if (err instanceof ApiError && err.code === 'idempotency_conflict') {
+          await auditFn({
             user: req.user,
             req,
-            siteId: Number(id),
-            action: r.delivery ? 'inbox.delivery.accepted' : 'inbox.send',
-            targetType: 'inbox_thread',
-            targetId: r.threadId ?? r.messageId ?? null,
-            metadata: {
-              subject: parsed.subject,
-              recipients: parsed.to,
-              deliveryUid: r.delivery?.uid ?? null,
-            },
+            siteId,
+            action: 'inbox.idempotency.conflict',
+            targetType: 'site',
+            targetId: siteId,
+            metadata: { verb: 'inbox.send', key: (err.detail as Record<string, unknown>)?.key },
           });
-          if (r.delivery) {
-            void import('@/lib/inbox-delivery-runner')
-              .then(({ kickInboxDeliveryRunner }) => kickInboxDeliveryRunner())
-              .catch((err) => console.error('[Inbox Delivery] kick failed:', err));
-          }
-          return { status: r.delivery ? 202 : 200, body: r };
-        },
-      });
-      return res.status(result.status).json(result.body);
-    } catch (err) {
-      // toApiError maps the lib's string-coded errors (incl. cf_send_failed ->
-      // 502 with the real CF reason in detail.upstream) to the envelope.
-      // Idempotency 409s (idempotency_conflict / idempotency_in_progress) are
-      // ApiError instances and pass through verbatim.
-      if (err instanceof ApiError && err.code === 'idempotency_conflict') {
-        await logAudit({
-          user: req.user,
-          req,
-          siteId: Number(id),
-          action: 'inbox.idempotency.conflict',
-          targetType: 'site',
-          targetId: Number(id),
-          metadata: { verb: 'inbox.send', key: (err.detail as Record<string, unknown>)?.key },
+        }
+        return sendApiError(res, err, {
+          logLabel: 'inbox send',
+          logContext: { site: id, operator: req.user.email },
         });
       }
-      return sendApiError(res, err, {
-        logLabel: 'inbox send',
-        logContext: { site: id, operator: req.user.email },
-      });
-    }
-  },
-  {
-    fallbackCode: 'internal',
-    logLabel: 'inbox send',
-    logContext: (req) => ({ site: req.query.id, operator: req.user?.email }),
-  },
-);
+    },
+    {
+      fallbackCode: 'internal',
+      logLabel: 'inbox send',
+      logContext: (req) => ({ site: req.query.id, operator: req.user?.email }),
+    },
+  );
+}
 
-const routeHandler = withAuthOrToken(handler, {
+export const handler = createInboxSendHandler();
+
+export const routeHandler = withAuthOrToken(handler, {
   requiredScope: { POST: 'send' },
   requireFeature: 'unified_inbox',
 });

@@ -3,6 +3,7 @@ import { allMethods } from '@/server/next-shim';
 
 import { withAuthOrToken } from '@/lib/withAuthOrToken';
 import { db } from '@/lib/db';
+import { siteInRequestOrg } from '@/lib/db/tenant';
 import { buildCampaignUrl } from '@/lib/campaigns';
 import { campaigns } from '@/db/schema';
 import { eq, and } from 'drizzle-orm';
@@ -12,6 +13,9 @@ const routeHandler = withAuthOrToken(
     const siteId = Number(req.query.id);
     const campaignId = Number(req.query.campaignId);
     if (isNaN(siteId) || isNaN(campaignId)) return res.status(400).json({ error: 'Invalid id' });
+    if (!(await siteInRequestOrg(req, siteId))) {
+      return res.status(404).json({ error: 'Site not found' });
+    }
 
     const [campaign] = await db
       .select()
@@ -58,7 +62,7 @@ const routeHandler = withAuthOrToken(
         const [result] = await db
           .update(campaigns)
           .set(patch)
-          .where(eq(campaigns.id, campaignId))
+          .where(and(eq(campaigns.id, campaignId), eq(campaigns.siteId, siteId)))
           .returning();
         updated = result;
       }
@@ -81,7 +85,9 @@ const routeHandler = withAuthOrToken(
     }
 
     if (req.method === 'DELETE') {
-      await db.delete(campaigns).where(eq(campaigns.id, campaignId));
+      await db
+        .delete(campaigns)
+        .where(and(eq(campaigns.id, campaignId), eq(campaigns.siteId, siteId)));
       return res.status(200).json({ ok: true });
     }
 

@@ -29,7 +29,7 @@ export async function replayDelivery(deliveryId: number): Promise<DeliveryRow | 
   const [updated] = await db
     .update(eventDeliveries)
     .set(rearmValues())
-    .where(eq(eventDeliveries.id, delivery.id))
+    .where(and(eq(eventDeliveries.id, delivery.id), eq(eventDeliveries.status, delivery.status)))
     .returning();
   return updated ?? null;
 }
@@ -60,7 +60,7 @@ export async function replayEventToEndpoint(
     const [updated] = await db
       .update(eventDeliveries)
       .set(rearmValues())
-      .where(eq(eventDeliveries.id, existing.id))
+      .where(and(eq(eventDeliveries.id, existing.id), eq(eventDeliveries.status, existing.status)))
       .returning();
     return updated ?? null;
   }

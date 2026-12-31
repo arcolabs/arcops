@@ -140,7 +140,9 @@ function thenable<T>(run: () => T) {
 
 function makeQueryDb(): any {
   const handle: any = {
-    execute: async () => [{ id: state.thread.id, status: state.thread.status }],
+    execute: async () => [
+      { id: state.thread.id, status: state.thread.status, org_id: state.site.orgId },
+    ],
     select: (cols?: Record<string, unknown>) => ({
       from: (table: unknown) => {
         let whereExpr: unknown = undefined;

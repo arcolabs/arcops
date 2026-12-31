@@ -12,6 +12,7 @@ import { sql } from 'drizzle-orm';
 import { parseAllowedOrigins } from '@/lib/origin';
 import { buildPollutedReferrerConditionSql } from '@/lib/referrer-filter';
 import { withAuth } from '@/lib/withAuth';
+import { siteInRequestOrg } from '@/lib/db/tenant';
 
 // Attribution health — how trustworthy is this site's Stripe ↔ tracker
 // bridge right now. Operators check revenue numbers daily; if the bridge is
@@ -41,9 +42,9 @@ const routeHandler = withAuth(async function handler(req: any, res: any) {
   }
 
   const { siteId } = req.query;
-  // Org membership for this site is enforced fail-closed by the withAuth
-  // wrapper (extractSiteIdFromRequest + siteInRequestOrg). The legacy
-  // per-user verifySiteAccess gate was retired with sites.user_id.
+  if (!(await siteInRequestOrg(req, Number(siteId)))) {
+    return res.status(404).json({ error: 'Site not found' });
+  }
 
   const windowStart = new Date(Date.now() - WINDOW_DAYS * 24 * 60 * 60 * 1000);
 

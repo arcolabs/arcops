@@ -1,44 +1,58 @@
 import { createFileRoute, Navigate } from '@tanstack/react-router';
 
-import { SiteIntegrationsOverview } from '@/ui/site-dashboard/settings-views';
-import { useWorkspace } from '@/ui/use-session';
+import {
+  pickOAuthCallbackSearch,
+  resolveLegacySiteIntegrationRedirect,
+} from '@/ui/site-dashboard/connect-modal-state';
 
 export const Route = createFileRoute('/_app/w/$workspaceSlug/sites/$id/integrations/')({
   validateSearch: (search: Record<string, unknown>) => ({
     provider: typeof search.provider === 'string' ? search.provider : undefined,
+    ...pickOAuthCallbackSearch(search),
   }),
-  component: SiteIntegrationsLanding,
+  component: SiteIntegrationsRedirect,
 });
 
-function SiteIntegrationsLanding() {
+function SiteIntegrationsRedirect() {
   const { workspaceSlug, id } = Route.useParams();
+  const search = Route.useSearch();
   const siteId = Number(id);
-  const workspace = useWorkspace(true);
 
   if (!Number.isInteger(siteId) || siteId <= 0) {
+    return <Navigate to="/w/$workspaceSlug/overview" params={{ workspaceSlug }} replace />;
+  }
+
+  const oauthSearch = pickOAuthCallbackSearch(search);
+  const redirect = resolveLegacySiteIntegrationRedirect(search.provider);
+
+  if (redirect.kind === 'workspace-notifications') {
     return (
       <Navigate
-        to="/w/$workspaceSlug/sites/$id/$view"
-        params={{ workspaceSlug, id, view: 'overview' }}
+        to="/w/$workspaceSlug/settings/$section"
+        params={{ workspaceSlug, section: 'integrations' }}
         replace
       />
     );
   }
-  if (workspace.status !== 'ready')
-    return <div className="state">Loading product integrations…</div>;
-  if (workspace.workspace.role !== 'owner' && workspace.workspace.role !== 'admin') {
+
+  if (redirect.kind === 'keep-email') {
     return (
-      <div className="arcops-kumo-content">
-        <div className="state">Workspace admin access is required to manage integrations.</div>
-      </div>
+      <Navigate
+        to="/w/$workspaceSlug/sites/$id/integrations/$integration"
+        params={{ workspaceSlug, id, integration: 'email' }}
+        search={{ route: undefined, ...oauthSearch }}
+        replace
+      />
     );
   }
 
   return (
-    <div className="arcops-site-workspace">
-      <div className="arcops-site-view arcops-site-view-integrations">
-        <SiteIntegrationsOverview workspaceId={workspace.workspace.id} siteId={siteId} />
-      </div>
-    </div>
+    <Navigate
+      to="/w/$workspaceSlug/sites/$id/$view"
+      params={{ workspaceSlug, id, view: redirect.view }}
+      search={Object.keys(oauthSearch).length > 0 ? oauthSearch : undefined}
+      hash={redirect.hash}
+      replace
+    />
   );
 }

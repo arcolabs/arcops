@@ -48,6 +48,7 @@ import {
   type WorkspaceAgentOverviewRuntime,
 } from '@/ui/query-options';
 import { apiFetch } from '@/ui/query-request';
+import { isCloudOrigin, resolveRuntimeOrigin } from '@/ui/runtime-origin';
 import { SiteMark } from '@/ui/site-mark';
 import { useSession } from '@/ui/use-session';
 import { SettingsDialog } from '@/ui/workspace-settings';
@@ -161,11 +162,9 @@ export function AgentsView({
   const workspaceMembers = overview?.members ?? [];
   const onlineRuntimes = useMemo(() => runtimes.filter((r) => r.online), [runtimes]);
 
-  const [apiOrigin, setApiOrigin] = useState<string>('');
+  const [apiOrigin, setApiOrigin] = useState<string>(() => resolveRuntimeOrigin());
   useEffect(() => {
-    if (typeof window !== 'undefined' && window.location?.origin) {
-      setApiOrigin(window.location.origin);
-    }
+    setApiOrigin(resolveRuntimeOrigin());
   }, []);
 
   // Coding Agent tab state (plaintext keys stay strictly in React state, never localStorage)
@@ -552,7 +551,9 @@ export function AgentsView({
     }, 1800);
   };
 
-  const resolvedApiOrigin = apiOrigin || 'https://arcops.cc';
+  const resolvedApiOrigin = apiOrigin || resolveRuntimeOrigin();
+  const isCloudInstance = isCloudOrigin(resolvedApiOrigin);
+  const daemonApiFlag = isCloudInstance ? '' : ` --api ${resolvedApiOrigin}`;
   const tokenPlaceholder = createdDaemonKey?.key ?? '<paste-agent-runtime-key>';
   const tokenFilePath =
     resolvedDaemonSiteId > 0
@@ -563,24 +564,22 @@ export function AgentsView({
     'mkdir -p ~/.arcops && chmod 700 ~/.arcops',
     `printf '{"token":"%s","api":"%s"}\\n' '${tokenPlaceholder}' '${resolvedApiOrigin}' > ${tokenFilePath}`,
     `chmod 600 ${tokenFilePath}`,
-    `arcops daemon --token-file ${tokenFilePath}`,
+    `arcops daemon --token-file ${tokenFilePath}${daemonApiFlag}`,
   ].join('\n');
 
   const daemonDiagCommands = [
     `# Run with a read-only customer diagnostic command (--diag-cmd)`,
-    `arcops daemon --token-file ${tokenFilePath} --diag-cmd "/path/to/diag-readonly.sh"`,
+    `arcops daemon --token-file ${tokenFilePath}${daemonApiFlag} --diag-cmd "/path/to/diag-readonly.sh"`,
     '',
     `# Optional systemd user unit (~/.config/systemd/user/arcops-daemon.service)`,
     `[Service]`,
-    `ExecStart=/usr/bin/env arcops daemon --token-file ${tokenFilePath.replace(/^~\//, '%h/')}`,
+    `ExecStart=/usr/bin/env arcops daemon --token-file ${tokenFilePath.replace(/^~\//, '%h/')}${daemonApiFlag}`,
     `Restart=always`,
   ].join('\n');
 
   const codingCliCommands = [
     'npm install -g @arcolab/arcops',
-    apiOrigin && apiOrigin !== 'https://arcops.cc'
-      ? `arcops auth login --token ${createdCodingKey?.key ?? '<your-api-key>'} --api ${apiOrigin}`
-      : `arcops auth login --token ${createdCodingKey?.key ?? '<your-api-key>'}`,
+    `arcops auth login --token ${createdCodingKey?.key ?? '<your-api-key>'} --api ${resolvedApiOrigin}`,
     'npx skills add arcolabs/arcops --skill arcops -g',
   ].join('\n');
 
@@ -602,8 +601,7 @@ export function AgentsView({
     `printf '{"token":"%s","api":"%s"}\\n' '${workerTokenPlaceholder}' '${resolvedApiOrigin}' > ~/.arcops/daemon.json`,
     'chmod 600 ~/.arcops/daemon.json',
   ].join('\n');
-  const codingWorkerStep2Command =
-    'arcops daemon --token-file ~/.arcops/daemon.json --coding --repo <domain>=/path/to/repo';
+  const codingWorkerStep2Command = `arcops daemon --token-file ~/.arcops/daemon.json${daemonApiFlag} --coding --repo <domain>=/path/to/repo`;
 
   const newlyConnectedWorkers = useMemo(() => {
     const codingOnline = onlineRuntimes.filter(

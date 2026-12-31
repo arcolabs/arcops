@@ -12,6 +12,7 @@ import { emailV2Enabled } from '@/lib/email-integrations/contracts';
 import { publish } from '@/lib/inbox-bus';
 import { deliverQueuedInboxMessage, getUnreadCount, type InboxDeliveryStatus } from '@/lib/inbox';
 import { deliverQueuedTelegramMessage } from '@/lib/telegram/delivery';
+import { deliverQueuedDiscordMessage } from '@/lib/discord/delivery';
 import { EmailSendError, type InboxDeliveryProvider } from '@/lib/integrations/types';
 import type { EmailRecipientSummary } from '@/lib/integrations/types';
 import { decideInboxDeliveryFailure } from '@/lib/inbox-delivery-policy';
@@ -536,15 +537,24 @@ async function deliverOne(row: ClaimedDelivery): Promise<InboxDeliveryStatus> {
             headers: headersFrom(row.headers_json),
             beforeProviderSend,
           })
-        : await deliverQueuedInboxMessage({
-            siteId: row.site_id,
-            messageId: row.message_id,
-            provider: row.provider,
-            providerBindingKey: row.provider_binding_key,
-            deliveryUid: row.delivery_uid,
-            headers: headersFrom(row.headers_json),
-            beforeProviderSend,
-          });
+        : row.provider === 'discord'
+          ? await deliverQueuedDiscordMessage({
+              siteId: row.site_id,
+              messageId: row.message_id,
+              providerBindingKey: row.provider_binding_key,
+              deliveryUid: row.delivery_uid,
+              headers: headersFrom(row.headers_json),
+              beforeProviderSend,
+            })
+          : await deliverQueuedInboxMessage({
+              siteId: row.site_id,
+              messageId: row.message_id,
+              provider: row.provider,
+              providerBindingKey: row.provider_binding_key,
+              deliveryUid: row.delivery_uid,
+              headers: headersFrom(row.headers_json),
+              beforeProviderSend,
+            });
     if (await finalizeSent(row, result.providerMessageId, result)) {
       if (result.providerEventStatus === 'bounced') {
         await reopenThreadAfterTerminal(row);

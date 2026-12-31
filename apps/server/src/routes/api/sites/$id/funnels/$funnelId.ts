@@ -3,6 +3,7 @@ import { allMethods } from '@/server/next-shim';
 
 import { withAuthOrToken } from '@/lib/withAuthOrToken';
 import { db } from '@/lib/db';
+import { siteInRequestOrg } from '@/lib/db/tenant';
 import { parseDateRange } from '@/lib/analytics';
 import { normalizeSteps, computeFunnel } from '@/lib/funnels';
 import { funnels } from '@/db/schema';
@@ -13,6 +14,9 @@ const routeHandler = withAuthOrToken(
     const siteId = Number(req.query.id);
     const funnelId = Number(req.query.funnelId);
     if (isNaN(siteId) || isNaN(funnelId)) return res.status(400).json({ error: 'Invalid id' });
+    if (!(await siteInRequestOrg(req, siteId))) {
+      return res.status(404).json({ error: 'Site not found' });
+    }
 
     const [funnel] = await db
       .select()
@@ -68,7 +72,7 @@ const routeHandler = withAuthOrToken(
         const [result] = await db
           .update(funnels)
           .set(patch)
-          .where(eq(funnels.id, funnelId))
+          .where(and(eq(funnels.id, funnelId), eq(funnels.siteId, siteId)))
           .returning();
         updated = result;
       }
@@ -78,7 +82,7 @@ const routeHandler = withAuthOrToken(
     }
 
     if (req.method === 'DELETE') {
-      await db.delete(funnels).where(eq(funnels.id, funnelId));
+      await db.delete(funnels).where(and(eq(funnels.id, funnelId), eq(funnels.siteId, siteId)));
       return res.status(200).json({ ok: true });
     }
 

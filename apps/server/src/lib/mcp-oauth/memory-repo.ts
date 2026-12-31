@@ -16,6 +16,17 @@ export function createInMemoryMcpOAuthRepository(): McpOAuthRepository {
 
   return {
     async createClient(client: McpOAuthClientRecord): Promise<McpOAuthClientRecord> {
+      if (client.tokenEndpointAuthMethod === 'none') {
+        const existing = clients.get(client.clientId);
+        if (existing) {
+          return {
+            ...existing,
+            redirectUris: [...existing.redirectUris],
+            grantTypes: [...existing.grantTypes],
+            responseTypes: [...existing.responseTypes],
+          };
+        }
+      }
       const record: McpOAuthClientRecord = {
         ...client,
         id: client.id ?? randomUUID(),

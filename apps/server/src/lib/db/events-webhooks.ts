@@ -152,7 +152,7 @@ export async function createTestPingDelivery(
     .returning({ id: outboundEvents.id, eventUid: outboundEvents.eventUid });
   const [delivery] = await ctx.db
     .insert(eventDeliveries)
-    .values({ eventId: event.id, endpointId: ep.id, status: 'pending', nextAttemptAt: new Date() })
+    .values({ eventId: event.id, endpointId: ep.id, status: 'pending', nextAttemptAt: sql`now()` })
     .returning({ id: eventDeliveries.id });
   return { eventUid: event.eventUid, deliveryId: delivery.id };
 }

@@ -48,7 +48,12 @@ const routeHandler = withAuth(async function handler(req, res) {
   const siteId = Number(req.query.id);
   if (isNaN(siteId)) return res.status(400).json({ error: 'Invalid site id' });
 
-  const [site] = await db.execute(sql`SELECT * FROM sites WHERE id = ${siteId}`);
+  const orgId = req.org?.orgId;
+  if (!orgId) return res.status(401).json({ error: 'Workspace is not resolved' });
+
+  const [site] = await db.execute(
+    sql`SELECT * FROM sites WHERE id = ${siteId} AND org_id = ${orgId}`,
+  );
   if (!site) return res.status(404).json({ error: 'Site not found' });
 
   const apiKey = decrypt(

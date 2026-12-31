@@ -411,6 +411,13 @@ function normalizeDeps(fetchOrDeps: typeof fetch | AuthEmailDeps = fetch): Requi
   };
 }
 
+export function resolveAuthEmailFrom(): string {
+  return (
+    process.env.AUTH_EMAIL_FROM ??
+    (isSelfHostedMode() ? 'Arcops <noreply@localhost>' : 'Arcops <auth@arcops.cc>')
+  );
+}
+
 async function deliverAuthEmail(args: {
   email: string;
   subject: string;
@@ -422,9 +429,7 @@ async function deliverAuthEmail(args: {
   deps: Required<AuthEmailDeps>;
 }): Promise<void> {
   const transport = resolveAuthEmailTransport();
-  const from =
-    process.env.AUTH_EMAIL_FROM ??
-    (isSelfHostedMode() ? 'Arcops <noreply@localhost>' : 'Arcops <auth@arcops.cc>');
+  const from = resolveAuthEmailFrom();
 
   if (transport === 'resend') {
     const resendApiKey = process.env.RESEND_API_KEY!;

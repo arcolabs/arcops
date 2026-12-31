@@ -1,9 +1,9 @@
 import { betterAuth, type BetterAuthOptions } from 'better-auth';
-import { createAuthMiddleware } from 'better-auth/api';
+import { APIError, createAuthMiddleware } from 'better-auth/api';
 import { drizzleAdapter } from '@better-auth/drizzle-adapter';
 import { emailOTP, organization } from 'better-auth/plugins';
 import { apiKey } from '@better-auth/api-key';
-import { and, asc, eq, inArray } from 'drizzle-orm';
+import { and, asc, eq, inArray, sql } from 'drizzle-orm';
 import { db } from '@/lib/db';
 import * as schema from '@/db/schema';
 import { legacyUserMap } from '@/db/schema';
@@ -18,8 +18,10 @@ import {
 } from '@/lib/invite-oauth-shim';
 import { INVITE_REGISTER_PATH } from '@/lib/invite-register-path';
 import { sendAuthVerificationCode, sendOrganizationInvitation } from '@/lib/auth-email';
+import { assertAllowedNewUserEmail, assertAllowedOtpEmail } from '@/lib/disposable-email';
 import {
   AUTH_FRESH_SESSION_SECONDS,
+  evaluateOrganizationSlugMutation,
   isBootstrapFirstAdminUser,
   isSelfHostedMode,
   resolveCrossSubDomainCookiePolicy,
@@ -85,6 +87,15 @@ async function hasExistingUsers(): Promise<boolean> {
   return rows.length > 0;
 }
 
+async function hasExistingUserByEmail(normalizedEmail: string): Promise<boolean> {
+  const rows = await db
+    .select({ id: schema.user.id })
+    .from(schema.user)
+    .where(sql`lower(${schema.user.email}) = ${normalizedEmail}`)
+    .limit(1);
+  return rows.length > 0;
+}
+
 async function isFirstSelfHostedUser(userId: string): Promise<boolean> {
   if (!isSelfHostedMode()) return false;
   const rows = await db
@@ -117,6 +128,28 @@ async function isInviteOnlyActive(): Promise<boolean> {
   });
 }
 
+export function enforceOrganizationSlugMutation(
+  action: 'create' | 'update',
+  slug: unknown,
+  options: {
+    currentSlug?: string | null;
+    env?: Record<string, string | undefined>;
+  } = {},
+): void {
+  const verdict = evaluateOrganizationSlugMutation({
+    action,
+    slug,
+    currentSlug: options.currentSlug,
+    env: options.env,
+  });
+  if (!verdict.allowed) {
+    throw new APIError(verdict.code === 'INVALID_ORG_SLUG' ? 'BAD_REQUEST' : 'FORBIDDEN', {
+      code: verdict.code,
+      message: verdict.message,
+    });
+  }
+}
+
 function createAuth() {
   const selfHosted = isSelfHostedMode();
   const baseURL =
@@ -128,6 +161,12 @@ function createAuth() {
   });
 
   const bootstrapAwareBeforeMiddleware = createAuthMiddleware(async (ctx) => {
+    if (
+      (ctx.path === '/email-otp/send-verification-otp' || ctx.path === '/sign-in/email-otp') &&
+      typeof ctx.body?.email === 'string'
+    ) {
+      await assertAllowedOtpEmail(ctx.body.email, hasExistingUserByEmail);
+    }
     if (!(await isInviteOnlyActive())) return;
     await (inviteSignupBeforeMiddleware as (c: typeof ctx) => Promise<unknown>)(ctx);
   });
@@ -157,6 +196,10 @@ function createAuth() {
       ...inviteOAuthShimDatabaseHooks?.user,
       create: {
         ...inviteOAuthShimDatabaseHooks?.user?.create,
+        before: async (user, ctx) => {
+          assertAllowedNewUserEmail(user.email);
+          return inviteOAuthShimDatabaseHooks?.user?.create?.before?.(user, ctx);
+        },
         after: async (user, ctx) => {
           if (await isFirstSelfHostedUser(user.id)) {
             markBootstrapUser(user.id);
@@ -200,6 +243,7 @@ function createAuth() {
         allowedAttempts: 5,
         rateLimit: { window: 60, max: 3 },
         sendVerificationOTP: async ({ email, otp, type }) => {
+          await assertAllowedOtpEmail(email, hasExistingUserByEmail);
           if (type !== 'sign-in') return;
           await sendAuthVerificationCode({ email, otp, expiresInMinutes: 10 });
         },
@@ -221,6 +265,20 @@ function createAuth() {
           });
         },
         organizationHooks: {
+          beforeCreateOrganization: async ({ organization }) => {
+            enforceOrganizationSlugMutation('create', organization.slug);
+          },
+          beforeUpdateOrganization: async ({ organization, member }) => {
+            if (organization.slug === undefined) return;
+            const rows = await db
+              .select({ slug: schema.organization.slug })
+              .from(schema.organization)
+              .where(eq(schema.organization.id, member.organizationId))
+              .limit(1);
+            enforceOrganizationSlugMutation('update', organization.slug, {
+              currentSlug: rows[0]?.slug ?? null,
+            });
+          },
           afterRemoveMember: async ({ member, organization }) => {
             await revokeMemberPersonalRuntimeKeys(organization.id, member.userId);
           },

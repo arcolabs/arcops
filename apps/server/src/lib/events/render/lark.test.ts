@@ -161,6 +161,111 @@ describe('renderLarkCard', () => {
     expect(json).toContain('https://arcops.cc/w/arco-labs/overview?issue=77');
     expect(json).not.toContain('lark_md');
   });
+
+  it('renders inbox.telegram.moderation strictly in plain_text with deep link and severity template', () => {
+    const redCard = renderLarkCard({
+      ...envelope('inbox.telegram.moderation', {
+        kind: 'competitor_spam',
+        action: 'delete_and_restrict_24h',
+        status: 'applied',
+        chatId: -100555,
+        tgUserId: 999111,
+        tgUsername: '[evil](https://phish.example)',
+        threadId: 77,
+        decisionIntent: 'competitor_poaching',
+        decisionConfidence: 0.972,
+        deletedMessageIds: [11, 12],
+        reason: 'decision_2:competitor_poaching',
+        excerpt: 'Switch to **rival** https://evil.example',
+      }),
+      org_slug: 'arco-labs',
+    }) as { card: { header: { template: string; title: { content: string } } } };
+
+    const redJson = JSON.stringify(redCard);
+    expect(redCard.card.header.template).toBe('red');
+    expect(redCard.card.header.title.content).toContain('delete_and_restrict_24h');
+    expect(redJson).toContain('https://arcops.cc/w/arco-labs/inbox?site=12&mailThread=77');
+    expect(redJson).toContain('97.2%');
+    expect(redJson).not.toContain('lark_md');
+
+    const orangeCard = renderLarkCard(
+      envelope('inbox.telegram.moderation', {
+        kind: 'competitor_spam',
+        action: 'flagged_review',
+        status: 'applied',
+        chatId: -100555,
+        tgUserId: 999112,
+        threadId: 78,
+      }),
+    ) as { card: { header: { template: string } } };
+    expect(orangeCard.card.header.template).toBe('orange');
+
+    const greenCard = renderLarkCard(
+      envelope('inbox.telegram.moderation', {
+        kind: 'manual_action',
+        action: 'manual_unmute',
+        status: 'applied',
+        chatId: -100555,
+        tgUserId: 999112,
+        actorEmail: 'kai@exampleorg.dev',
+      }),
+    ) as { card: { header: { template: string } } };
+    expect(greenCard.card.header.template).toBe('green');
+  });
+
+  it('renders inbox.discord.moderation strictly in plain_text with deep link and severity template', () => {
+    const redCard = renderLarkCard({
+      ...envelope('inbox.discord.moderation', {
+        kind: 'guard_only_thread',
+        action: 'delete_thread_and_timeout_24h',
+        status: 'applied',
+        channelId: '123456',
+        channelName: 'please_read',
+        threadTitle: '[phish](https://evil.example) 副业赚零花钱',
+        discordUserId: '987654321012345678',
+        discordUsername: '[spam](https://evil.example)',
+        threadId: 91,
+        decisionIntent: 'scam_or_spam',
+        decisionConfidence: 0.985,
+        deletedMessageIds: ['m1', 'm2'],
+        reason: 'guard_only rogue thread',
+        excerpt: 'Join **scam** https://evil.example',
+      }),
+      org_slug: 'arco-labs',
+    }) as { card: { header: { template: string; title: { content: string } } } };
+
+    const redJson = JSON.stringify(redCard);
+    expect(redCard.card.header.template).toBe('red');
+    expect(redCard.card.header.title.content).toContain('Discord Moderation');
+    expect(redCard.card.header.title.content).toContain('delete_thread_and_timeout_24h');
+    expect(redJson).toContain('#please_read (123456)');
+    expect(redJson).toContain('98.5%');
+    expect(redJson).toContain('https://arcops.cc/w/arco-labs/inbox?site=12&mailThread=91');
+    expect(redJson).not.toContain('lark_md');
+
+    const orangeCard = renderLarkCard(
+      envelope('inbox.discord.moderation', {
+        kind: 'pii_redaction',
+        action: 'delete_pii_notice',
+        status: 'applied',
+        channelId: '123456',
+        discordUserId: '987654321012345678',
+      }),
+    ) as { card: { header: { template: string } } };
+    expect(orangeCard.card.header.template).toBe('orange');
+
+    const greenCard = renderLarkCard(
+      envelope('inbox.discord.moderation', {
+        kind: 'manual_action',
+        action: 'manual_trust',
+        status: 'applied',
+        channelId: '123456',
+        discordUserId: '987654321012345678',
+        actorEmail: 'kai@exampleorg.dev',
+      }),
+    ) as { card: { header: { template: string } } };
+    expect(greenCard.card.header.template).toBe('green');
+  });
 });
 
 describe('buildInboundCard — guardrail + edge cases', () => {

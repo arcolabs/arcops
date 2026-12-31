@@ -1,3 +1,5 @@
+import { assertSafeTokenTarget } from './config';
+
 // ARCOPS_TIMEOUT_MS is canonical; QUAY_TIMEOUT_MS read as one-version compat.
 const DEFAULT_TIMEOUT_MS = Number(process.env.ARCOPS_TIMEOUT_MS ?? process.env.QUAY_TIMEOUT_MS ?? 30_000);
 
@@ -167,6 +169,7 @@ function handleRedirectResponse(res: Response, url: URL): void {
 }
 
 export async function apiCall<T = unknown>(path: string, opts: Opts): Promise<T> {
+  assertSafeTokenTarget(opts.token, opts.api);
   const url = new URL(path, opts.api);
   if (opts.query) {
     for (const [k, v] of Object.entries(opts.query)) {
@@ -297,6 +300,7 @@ export async function apiGetBytes(
     timeoutMs?: number;
   },
 ): Promise<{ bytes: Uint8Array; contentType: string }> {
+  assertSafeTokenTarget(opts.token, opts.api);
   const url = new URL(path, opts.api);
   if (opts.query) {
     for (const [k, v] of Object.entries(opts.query)) {

@@ -1,6 +1,10 @@
 import { createFileRoute, useNavigate } from '@tanstack/react-router';
 import { useEffect, useRef } from 'react';
 import { type AnalyticsRangeSearch, validateAnalyticsRangeSearch } from '@/ui/analytics-range';
+import {
+  pickOAuthCallbackSearch,
+  type OAuthCallbackSearch,
+} from '@/ui/site-dashboard/connect-modal-state';
 import { positiveIntParam } from '@/ui/site-dashboard/inbox-params';
 import { OverviewView } from '@/ui/site-dashboard/overview-view';
 import {
@@ -13,19 +17,21 @@ import { useWorkspace } from '@/ui/use-session';
 
 type OverviewBillingIntent = 'starter' | 'pro' | 'starter_v2' | 'growth_v2' | 'studio_v2';
 
-type OverviewSearch = AnalyticsRangeSearch & {
-  tab?: PortfolioIssueTab;
-  sort?: PortfolioSortMode;
-  site?: number;
-  issue?: number;
-  approval?: number;
-  provider?: 'bing';
-  billing?: OverviewBillingIntent;
-};
+type OverviewSearch = AnalyticsRangeSearch &
+  OAuthCallbackSearch & {
+    tab?: PortfolioIssueTab;
+    sort?: PortfolioSortMode;
+    site?: number;
+    issue?: number;
+    approval?: number;
+    provider?: 'bing';
+    billing?: OverviewBillingIntent;
+  };
 
 export const Route = createFileRoute('/_app/w/$workspaceSlug/overview')({
   validateSearch: (search: Record<string, unknown>): OverviewSearch => ({
     ...validateAnalyticsRangeSearch(search),
+    ...pickOAuthCallbackSearch(search),
     tab: parseOverviewTab(search.tab),
     sort: parseOverviewSort(search.sort),
     site: positiveIntParam(search.site),

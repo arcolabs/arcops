@@ -45,6 +45,21 @@ export function validateTelegramTimingWindow(debounceSecs: number, maxHoldSecs: 
   }
 }
 
+export function telegramBotConfigVersion(bot: {
+  id: number;
+  updated_at: string;
+  allowed_chat_ids: readonly number[];
+}): string {
+  return JSON.stringify([bot.id, bot.updated_at, bot.allowed_chat_ids]);
+}
+
+export function isTelegramBotPermissionReportCurrent(
+  entry: { version: string; report: { chats: readonly unknown[] } } | undefined,
+  currentVersion: string,
+): boolean {
+  return Boolean(entry && entry.version === currentVersion);
+}
+
 export function telegramBotPrivacyReadyForGroups(
   bot: Pick<TelegramBotPublic, 'can_read_all_group_messages' | 'allowed_chat_ids'>,
 ): {

@@ -1872,6 +1872,7 @@ export type SiteAgentPolicyResponse = {
   policy: {
     stageAutomationJson: unknown;
     enabledWorkflowsJson?: Record<string, unknown> | null;
+    rateLimitsJson?: Record<string, unknown> | null;
   } | null;
 };
 
@@ -2956,11 +2957,252 @@ export type TelegramBotPublic = {
   updated_at: string;
 };
 
+export type TelegramBotPermissionsPayload = {
+  bot_id: number;
+  bot_uid: string;
+  bot_username: string | null;
+  all_ok: boolean;
+  chats: Array<{
+    chat_id: number;
+    status: string | null;
+    can_delete_messages: boolean;
+    can_restrict_members: boolean;
+    ok: boolean;
+    error: string | null;
+  }>;
+};
+
+export type TelegramModerationActionRecord = {
+  id: number;
+  org_id: string;
+  site_id: number;
+  bot_id: number | null;
+  chat_id: number;
+  tg_user_id: number;
+  tg_username: string | null;
+  thread_id: number | null;
+  kind: string;
+  action: string;
+  status: string;
+  deleted_message_ids: number[];
+  notice_message_id: number | null;
+  notice_delete_after: string | null;
+  notice_deleted_at: string | null;
+  decision_intent: string | null;
+  decision_confidence: number | null;
+  reason: string | null;
+  actor_email: string | null;
+  reverted_at: string | null;
+  reverted_by_email: string | null;
+  created_at: string;
+};
+
+export type TelegramModerationOverrideRecord = {
+  id: number;
+  org_id: string;
+  site_id: number;
+  tg_user_id: number;
+  tg_username: string | null;
+  override: 'trusted' | 'blocked';
+  reason: string | null;
+  created_by_email: string | null;
+  created_at: string;
+  updated_at: string;
+};
+
+export type TelegramModerationActionsPayload = {
+  actions: TelegramModerationActionRecord[];
+  overrides: TelegramModerationOverrideRecord[];
+};
+
 export const siteTelegramBotsQueryOptions = (workspaceId: string, siteId: number) =>
   queryOptions({
     queryKey: ['workspace', workspaceId, 'site', siteId, 'telegram', 'bots'] as const,
     queryFn: ({ signal }) =>
       apiFetch<{ bots: TelegramBotPublic[] }>(`/api/sites/${siteId}/telegram/bots`, { signal }),
+    staleTime: 10_000,
+  });
+
+export const siteTelegramModerationQueryOptions = (
+  workspaceId: string,
+  siteId: number,
+  limit = 100,
+) =>
+  queryOptions({
+    queryKey: ['workspace', workspaceId, 'site', siteId, 'telegram', 'moderation', limit] as const,
+    queryFn: ({ signal }) =>
+      apiFetch<TelegramModerationActionsPayload>(
+        `/api/sites/${siteId}/telegram/moderation/actions?limit=${limit}`,
+        { signal },
+      ),
+    staleTime: 10_000,
+  });
+
+export type DiscordBotPublic = {
+  id: number;
+  site_id: number;
+  org_id: string;
+  bot_uid: string;
+  application_id: string | null;
+  bot_username: string | null;
+  guild_id: string;
+  ticket_category_ids: string[];
+  forum_channel_ids: string[];
+  public_channel_ids: string[];
+  guard_only_channel_ids: string[];
+  ticket_panel_channel_id: string | null;
+  staff_role_ids: string[];
+  trusted_role_ids: string[];
+  admin_discord_user_ids: string[];
+  forbidden_terms: string[];
+  auto_thread_on_reply: boolean;
+  debounce_secs: number;
+  max_hold_secs: number;
+  status: 'paused' | 'active' | 'error';
+  last_error: string | null;
+  has_token: boolean;
+  created_at: string;
+  updated_at: string;
+};
+
+export type DiscordGuildChannelsPayload = {
+  bot_id: number;
+  guild_id: string;
+  channels: Array<{
+    id: string;
+    name: string | null;
+    type: number;
+    parent_id: string | null;
+    position: number;
+  }>;
+  roles: Array<{
+    id: string;
+    name: string;
+    permissions: string;
+    position: number;
+    managed: boolean;
+  }>;
+};
+
+export type DiscordBotPermissionsPayload = {
+  bot_id: number;
+  bot_uid: string;
+  bot_username: string | null;
+  guild_id: string;
+  all_ok: boolean;
+  has_administrator: boolean;
+  channels: Array<{
+    channel_id: string;
+    name: string | null;
+    type: number | null;
+    role: string;
+    ok: boolean;
+    permissions_bitfield: string | null;
+    has_administrator: boolean;
+    missing_required: string[];
+    optional_present: string[];
+    error: string | null;
+  }>;
+};
+
+export type DiscordModerationActionRecord = {
+  id: number;
+  org_id: string;
+  site_id: number;
+  bot_id: number | null;
+  guild_id: string;
+  channel_id: string;
+  thread_id_external: string | null;
+  discord_user_id: string;
+  discord_username: string | null;
+  inbox_thread_id: number | null;
+  kind: string;
+  action: string;
+  status: string;
+  deleted_message_ids: string[];
+  notice_channel_id: string | null;
+  notice_message_id: string | null;
+  notice_delete_after: string | null;
+  notice_deleted_at: string | null;
+  decision_intent: string | null;
+  decision_confidence: number | null;
+  reason: string | null;
+  actor_email: string | null;
+  reverted_at: string | null;
+  reverted_by_email: string | null;
+  created_at: string;
+};
+
+export type DiscordModerationOverrideRecord = {
+  id: number;
+  org_id: string;
+  site_id: number;
+  discord_user_id: string;
+  discord_username: string | null;
+  override: 'trusted' | 'blocked';
+  reason: string | null;
+  created_by_email: string | null;
+  created_at: string;
+  updated_at: string;
+};
+
+export type DiscordModerationActionsPayload = {
+  actions: DiscordModerationActionRecord[];
+  overrides: DiscordModerationOverrideRecord[];
+};
+
+export const siteDiscordBotsQueryOptions = (workspaceId: string, siteId: number) =>
+  queryOptions({
+    queryKey: ['workspace', workspaceId, 'site', siteId, 'discord', 'bots'] as const,
+    queryFn: ({ signal }) =>
+      apiFetch<{ bots: DiscordBotPublic[] }>(`/api/sites/${siteId}/discord/bots`, { signal }),
+    staleTime: 10_000,
+  });
+
+export type WebWidgetAdminConfig = {
+  configured: boolean;
+  id: number | null;
+  siteId: number;
+  publicKey: string | null;
+  enabled: boolean;
+  allowedOrigins: string[];
+  resolvedOrigins: string[];
+  theme: {
+    accentColor?: string;
+    appearance?: 'auto' | 'light' | 'dark';
+    position?: 'bottom-right' | 'bottom-left';
+    title?: string | null;
+    greeting?: string | null;
+    hideBranding?: boolean;
+  };
+  requireVerifiedIdentity?: boolean;
+  maxAttachmentBytes: number;
+  secretVersion: number;
+  prevSecretExpiresAt: string | null;
+  embedSnippet: string | null;
+  updatedAt: string | null;
+};
+
+export const siteWebWidgetQueryOptions = (workspaceId: string, siteId: number) =>
+  queryOptions({
+    queryKey: ['workspace', workspaceId, 'site', siteId, 'web-widget'] as const,
+    queryFn: ({ signal }) =>
+      apiFetch<{ widget: WebWidgetAdminConfig }>(`/api/sites/${siteId}/widget`, { signal }),
+    staleTime: 10_000,
+  });
+
+export const siteDiscordModerationQueryOptions = (
+  workspaceId: string,
+  siteId: number,
+  limit = 100,
+) =>
+  queryOptions({
+    queryKey: ['workspace', workspaceId, 'site', siteId, 'discord', 'moderation', limit] as const,
+    queryFn: ({ signal }) =>
+      apiFetch<DiscordModerationActionsPayload>(
+        `/api/sites/${siteId}/discord/moderation/actions?limit=${limit}`,
+        { signal },
+      ),
     staleTime: 10_000,
   });
 

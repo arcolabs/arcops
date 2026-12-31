@@ -3,13 +3,13 @@ import { createFileRoute, Link } from '@tanstack/react-router';
 import { getDocPage } from '@/lib/docs';
 import { brand } from '@/ui/brand';
 import { DocsArticleShell } from '@/ui/docs/docs-article';
+import { resolveRuntimeOrigin } from '@/ui/runtime-origin';
 
-const CONNECTOR_URL = `${brand.url}/api/mcp/connector`;
-const CONNECTOR_PAGE = getDocPage('connector')!;
 const DESCRIPTION =
   'Connect Arcops to Claude, ChatGPT, Codex, Antigravity, or Cursor using OAuth 2.1 to inspect traffic, multi-engine search health, verified Stripe revenue, and customer support drafts.';
 
 export const Route = createFileRoute('/docs/connector')({
+  loader: () => ({ origin: resolveRuntimeOrigin() }),
   head: () => ({
     meta: [
       { title: 'Arcops MCP Connector Documentation | Arcops' },
@@ -21,12 +21,17 @@ export const Route = createFileRoute('/docs/connector')({
 });
 
 function ConnectorDocsPage() {
+  const { origin } = Route.useLoaderData();
+  const connectorOrigin = origin || resolveRuntimeOrigin();
+  const connectorUrl = `${connectorOrigin}/api/mcp/connector`;
+  const connectorPage = getDocPage('connector', connectorOrigin)!;
+
   return (
-    <DocsArticleShell page={CONNECTOR_PAGE}>
+    <DocsArticleShell page={connectorPage}>
       <div className="docs-endpoint-bar">
         <div>
           <span className="docs-endpoint-label">Endpoint</span>
-          <code>{CONNECTOR_URL}</code>
+          <code>{connectorUrl}</code>
         </div>
       </div>
 
@@ -131,7 +136,7 @@ function ConnectorDocsPage() {
       <ul>
         <li>
           <strong>Claude</strong>: open Connectors or Plugins, add a custom connector pointing to{' '}
-          <code>{CONNECTOR_URL}</code>, sign in to Arcops, select your workspace, and choose Allow.
+          <code>{connectorUrl}</code>, sign in to Arcops, select your workspace, and choose Allow.
         </li>
         <li>
           <strong>ChatGPT and Codex</strong>: open the plugin directory, connect Arcops, sign in to
@@ -139,12 +144,12 @@ function ConnectorDocsPage() {
         </li>
         <li>
           <strong>Google Antigravity</strong>: install the Arcops plugin or configure{' '}
-          <code>{CONNECTOR_URL}</code>, complete OAuth sign-in in the browser window, and choose
+          <code>{connectorUrl}</code>, complete OAuth sign-in in the browser window, and choose
           Allow.
         </li>
         <li>
-          <strong>Cursor</strong>: add the Arcops MCP plugin pointing to{' '}
-          <code>{CONNECTOR_URL}</code>, sign in to Arcops, and approve the callback to Cursor.
+          <strong>Cursor</strong>: add the Arcops MCP plugin pointing to <code>{connectorUrl}</code>
+          , sign in to Arcops, and approve the callback to Cursor.
         </li>
       </ul>
 

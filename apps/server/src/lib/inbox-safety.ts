@@ -1,4 +1,4 @@
-export type InboxChannel = 'email' | 'telegram';
+export type InboxChannel = 'email' | 'telegram' | 'discord' | 'web_widget';
 export type InboxVisibility = 'private' | 'public_group';
 
 export interface CheckInboxOutboundSafetyInput {
@@ -53,7 +53,7 @@ const LOCAL_PATH_PATTERNS: readonly RegExp[] = [
 const INTERNAL_CHANNEL_RE = /\bchannel\s*#\d+/i;
 
 const INTERNAL_SQL_TABLE_RE =
-  /\b(?:payment_orders|inbox_threads|inbox_messages|inbox_drafts|inbox_outbound_deliveries|telegram_bots|telegram_inbound_buffers|telegram_updates_seen|provider_accounts|credit_transactions|workspace_feature_grants|platform_product_entitlements|api_tokens)\b/i;
+  /\b(?:payment_orders|inbox_threads|inbox_messages|inbox_drafts|inbox_outbound_deliveries|telegram_bots|telegram_inbound_buffers|telegram_updates_seen|discord_bots|discord_inbound_buffers|discord_messages_seen|discord_customer_links|discord_moderation_actions|discord_moderation_overrides|provider_accounts|credit_transactions|workspace_feature_grants|platform_product_entitlements|api_tokens)\b/i;
 
 const INTERNAL_NOTES_PATTERNS: readonly RegExp[] = [
   /(?:^|\r?\n)[ \t]*---+(?:[ \t]*\r?\n(?:[ \t]*\r?\n)*[ \t]*|[ \t]+)(?:\*{0,2}|#{1,3}[ \t]+)(?:Notes?|Internal[ \t]+notes?|Review[ \t]+notes?|Operator[ \t]+notes?|Admin[ \t]+notes?|Agent[ \t]+notes?|Investigation(?:[ \t]+summary)?|Draft[ \t]+notes?)\*{0,2}[ \t]*[:—-]/i,

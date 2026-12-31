@@ -21,6 +21,7 @@ import {
 import { DashboardError } from '@/ui/dashboard';
 import { formatCompactCount, formatCount, formatMoneyCard, formatMoneyCents } from '@/ui/format';
 import {
+  siteWebWidgetQueryOptions,
   workspaceIssuesQueryOptions,
   workspacePortfolioOverviewQueryOptions,
   type OpsIssueDto,
@@ -366,9 +367,21 @@ export function OverviewView({
 
   const kpis = summarizePortfolioKpis(portfolioQuery.data?.summary, sortedProducts);
 
+  const singleWebWidgetQuery = useQuery({
+    ...siteWebWidgetQueryOptions(workspaceId, singleProduct?.id ?? 0),
+    enabled: Boolean(workspaceId && singleProduct && singleProduct.id > 0),
+    retry: false,
+  });
+  const singleWebWidgetEnabled = Boolean(singleWebWidgetQuery.data?.widget?.enabled);
+
   const singleSetup = useMemo(
-    () => (singleProduct ? deriveSingleProductSetupSteps(singleProduct) : null),
-    [singleProduct],
+    () =>
+      singleProduct
+        ? deriveSingleProductSetupSteps(singleProduct, {
+            webWidgetEnabled: singleWebWidgetEnabled,
+          })
+        : null,
+    [singleProduct, singleWebWidgetEnabled],
   );
 
   const selectedIssueObj: OpsIssueDto | null = useMemo(() => {
@@ -451,6 +464,20 @@ export function OverviewView({
               onClick={() => route.onOpenConnectAppsModal?.('telegram', productId)}
             >
               Telegram
+            </button>
+            <button
+              type="button"
+              className="arcops-overview-link-btn"
+              onClick={() => route.onOpenConnectAppsModal?.('discord', productId)}
+            >
+              Discord
+            </button>
+            <button
+              type="button"
+              className="arcops-overview-link-btn"
+              onClick={() => route.onOpenConnectAppsModal?.('web-widget', productId)}
+            >
+              Web Widget
             </button>
             <button
               type="button"

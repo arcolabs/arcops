@@ -255,6 +255,12 @@ export async function getPreviewArchive(
   }
 }
 
+export async function deleteObject(storageKey: string): Promise<void> {
+  const b = process.env.R2_BUCKET_NAME;
+  if (!b || !storageKey) return;
+  await r2.send(new DeleteObjectCommand({ Bucket: b, Key: storageKey }));
+}
+
 // Kept as the building block for future thread/message delete APIs.
 // Nightly orphan sweep lives in inbox-orphan-sweep.ts.
 export async function deleteAttachmentsByMessage(siteId: number, messageId: number): Promise<void> {

@@ -20,6 +20,7 @@ import {
   type InboxVisibility,
 } from '@/lib/inbox-safety';
 import { resolveSiteForbiddenTerms } from '@/lib/facts';
+import { resolveHumanApproverEmail } from '@/lib/inbox-decision-policy';
 import { resolveTelegramThreadSafetyContext } from '@/lib/telegram/safety-context';
 import { withAuthOrToken } from '@/lib/withAuthOrToken';
 
@@ -32,23 +33,23 @@ export function createDraftApproveHandler(
     verifySiteAccess?: (req: any, res: any, siteId: number) => Promise<string | undefined>;
   } = {},
 ) {
-  const db = deps.db ?? systemDb;
-  const auditFn = deps.logAuditFn ?? logAudit;
-  const replyFn = deps.sendReplyFn ?? sendReply;
-  const idempotentFn = deps.runIdempotentFn ?? runIdempotent;
-  const verifySite =
-    deps.verifySiteAccess ??
-    (async (req: any, res: any, siteId: number) => {
-      let orgId: string | undefined;
-      await withTenant(req, res, async (tdb) => {
-        await tdb.assertSiteInOrg(siteId);
-        orgId = tdb.orgId;
-      });
-      return orgId;
-    });
-
   return withApiErrorBoundary(
     async function handler(req: any, res: any) {
+      const db = deps.db ?? systemDb;
+      const auditFn = deps.logAuditFn ?? logAudit;
+      const replyFn = deps.sendReplyFn ?? sendReply;
+      const idempotentFn = deps.runIdempotentFn ?? runIdempotent;
+      const verifySite =
+        deps.verifySiteAccess ??
+        (async (r: any, response: any, targetSiteId: number) => {
+          let orgId: string | undefined;
+          await withTenant(r, response, async (tdb) => {
+            await tdb.assertSiteInOrg(targetSiteId);
+            orgId = tdb.orgId;
+          });
+          return orgId;
+        });
+
       if (req.method !== 'POST') {
         res.setHeader('Allow', 'POST');
         return sendApiError(
@@ -78,6 +79,19 @@ export function createDraftApproveHandler(
 
       const orgId = await verifySite(req, res, siteId);
       if (!orgId) return;
+
+      const operatorEmail = resolveHumanApproverEmail(req);
+      if (!operatorEmail) {
+        return sendApiError(
+          res,
+          new ApiError({
+            code: 'human_approval_required',
+            httpStatus: 403,
+            message:
+              'Draft approval requires an authenticated human browser session; API keys cannot approve drafts.',
+          }),
+        );
+      }
 
       const [site] = await db
         .select({ id: sites.id, domain: sites.domain, orgId: sites.orgId })
@@ -206,7 +220,6 @@ export function createDraftApproveHandler(
       }
 
       const now = new Date();
-      const operatorEmail: string = req.user.email;
 
       if (!sendNow) {
         const [updated] = await db

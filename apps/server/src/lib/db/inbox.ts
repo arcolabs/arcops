@@ -44,7 +44,7 @@ export async function inboxQueue(
   opts: {
     siteId?: number;
     siteIds?: number[];
-    channel?: 'all' | 'email' | 'telegram';
+    channel?: 'all' | 'email' | 'telegram' | 'discord' | 'web_widget';
     status?: 'open' | 'waiting' | 'snoozed' | 'closed' | 'spam' | 'all';
     unread?: boolean;
     search?: string;
@@ -83,6 +83,8 @@ export async function inboxQueue(
     ? sql`AND (
         it.subject ILIKE ${`%${opts.search}%`}
         OR it.tg_username ILIKE ${`%${opts.search}%`}
+        OR it.external_sender_handle ILIKE ${`%${opts.search}%`}
+        OR it.external_user_id ILIKE ${`%${opts.search}%`}
         OR it.participant_emails_json::text ILIKE ${`%${opts.search}%`}
         OR EXISTS (
           SELECT 1
@@ -108,10 +110,15 @@ export async function inboxQueue(
     site_name: string;
     site_domain: string;
     site_logo_url: string | null;
-    channel: 'email' | 'telegram';
+    channel: 'email' | 'telegram' | 'discord' | 'web_widget';
     visibility: 'private' | 'public_group';
     tg_username: string | null;
     human_takeover_until: Date | null;
+    conversation_key: string | null;
+    external_sender_id: string | null;
+    external_sender_handle: string | null;
+    external_user_id: string | null;
+    channel_context_json: Record<string, unknown> | null;
     subject: string | null;
     participant_emails: unknown;
     status: string;
@@ -157,6 +164,11 @@ export async function inboxQueue(
       it.visibility,
       it.tg_username,
       it.human_takeover_until,
+      it.conversation_key,
+      it.external_sender_id,
+      it.external_sender_handle,
+      it.external_user_id,
+      it.channel_context_json,
       it.subject,
       it.participant_emails_json AS participant_emails,
       it.status,
@@ -209,9 +221,12 @@ export async function inboxQueue(
         (ARRAY_AGG(im.from_name ORDER BY im.received_at DESC, im.id DESC)
           FILTER (WHERE im.direction = 'inbound'))[1] AS contact_name,
         BOOL_OR(
-          im.attachments_json IS NOT NULL
-          AND JSONB_TYPEOF(im.attachments_json) = 'array'
-          AND JSONB_ARRAY_LENGTH(im.attachments_json) > 0
+          (im.attachments_json IS NOT NULL
+            AND JSONB_TYPEOF(im.attachments_json) = 'array'
+            AND JSONB_ARRAY_LENGTH(im.attachments_json) > 0)
+          OR (im.channel_meta_json IS NOT NULL
+            AND JSONB_TYPEOF(im.channel_meta_json->'tg_attachments') = 'array'
+            AND JSONB_ARRAY_LENGTH(im.channel_meta_json->'tg_attachments') > 0)
         ) AS has_attachments
       FROM inbox_messages im
       WHERE im.thread_id = it.id

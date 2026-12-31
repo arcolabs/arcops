@@ -3,7 +3,8 @@ import { allMethods } from '@/server/next-shim';
 
 import { withAuthOrToken } from '@/lib/withAuthOrToken';
 import { db } from '@/lib/db';
-import { sites, inboxThreads, inboxDrafts } from '@/db/schema';
+import { siteInRequestOrg } from '@/lib/db/tenant';
+import { inboxThreads, inboxDrafts } from '@/db/schema';
 import { eq, and, isNull } from 'drizzle-orm';
 import { logAudit } from '@/lib/audit';
 import {
@@ -25,8 +26,7 @@ const handler = async function handler(req: any, res: any) {
       detail: { site_id: req.query.id, thread_id: req.query.threadId, draft_id: req.query.draftId },
     });
   }
-  const [site] = await db.select({ id: sites.id }).from(sites).where(eq(sites.id, siteId));
-  if (!site) return siteNotFound(res, siteId);
+  if (!(await siteInRequestOrg(req, siteId))) return siteNotFound(res, siteId);
   const [thread] = await db
     .select({ id: inboxThreads.id })
     .from(inboxThreads)

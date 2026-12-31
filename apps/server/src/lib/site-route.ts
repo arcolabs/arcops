@@ -101,16 +101,17 @@ export function defineSiteRoute<M extends Partial<Record<HttpMethod, SiteMethodD
       body = parsed.data;
     }
 
-    return withTenant(req, res, async (tdb) =>
-      def.handler({
+    return withTenant(req, res, async (tdb) => {
+      await tdb.assertSiteInOrg(siteId);
+      return def.handler({
         req,
         res,
         siteId,
         body,
         tdb,
         actor,
-      }),
-    );
+      });
+    });
   };
 
   // withAuth has no scope concept (browser sessions authorize by org role);

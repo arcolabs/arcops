@@ -128,7 +128,37 @@ console.log(
     `(${suites.length - provisioned} sharing the job database, ${provisioned} freshly provisioned)\n`,
 );
 
+async function runVerifier(label: string): Promise<number> {
+  const verifier = Bun.spawn(['bun', 'run', 'verify:account-deletion-expand'], {
+    cwd: SERVER_DIR,
+    env: { ...env, PG_URL: pgUrl },
+    stderr: 'pipe',
+    stdout: 'pipe',
+  });
+  const [verifyOut, verifyErr] = await Promise.all([
+    new Response(verifier.stdout).text(),
+    new Response(verifier.stderr).text(),
+  ]);
+  const verifyExit = await verifier.exited;
+  const verifyText = `${verifyOut}\n${verifyErr}`;
+  const invariant = verifyText
+    .split('\n')
+    .filter((line) => /workspaces_without_owner|invalid_ledger_states/.test(line))
+    .map((line) => line.trim());
+  console.log(
+    `\n${label} verifier exit ${verifyExit}${invariant.length ? ` — ${invariant.join(', ')}` : ''}`,
+  );
+  return verifyExit;
+}
+
+let preResetVerifyExit: number | null = null;
+
 for (const { suite, mode } of suites) {
+  if (mode !== 'shared' && preResetVerifyExit === null) {
+    // Match ci.yml: check the shared-database invariant before the first
+    // empty/migrate suite drops and recreates `public` and `drizzle`.
+    preResetVerifyExit = await runVerifier('pre-reset');
+  }
   const started = Date.now();
   // Same per-test budget as the job it replays (`BUN_OPTIONS` in ci.yml): a
   // shared database plus a migration replay makes the 5s default flaky here too.
@@ -170,29 +200,19 @@ for (const { suite, mode } of suites) {
   }
 }
 
-const verifier = Bun.spawn(['bun', 'run', 'verify:account-deletion-expand'], {
-  cwd: SERVER_DIR,
-  env: { ...env, PG_URL: pgUrl },
-  stderr: 'pipe',
-  stdout: 'pipe',
-});
-const [verifyOut, verifyErr] = await Promise.all([
-  new Response(verifier.stdout).text(),
-  new Response(verifier.stderr).text(),
-]);
-const verifyExit = await verifier.exited;
-const verifyText = `${verifyOut}\n${verifyErr}`;
-const invariant = verifyText
-  .split('\n')
-  .filter((line) => /workspaces_without_owner|invalid_ledger_states/.test(line))
-  .map((line) => line.trim());
-console.log(`\nverifier exit ${verifyExit}${invariant.length ? ` — ${invariant.join(', ')}` : ''}`);
+const verifyExit = await runVerifier('final');
 
-if (verifyExit !== 0 || failures.length > 0) {
+if (
+  (preResetVerifyExit !== null && preResetVerifyExit !== 0) ||
+  verifyExit !== 0 ||
+  failures.length > 0
+) {
   throw new Error(
     `replay failed: ${failures.length} suite(s)${failures.length ? ` (${failures.join(', ')})` : ''}${
-      verifyExit !== 0 ? ' and the final invariant check' : ''
-    }`,
+      preResetVerifyExit !== null && preResetVerifyExit !== 0
+        ? ' and the pre-reset invariant check'
+        : ''
+    }${verifyExit !== 0 ? ' and the final invariant check' : ''}`,
   );
 }
 console.log(

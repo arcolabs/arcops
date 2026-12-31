@@ -135,7 +135,17 @@ export const routeHandler = withAuthOrToken(
       });
     }
 
-    const [site] = await db.select().from(sites).where(eq(sites.id, siteId));
+    const orgId = req.org?.orgId;
+    if (!orgId) {
+      return jsonError(res, {
+        code: 'tenant_unbound',
+        message: 'Workspace is not resolved.',
+        httpStatus: 401,
+      });
+    }
+    const siteScope = and(eq(sites.id, siteId), eq(sites.orgId, orgId));
+
+    const [site] = await db.select().from(sites).where(siteScope);
     if (!site) {
       return res.status(404).json({ error: 'Site not found' });
     }
@@ -185,7 +195,7 @@ export const routeHandler = withAuthOrToken(
 
       if (archived !== undefined) {
         const nextArchivedAt = archived ? new Date() : null;
-        await db.update(sites).set({ archivedAt: nextArchivedAt }).where(eq(sites.id, siteId));
+        await db.update(sites).set({ archivedAt: nextArchivedAt }).where(siteScope);
         void logAudit({
           user: req.user,
           req,
@@ -202,7 +212,7 @@ export const routeHandler = withAuthOrToken(
           await db
             .update(sites)
             .set({ domain: cleanDomain, name: name || site.name })
-            .where(eq(sites.id, siteId));
+            .where(siteScope);
         } catch (err: any) {
           if (err?.message?.includes('unique') || err?.message?.includes('duplicate')) {
             return res.status(409).json({ error: 'Another site already uses this domain.' });
@@ -243,7 +253,7 @@ export const routeHandler = withAuthOrToken(
 
       if (stripe_secret_key !== undefined || resolvedWebhookSecret !== undefined) {
         const stripeUpdates: Record<string, unknown> = {};
-        const versionConditions = [eq(sites.id, siteId)];
+        const versionConditions = [eq(sites.id, siteId), eq(sites.orgId, orgId)];
 
         if (stripe_secret_key !== undefined) {
           const newKeyCipher = stripe_secret_key ? encrypt(stripe_secret_key.trim()) : null;
@@ -345,6 +355,7 @@ export const routeHandler = withAuthOrToken(
           .where(
             and(
               eq(sites.id, siteId),
+              eq(sites.orgId, orgId),
               eq(sites.larkWebhookUrlCredentialVersion, site.larkWebhookUrlCredentialVersion),
             ),
           )
@@ -366,7 +377,7 @@ export const routeHandler = withAuthOrToken(
 
       if (cf_email_account_id !== undefined) {
         const next = cf_email_account_id || null;
-        await db.update(sites).set({ cfEmailAccountId: next }).where(eq(sites.id, siteId));
+        await db.update(sites).set({ cfEmailAccountId: next }).where(siteScope);
         void logAudit({
           user: req.user,
           req,
@@ -390,6 +401,7 @@ export const routeHandler = withAuthOrToken(
           .where(
             and(
               eq(sites.id, siteId),
+              eq(sites.orgId, orgId),
               eq(sites.cfEmailTokenCredentialVersion, site.cfEmailTokenCredentialVersion),
             ),
           )
@@ -411,7 +423,7 @@ export const routeHandler = withAuthOrToken(
 
       if (allowed_origins !== undefined) {
         const next = allowed_origins || null;
-        await db.update(sites).set({ allowedOrigins: next }).where(eq(sites.id, siteId));
+        await db.update(sites).set({ allowedOrigins: next }).where(siteScope);
         if ((site.allowedOrigins || null) !== next) {
           void logAudit({
             user: req.user,
@@ -428,10 +440,7 @@ export const routeHandler = withAuthOrToken(
       if (stripe_app_aliases !== undefined) {
         const normalized = normalizeAppAliases(stripe_app_aliases);
         const nextAliases = normalized.length > 0 ? normalized : null;
-        await db
-          .update(sites)
-          .set({ stripeAppAliasesJson: nextAliases })
-          .where(eq(sites.id, siteId));
+        await db.update(sites).set({ stripeAppAliasesJson: nextAliases }).where(siteScope);
         void logAudit({
           user: req.user,
           req,
@@ -443,12 +452,15 @@ export const routeHandler = withAuthOrToken(
         });
       }
 
-      const [updated] = await db.select().from(sites).where(eq(sites.id, siteId));
+      const [updated] = await db.select().from(sites).where(siteScope);
+      if (!updated) {
+        return res.status(404).json({ error: 'Site not found' });
+      }
       return res.status(200).json({ site: presentSite(updated) });
     }
 
     if (req.method === 'DELETE') {
-      await db.delete(sites).where(eq(sites.id, siteId));
+      await db.delete(sites).where(siteScope);
       void logAudit({
         user: req.user,
         req,

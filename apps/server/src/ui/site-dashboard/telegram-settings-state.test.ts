@@ -2,8 +2,10 @@ import { describe, expect, test } from 'bun:test';
 import {
   formatTelegramIdList,
   formatTelegramTerms,
+  isTelegramBotPermissionReportCurrent,
   parseTelegramIdListInput,
   parseTelegramTermsInput,
+  telegramBotConfigVersion,
   telegramBotPrivacyReadyForGroups,
   validateTelegramTimingWindow,
 } from './telegram-settings-state';
@@ -67,5 +69,32 @@ describe('telegramBotPrivacyReadyForGroups', () => {
       allowed_chat_ids: [-100123456],
     });
     expect(ready.ready).toBe(true);
+  });
+});
+
+describe('telegramBotConfigVersion & permission freshness', () => {
+  test('invalidates cached permission report when allowed_chat_ids or updated_at changes', () => {
+    const v1 = telegramBotConfigVersion({
+      id: 7,
+      updated_at: '2026-12-26T00:00:00.000Z',
+      allowed_chat_ids: [-100111],
+    });
+    const entry = { version: v1, report: { chats: [{ chat_id: -100111, ok: true }] } };
+    expect(isTelegramBotPermissionReportCurrent(entry, v1)).toBe(true);
+
+    const v2 = telegramBotConfigVersion({
+      id: 7,
+      updated_at: '2026-12-26T00:00:00.000Z',
+      allowed_chat_ids: [-100222],
+    });
+    expect(isTelegramBotPermissionReportCurrent(entry, v2)).toBe(false);
+
+    const v3 = telegramBotConfigVersion({
+      id: 7,
+      updated_at: '2026-12-26T00:05:00.000Z',
+      allowed_chat_ids: [-100111],
+    });
+    expect(isTelegramBotPermissionReportCurrent(entry, v3)).toBe(false);
+    expect(isTelegramBotPermissionReportCurrent(undefined, v1)).toBe(false);
   });
 });

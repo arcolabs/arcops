@@ -1,14 +1,20 @@
 import { describe, expect, it } from 'bun:test';
 
 import {
+  buildCommunityGroupModerationInput,
   buildDecisionInput,
+  buildTelegramGroupModerationInput,
+  evaluateCommunityGroupModeration,
   evaluateInboxDecision,
+  evaluateTelegramGroupModeration,
   extractSubstantiveBodyText,
   getSensitiveInboundSkipReason,
   parseDecisionResponse,
+  parseTelegramGroupModerationResponse,
   resolveDecisionAction,
   scrubDecisionText,
   scrubInlineEmails,
+  TG_GROUP_MODERATION_QUESTIONS,
   type DecisionEvaluationResult,
 } from './inbox-decision';
 import {
@@ -26,6 +32,7 @@ describe('inbox-decision-policy', () => {
       autoSuppressNoise: false,
       suppressNoiseThreshold: 0.92,
       urgentSeverityThreshold: 2.2,
+      allowApiKeyDirectSend: false,
     });
   });
 
@@ -41,7 +48,18 @@ describe('inbox-decision-policy', () => {
       autoSuppressNoise: true,
       suppressNoiseThreshold: 0.8,
       urgentSeverityThreshold: 2.9,
+      allowApiKeyDirectSend: false,
     });
+
+    const optIn = mergeInboxDecisionPolicy(merged, { allowApiKeyDirectSend: true });
+    expect(optIn.allowApiKeyDirectSend).toBe(true);
+    expect(readInboxDecisionPolicy({ inboxDecision: { allowApiKeyDirectSend: true } })).toEqual({
+      ...DEFAULT_INBOX_DECISION_POLICY,
+      allowApiKeyDirectSend: true,
+    });
+    expect(readInboxDecisionPolicy({ inboxDecision: { allowApiKeyDirectSend: 'true' } })).toEqual(
+      DEFAULT_INBOX_DECISION_POLICY,
+    );
   });
 
   it('rejects malformed site agent policy JSON objects and non-boolean opt-out values', () => {
@@ -69,6 +87,7 @@ describe('inbox-decision-policy', () => {
       { rateLimitsJson: false as unknown as Record<string, unknown> },
       { rateLimitsJson: { disableCloudTriage: 1 } },
       { rateLimitsJson: { inboxDecision: [] } },
+      { rateLimitsJson: { inboxDecision: { allowApiKeyDirectSend: 'yes' } } },
       { rateLimitsJson: { inboxBlocklist: 'spam@example.com' } },
     ]) {
       expect(validateSiteAgentPolicyPatch(bad).ok).toBe(false);
@@ -430,6 +449,7 @@ describe('inbox-decision sanitization & guards', () => {
       autoSuppressNoise: true,
       suppressNoiseThreshold: 0.92,
       urgentSeverityThreshold: 2.2,
+      allowApiKeyDirectSend: false,
     };
 
     const baseNoise: DecisionEvaluationResult = {
@@ -693,5 +713,127 @@ describe('inbox-decision sanitization & guards', () => {
         { apiKey: 'test-key', fetchImpl: errFetch },
       ),
     ).rejects.toThrow('decision_api_http_503');
+  });
+});
+
+describe('telegram public-group moderation Decision 2 rubric', () => {
+  it('defines closed-set questions and scrubs secrets/emails from prompt input', () => {
+    expect(Object.keys(TG_GROUP_MODERATION_QUESTIONS).sort()).toEqual([
+      'intent',
+      'is_competitor_or_spam_pitch',
+      'moderation_risk',
+    ]);
+    const prompt = buildTelegramGroupModerationInput({
+      siteName: 'ExampleApp',
+      siteDomain: 'partner.example.com',
+      tgUsername: '@poacher',
+      recentMessages: ['hi everyone', 'reach me at spam@rival.io with sk_live_1234567890abcdef'],
+      quotedExcerpt: 'Does ExampleApp have discounts?',
+      currentMessage: 'DM me for 50% cheaper API relay!',
+    });
+    expect(prompt).toContain('Channel: telegram_public_group');
+    expect(prompt).toContain('Sender: @poacher');
+    expect(prompt).toContain('Quoted parent message: Does ExampleApp have discounts?');
+    expect(prompt).not.toContain('sk_live_1234567890abcdef');
+    expect(prompt).toContain('[redacted]@rival.io');
+  });
+
+  it('parses valid moderation responses, rejects invalid intents, and evaluates via fetch', async () => {
+    const parsed = parseTelegramGroupModerationResponse({
+      latencyMs: 145.6,
+      body: {
+        answers: {
+          intent: { type: 'choice', choice: 'competitor_poaching', confidence: 0.97 },
+          moderation_risk: { type: 'score', score: 2.8, confidence: 0.91 },
+          is_competitor_or_spam_pitch: { type: 'noul', noul: 0.96 },
+        },
+        usage: { total_input_tokens: 210, total_output_tokens: 0 },
+      },
+    });
+    expect(parsed.intent).toBe('competitor_poaching');
+    expect(parsed.moderationRisk).toBe(2.8);
+    expect(parsed.isCompetitorOrSpamPitch).toBe(0.96);
+    expect(parsed.latencyMs).toBe(146);
+
+    expect(() =>
+      parseTelegramGroupModerationResponse({
+        latencyMs: 100,
+        body: {
+          answers: {
+            intent: { type: 'choice', choice: 'bogus_intent', confidence: 0.9 },
+            moderation_risk: { type: 'score', score: 2, confidence: 0.9 },
+            is_competitor_or_spam_pitch: { type: 'noul', noul: 0.9 },
+          },
+        },
+      }),
+    ).toThrow('decision_api_invalid_body');
+
+    const okFetch = (async () =>
+      new Response(
+        JSON.stringify({
+          answers: {
+            intent: { type: 'choice', choice: 'genuine_user_support', confidence: 0.94 },
+            moderation_risk: { type: 'score', score: 0.1, confidence: 0.88 },
+            is_competitor_or_spam_pitch: { type: 'noul', noul: 0.03 },
+          },
+          usage: { total_input_tokens: 180, total_output_tokens: 0 },
+        }),
+        { status: 200 },
+      )) as unknown as typeof fetch;
+
+    const evalRes = await evaluateTelegramGroupModeration(
+      { siteDomain: 'partner.example.com', currentMessage: 'Why did my call return 429?' },
+      { apiKey: 'test-key', fetchImpl: okFetch },
+    );
+    expect(evalRes.intent).toBe('genuine_user_support');
+    expect(evalRes.isCompetitorOrSpamPitch).toBe(0.03);
+  });
+
+  it('builds and evaluates shared community-group moderation with Discord channelName and threadTitle', async () => {
+    const prompt = buildCommunityGroupModerationInput({
+      channel: 'discord_public_channel',
+      siteName: 'PiAPI',
+      siteDomain: 'piapi.ai',
+      channelName: '#please_read',
+      threadTitle: '副业赚零花钱 contact spam@rival.io sk_live_1234567890abcdef',
+      senderHandle: '@spammer99',
+      currentMessage: 'Join our side-hustle server for daily payouts',
+    });
+    expect(prompt).toContain('Channel: discord_public_channel');
+    expect(prompt).toContain('Channel name: #please_read');
+    expect(prompt).toContain('Thread title: 副业赚零花钱');
+    expect(prompt).not.toContain('sk_live_1234567890abcdef');
+    expect(prompt).toContain('[redacted]@rival.io');
+
+    let sentQuestions: unknown;
+    const okFetch = (async (_url: string | URL | Request, init?: RequestInit) => {
+      const parsedBody = JSON.parse(String(init?.body ?? '{}')) as { questions?: unknown };
+      sentQuestions = parsedBody.questions;
+      return new Response(
+        JSON.stringify({
+          answers: {
+            intent: { type: 'choice', choice: 'scam_or_spam', confidence: 0.99 },
+            moderation_risk: { type: 'score', score: 2.95, confidence: 0.97 },
+            is_competitor_or_spam_pitch: { type: 'noul', noul: 0.98 },
+          },
+          usage: { total_input_tokens: 195, total_output_tokens: 0 },
+        }),
+        { status: 200 },
+      );
+    }) as unknown as typeof fetch;
+
+    const res = await evaluateCommunityGroupModeration(
+      {
+        channel: 'discord_public_channel',
+        siteDomain: 'piapi.ai',
+        channelName: 'please_read',
+        threadTitle: '副业赚零花钱',
+        currentMessage: 'DM for details',
+      },
+      { apiKey: 'test-key', fetchImpl: okFetch },
+    );
+    expect(sentQuestions).toEqual(TG_GROUP_MODERATION_QUESTIONS);
+    expect(res.intent).toBe('scam_or_spam');
+    expect(res.isCompetitorOrSpamPitch).toBe(0.98);
   });
 });

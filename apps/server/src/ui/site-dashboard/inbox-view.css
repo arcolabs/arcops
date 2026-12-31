@@ -53,7 +53,8 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 16px;
+  flex-wrap: wrap;
+  gap: 12px 16px;
   padding: 13px 24px;
   border-bottom: 1px solid oklch(94.2% 0.002 260);
   flex: none;
@@ -72,6 +73,7 @@
   font: inherit;
   font-size: 12px;
   font-weight: 540;
+  white-space: nowrap;
   cursor: pointer;
   transition:
     background-color 120ms ease,
@@ -88,11 +90,45 @@
   color: var(--surface);
 }
 
+.mika-gmail-mark-all-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 28px;
+  padding: 0 11px;
+  border: 1px solid oklch(90% 0.004 260);
+  border-radius: var(--radius-pill);
+  background: var(--surface);
+  color: oklch(34% 0.01 260);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 540;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background-color 120ms ease,
+    border-color 120ms ease,
+    color 120ms ease;
+}
+
+.mika-gmail-mark-all-btn:hover:not(:disabled) {
+  background: oklch(96.5% 0.003 260);
+  border-color: oklch(82% 0.005 260);
+  color: oklch(15% 0.01 260);
+}
+
+.mika-gmail-mark-all-btn:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
 .mika-gmail-search-pill {
   position: relative;
   display: flex;
   align-items: center;
-  width: min(460px, 100%);
+  flex: 1 1 200px;
+  max-width: 460px;
+  min-width: 160px;
   height: 38px;
   padding: 0 34px 0 38px;
   border: 1px solid transparent;
@@ -149,14 +185,18 @@
 .mika-gmail-topbar-right {
   display: flex;
   align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
   gap: 8px;
-  flex: none;
+  flex: 0 1 auto;
+  min-width: 0;
 }
 
 .mika-gmail-range-label {
   font-size: 12px;
   color: oklch(52% 0.01 260);
   font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 
 /* Horizontal Category Tabs (Gmail Primary / Needs review / Spam style) */
@@ -409,6 +449,67 @@
   vertical-align: middle;
 }
 
+.mika-gmail-state-chip {
+  display: inline-flex;
+  align-items: center;
+  height: 18px;
+  padding: 0 6px;
+  margin-right: 6px;
+  border: 1px solid oklch(90% 0.004 260);
+  border-radius: var(--radius-chip);
+  background: oklch(97% 0.002 260);
+  color: oklch(38% 0.01 260);
+  font-size: 10.5px;
+  font-weight: 580;
+  white-space: nowrap;
+  vertical-align: middle;
+}
+
+.mika-gmail-state-chip.is-open {
+  background: oklch(96.8% 0.012 160);
+  border-color: oklch(88% 0.03 160);
+  color: oklch(36% 0.09 160);
+}
+
+.mika-gmail-state-chip.is-pending_approval {
+  background: oklch(96.8% 0.035 85);
+  border-color: oklch(88% 0.06 80);
+  color: oklch(42% 0.11 65);
+  font-weight: 620;
+}
+
+.mika-gmail-state-chip.is-waiting {
+  background: oklch(96.8% 0.012 245);
+  border-color: oklch(89% 0.025 245);
+  color: oklch(40% 0.07 245);
+}
+
+.mika-gmail-state-chip.is-snoozed {
+  background: oklch(96.5% 0.01 290);
+  border-color: oklch(89% 0.025 290);
+  color: oklch(42% 0.06 290);
+}
+
+.mika-gmail-state-chip.is-closed {
+  background: oklch(95.5% 0.002 260);
+  border-color: oklch(90% 0.003 260);
+  color: oklch(48% 0.008 260);
+}
+
+.mika-gmail-unread-chip {
+  display: inline-flex;
+  align-items: center;
+  height: 18px;
+  padding: 0 7px;
+  border-radius: var(--radius-pill);
+  background: oklch(16% 0.01 260);
+  color: var(--surface);
+  font-size: 10.5px;
+  font-weight: 600;
+  white-space: nowrap;
+  vertical-align: middle;
+}
+
 .mika-gmail-product-chip {
   display: inline-flex;
   align-items: center;
@@ -422,6 +523,48 @@
   font-size: 10.5px;
   font-weight: 560;
   vertical-align: middle;
+}
+
+.mika-gmail-channel-chip.is-email {
+  background: oklch(96% 0.004 260);
+  border-color: oklch(90% 0.005 260);
+  color: oklch(40% 0.01 260);
+  font-weight: 550;
+}
+
+.mika-gmail-channel-chip.is-tg-dm {
+  background: oklch(96.5% 0.02 255);
+  border-color: oklch(89% 0.04 255);
+  color: oklch(44% 0.16 260);
+  font-weight: 600;
+}
+
+.mika-gmail-channel-chip.is-tg-group {
+  background: oklch(96.5% 0.045 85);
+  border-color: oklch(89% 0.06 80);
+  color: oklch(42% 0.13 70);
+  font-weight: 600;
+}
+
+.mika-gmail-channel-chip.is-discord {
+  background: oklch(95.5% 0.03 276);
+  border-color: oklch(88% 0.05 276);
+  color: oklch(42% 0.15 276);
+  font-weight: 600;
+}
+
+.mika-gmail-channel-chip.is-discord-private {
+  background: oklch(94.5% 0.04 282);
+  border-color: oklch(85% 0.06 282);
+  color: oklch(36% 0.16 282);
+  font-weight: 620;
+}
+
+.mika-dc-context-chip {
+  background: oklch(98% 0.008 276);
+  border-color: oklch(90% 0.02 276);
+  color: oklch(38% 0.04 276);
+  font-weight: 550;
 }
 
 .mika-gmail-product-filters {
@@ -450,6 +593,207 @@
   background: oklch(18% 0.01 260);
   border-color: oklch(18% 0.01 260);
   color: var(--surface);
+}
+
+.mika-gmail-product-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  max-width: 220px;
+  padding: 0 10px;
+  border: 1px solid oklch(90% 0.004 260);
+  border-radius: var(--radius-pill);
+  background: var(--surface);
+  color: oklch(26% 0.01 260);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 550;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background-color 120ms ease,
+    border-color 120ms ease,
+    color 120ms ease;
+}
+
+.mika-gmail-product-trigger:hover {
+  background: oklch(97.5% 0.002 260);
+  border-color: oklch(82% 0.005 260);
+  color: oklch(14% 0.01 260);
+}
+
+.mika-gmail-product-trigger.is-filtered {
+  border-color: oklch(72% 0.008 260);
+  color: oklch(14% 0.01 260);
+}
+
+.mika-gmail-product-trigger-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mika-gmail-product-trigger-caret {
+  flex: none;
+  color: oklch(48% 0.01 260);
+}
+
+.mika-gmail-product-mark.site-mark {
+  width: 18px;
+  height: 18px;
+  border-radius: var(--radius-chip);
+  font-size: 9px;
+}
+
+.mika-gmail-product-mark.portfolio-mark svg {
+  width: 11px;
+  height: 11px;
+}
+
+.mika-gmail-product-unread {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: var(--radius-pill);
+  background: oklch(92.5% 0.004 260);
+  color: oklch(24% 0.01 260);
+  font-size: 10.5px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  flex: none;
+}
+
+.mika-gmail-product-menu-positioner {
+  z-index: 80;
+}
+
+.mika-gmail-product-menu {
+  width: 268px;
+  max-width: calc(100vw - 24px);
+  border: 1px solid var(--border-soft);
+  border-radius: var(--radius-surface);
+  background: var(--surface);
+  box-shadow:
+    0 10px 28px oklch(0% 0 0 / 0.1),
+    0 2px 6px oklch(0% 0 0 / 0.05);
+  overflow: hidden;
+  outline: none;
+}
+
+.mika-gmail-product-menu-search {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 10px;
+  border-bottom: 1px solid oklch(94% 0.002 260);
+  background: oklch(98.8% 0.001 260);
+}
+
+.mika-gmail-product-menu-search-icon {
+  flex: none;
+  color: oklch(50% 0.01 260);
+}
+
+.mika-gmail-product-menu-search > input {
+  width: 100%;
+  min-width: 0;
+  height: 24px;
+  border: 0;
+  padding: 0;
+  background: transparent;
+  color: oklch(16% 0.01 260);
+  font: inherit;
+  font-size: 12.5px;
+  outline: none;
+}
+
+.mika-gmail-product-menu-search > input::-webkit-search-cancel-button {
+  display: none;
+}
+
+.mika-gmail-product-menu-search > input::placeholder {
+  color: oklch(54% 0.01 260);
+}
+
+.mika-gmail-product-menu-search-clear {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: oklch(91% 0.003 260);
+  color: oklch(38% 0.01 260);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.mika-gmail-product-menu-list {
+  max-height: 280px;
+  overflow-y: auto;
+  padding: 5px;
+}
+
+.mika-gmail-product-menu-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 34px;
+  padding: 6px 8px;
+  border-radius: var(--radius-control);
+  color: oklch(26% 0.01 260);
+  font-size: 12.5px;
+  font-weight: 500;
+  cursor: pointer;
+  outline: none;
+}
+
+.mika-gmail-product-menu-item:hover,
+.mika-gmail-product-menu-item[data-highlighted] {
+  background: oklch(96% 0.003 260);
+  color: oklch(14% 0.01 260);
+}
+
+.mika-gmail-product-menu-item.is-selected {
+  font-weight: 600;
+  color: oklch(14% 0.01 260);
+}
+
+.mika-gmail-product-menu-name {
+  min-width: 0;
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mika-gmail-product-menu-check {
+  width: 14px;
+  height: 14px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  color: oklch(18% 0.01 260);
+}
+
+.mika-gmail-product-menu-divider {
+  height: 1px;
+  margin: 4px 6px;
+  background: oklch(94% 0.002 260);
+}
+
+.mika-gmail-product-menu-empty {
+  padding: 14px 10px;
+  font-size: 12px;
+  color: oklch(54% 0.01 260);
+  text-align: center;
 }
 
 .mika-gmail-subject {
@@ -505,13 +849,18 @@
   cursor: pointer;
 }
 
-.mika-gmail-hover-action:hover {
+.mika-gmail-hover-action:hover,
+.mika-gmail-hover-action:focus-visible {
+  outline: none;
   background: oklch(91% 0.004 260);
   color: oklch(15% 0.01 260);
 }
 
-.mika-gmail-row:hover .mika-gmail-hover-action {
+.mika-gmail-row:hover .mika-gmail-hover-action,
+.mika-gmail-row:focus-within .mika-gmail-hover-action {
   display: inline-flex;
+  outline: none;
+  color: oklch(44% 0.01 260);
 }
 
 .mika-gmail-load-more-row {
@@ -764,11 +1113,192 @@
   word-break: break-word;
 }
 
+.mika-mail-attachments-group {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 14px;
+}
+
+.mika-mail-attachments-group.is-flush {
+  margin-top: 2px;
+}
+
+.mika-mail-attachment-images {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.mika-mail-attachment-image-btn {
+  display: inline-block;
+  padding: 0;
+  border-radius: var(--radius-surface);
+  overflow: hidden;
+  border: 1px solid oklch(90% 0.003 260);
+  background: oklch(98% 0.001 260);
+  line-height: 0;
+  cursor: zoom-in;
+  transition: border-color 120ms ease;
+}
+
+.mika-mail-attachment-image-btn:hover {
+  border-color: oklch(72% 0.008 260);
+}
+
+.mika-mail-attachment-image-btn:focus-visible {
+  outline: none;
+  border-color: oklch(55% 0.015 260);
+}
+
+.mika-mail-attachment-thumb {
+  display: block;
+  max-width: 280px;
+  max-height: 220px;
+  object-fit: cover;
+}
+
+.mika-lightbox-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 1200;
+  display: flex;
+  flex-direction: column;
+  background: oklch(14% 0.01 260 / 0.88);
+  padding: 16px;
+}
+
+.mika-lightbox-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  min-height: 40px;
+  color: oklch(96% 0.003 260);
+  z-index: 2;
+}
+
+.mika-lightbox-meta {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.mika-lightbox-filename {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.mika-lightbox-counter {
+  font-size: 12px;
+  color: oklch(78% 0.006 260);
+  font-variant-numeric: tabular-nums;
+}
+
+.mika-lightbox-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.mika-lightbox-action {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  border: 1px solid oklch(96% 0.003 260 / 0.18);
+  border-radius: var(--radius-surface);
+  background: oklch(22% 0.01 260 / 0.72);
+  color: oklch(96% 0.003 260);
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.mika-lightbox-action:hover {
+  background: oklch(30% 0.01 260 / 0.9);
+}
+
+.mika-lightbox-action:focus-visible {
+  outline: none;
+  border-color: oklch(96% 0.003 260 / 0.6);
+  background: oklch(34% 0.01 260 / 0.94);
+}
+
+.mika-lightbox-nav {
+  position: fixed;
+  top: 50%;
+  transform: translateY(-50%);
+  z-index: 2;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  border: 1px solid oklch(96% 0.003 260 / 0.2);
+  border-radius: var(--radius-pill);
+  background: oklch(20% 0.01 260 / 0.76);
+  color: oklch(96% 0.003 260);
+  cursor: pointer;
+}
+
+.mika-lightbox-nav:hover {
+  background: oklch(30% 0.01 260 / 0.92);
+}
+
+.mika-lightbox-nav:focus-visible {
+  outline: none;
+  border-color: oklch(96% 0.003 260 / 0.6);
+  background: oklch(34% 0.01 260 / 0.94);
+}
+
+.mika-lightbox-nav.is-prev {
+  left: 20px;
+}
+
+.mika-lightbox-nav.is-next {
+  right: 20px;
+}
+
+.mika-lightbox-stage {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: auto;
+  padding: 16px 56px;
+}
+
+.mika-lightbox-stage.is-zoomed {
+  align-items: flex-start;
+  justify-content: flex-start;
+}
+
+.mika-lightbox-img {
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+  border-radius: var(--radius-surface);
+  cursor: zoom-in;
+  margin: auto;
+}
+
+.mika-lightbox-img.is-zoomed {
+  max-width: none;
+  max-height: none;
+  cursor: zoom-out;
+  margin: auto;
+}
+
 .mika-mail-attachments {
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
-  margin-top: 14px;
 }
 
 .mika-mail-attachment-chip {
@@ -783,6 +1313,11 @@
   color: oklch(26% 0.01 260);
   font-size: 12px;
   text-decoration: none;
+}
+
+.mika-mail-attachment-chip.is-unavailable {
+  opacity: 0.65;
+  cursor: default;
 }
 
 /* Screenshot 1: Gmail-Native [ ↩ Reply ] Pill Row */
@@ -1298,6 +1833,21 @@
 }
 
 @media (max-width: 720px) {
+  .mika-gmail-topbar {
+    padding: 10px 14px;
+    gap: 10px;
+  }
+
+  .mika-gmail-search-pill {
+    flex: 1 1 100%;
+    max-width: none;
+  }
+
+  .mika-gmail-topbar-right {
+    width: 100%;
+    justify-content: space-between;
+  }
+
   .mika-gmail-row {
     grid-template-columns: 130px minmax(0, 1fr) auto;
     padding: 0 14px;
@@ -1705,4 +2255,353 @@
   .mika-gmail-composer-card.is-focus-draft .mika-gmail-composer-top {
     padding: 10px 12px;
   }
+}
+
+/* ─── Telegram Moderation Bar & Context Panels (Phase 2) ────────────── */
+
+.mika-tg-mod-bar,
+.mika-tg-context-panel {
+  margin-top: 10px;
+  padding: 10px 14px;
+  border: 1px solid oklch(92% 0.004 260);
+  border-radius: var(--radius-surface);
+  background: oklch(98.6% 0.002 260);
+  font-size: 12.5px;
+  color: oklch(28% 0.01 260);
+}
+
+.mika-tg-mod-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+}
+
+.mika-tg-mod-badges,
+.mika-tg-mod-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.mika-tg-mod-title {
+  font-size: 12px;
+  font-weight: 620;
+  color: oklch(18% 0.01 260);
+}
+
+.mika-tg-mod-badge {
+  display: inline-flex;
+  align-items: center;
+  height: 20px;
+  padding: 0 7px;
+  border-radius: var(--radius-pill);
+  font-size: 11px;
+  font-weight: 580;
+  white-space: nowrap;
+  background: oklch(93.5% 0.003 260);
+  color: oklch(30% 0.01 260);
+}
+
+.mika-tg-mod-badge.is-trusted {
+  background: oklch(94.5% 0.04 155);
+  color: oklch(36% 0.12 155);
+}
+
+.mika-tg-mod-badge.is-blocked,
+.mika-tg-mod-badge.is-failed {
+  background: oklch(94.5% 0.04 25);
+  color: oklch(42% 0.15 25);
+}
+
+.mika-tg-mod-badge.is-warn {
+  background: oklch(95% 0.05 80);
+  color: oklch(42% 0.13 70);
+}
+
+.mika-tg-mod-badge.is-reverted {
+  background: oklch(94.5% 0.003 260);
+  color: oklch(46% 0.01 260);
+  text-decoration: line-through;
+}
+
+.mika-tg-mod-badge.is-neutral {
+  background: oklch(93.5% 0.003 260);
+  color: oklch(34% 0.01 260);
+}
+
+.mika-tg-mod-kind {
+  display: inline-flex;
+  align-items: center;
+  height: 19px;
+  padding: 0 6px;
+  border: 1px solid oklch(90% 0.004 260);
+  border-radius: var(--radius-chip);
+  background: var(--surface);
+  color: oklch(38% 0.01 260);
+  font-size: 10.5px;
+  font-weight: 560;
+  white-space: nowrap;
+}
+
+.mika-tg-mod-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 26px;
+  padding: 0 10px;
+  border: 1px solid oklch(88% 0.005 260);
+  border-radius: var(--radius-pill);
+  background: var(--surface);
+  color: oklch(22% 0.01 260);
+  font: inherit;
+  font-size: 11.5px;
+  font-weight: 560;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background-color 110ms ease,
+    border-color 110ms ease,
+    color 110ms ease;
+}
+
+.mika-tg-mod-btn:hover:not(:disabled) {
+  background: oklch(95.5% 0.003 260);
+  border-color: oklch(80% 0.006 260);
+}
+
+.mika-tg-mod-btn:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+.mika-tg-mod-btn.is-warn {
+  border-color: oklch(86% 0.06 75);
+  color: oklch(40% 0.13 65);
+}
+
+.mika-tg-mod-btn.is-warn:hover:not(:disabled) {
+  background: oklch(96% 0.04 80);
+}
+
+.mika-tg-mod-btn.is-danger {
+  border-color: oklch(86% 0.07 25);
+  color: oklch(42% 0.16 25);
+}
+
+.mika-tg-mod-btn.is-danger:hover:not(:disabled) {
+  background: oklch(95.5% 0.04 25);
+}
+
+.mika-tg-mod-confirm-label {
+  font-size: 11.5px;
+  font-weight: 580;
+  color: oklch(38% 0.14 25);
+}
+
+.mika-tg-mod-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 26px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: var(--radius-surface);
+  background: transparent;
+  color: oklch(44% 0.01 260);
+  font: inherit;
+  font-size: 11.5px;
+  font-weight: 540;
+  cursor: pointer;
+}
+
+.mika-tg-mod-toggle:hover {
+  background: oklch(94.5% 0.003 260);
+  color: oklch(18% 0.01 260);
+}
+
+.mika-tg-mod-caret {
+  flex: none;
+  transition: transform 140ms ease;
+}
+
+.mika-tg-mod-caret.is-open {
+  transform: rotate(180deg);
+}
+
+.mika-tg-mod-feedback {
+  margin-top: 8px;
+  padding: 6px 10px;
+  border-radius: var(--radius-control);
+  font-size: 12px;
+}
+
+.mika-tg-mod-feedback.is-ok {
+  background: oklch(95.5% 0.035 155);
+  color: oklch(34% 0.12 155);
+}
+
+.mika-tg-mod-feedback.is-warn {
+  background: oklch(96% 0.045 80);
+  color: oklch(40% 0.13 65);
+}
+
+.mika-tg-mod-feedback.is-error {
+  background: oklch(95.5% 0.04 25);
+  color: oklch(40% 0.15 25);
+}
+
+.mika-tg-mod-audit {
+  list-style: none;
+  margin: 8px 0 0;
+  padding: 8px 0 0;
+  border-top: 1px solid oklch(92.5% 0.003 260);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.mika-tg-mod-audit-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 12px;
+  font-size: 11.5px;
+}
+
+.mika-tg-mod-audit-main,
+.mika-tg-mod-audit-side {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.mika-tg-mod-status,
+.mika-tg-mod-meta,
+.mika-tg-mod-audit-side {
+  color: oklch(50% 0.01 260);
+  font-variant-numeric: tabular-nums;
+}
+
+.mika-tg-mod-reason {
+  color: oklch(36% 0.01 260);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 340px;
+}
+
+.mika-tg-context-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: oklch(24% 0.01 260);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 580;
+  cursor: pointer;
+}
+
+.mika-tg-group-msg-list {
+  list-style: none;
+  margin: 8px 0 0;
+  padding: 8px 0 0;
+  border-top: 1px solid oklch(92.5% 0.003 260);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.mika-tg-group-msg-row {
+  padding: 6px 10px;
+  border-left: 2px solid transparent;
+  border-radius: var(--radius-control);
+  background: var(--surface);
+}
+
+.mika-tg-group-msg-row.is-current {
+  border-left-color: oklch(26% 0.01 260);
+  background: oklch(96.5% 0.004 255);
+}
+
+.mika-tg-group-msg-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+  color: oklch(50% 0.01 260);
+  font-variant-numeric: tabular-nums;
+}
+
+.mika-tg-group-msg-meta > strong {
+  color: oklch(20% 0.01 260);
+  font-weight: 600;
+}
+
+.mika-tg-group-msg-body {
+  margin: 2px 0 0;
+  font-size: 12px;
+  line-height: 1.45;
+  color: oklch(30% 0.01 260);
+  word-break: break-word;
+}
+
+.mika-tg-related-head {
+  font-size: 12px;
+  font-weight: 580;
+  color: oklch(24% 0.01 260);
+  margin-bottom: 6px;
+}
+
+.mika-tg-related-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.mika-tg-related-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 9px;
+  border: 1px solid oklch(90% 0.004 260);
+  border-radius: var(--radius-surface);
+  background: var(--surface);
+  color: oklch(24% 0.01 260);
+  font: inherit;
+  font-size: 11.5px;
+  cursor: pointer;
+  transition:
+    background-color 110ms ease,
+    border-color 110ms ease;
+}
+
+.mika-tg-related-item:hover:not(:disabled) {
+  background: oklch(96.5% 0.003 260);
+  border-color: oklch(80% 0.006 260);
+}
+
+.mika-tg-related-item:disabled {
+  cursor: default;
+}
+
+.mika-tg-related-id {
+  font-weight: 620;
+  font-variant-numeric: tabular-nums;
+}
+
+.mika-tg-related-time {
+  color: oklch(52% 0.01 260);
+  font-variant-numeric: tabular-nums;
 }

@@ -4,14 +4,24 @@ import { allMethods } from '@/server/next-shim';
 import { eq } from 'drizzle-orm';
 
 import { siteAgentPolicies } from '@/db/schema';
-import { db } from '@/lib/db';
-import { enumValue, ensureSite, methodNotAllowed, parseId } from '@/lib/agent-ops/api';
+import { jsonError } from '@/lib/api-error';
+import { db as defaultDb } from '@/lib/db';
+import { siteInRequestOrg } from '@/lib/db/tenant';
+import { enumValue, methodNotAllowed, parseId } from '@/lib/agent-ops/api';
 import { AUTONOMY_LEVELS } from '@/lib/agent-ops/types';
+import {
+  hasAllowApiKeyDirectSendField,
+  isApiKeyRequest,
+  readInboxDecisionPolicy,
+} from '@/lib/inbox-decision-policy';
 import { requireCurrentOrgAdminActor, workspaceAdminRequired } from '@/lib/org-admin';
 import { withAuthOrToken } from '@/lib/withAuthOrToken';
 import { stageAutomationPolicySchema } from '@/lib/agent-ops/stage-automation';
 import { logAudit } from '@/lib/audit';
-import { upsertSiteAgentPolicy, validateSiteAgentPolicyPatch } from '@/lib/site-agent-policy';
+import {
+  upsertSiteAgentPolicy as defaultUpsertSiteAgentPolicy,
+  validateSiteAgentPolicyPatch,
+} from '@/lib/site-agent-policy';
 
 // Permission-config self-write gate (gap survey G4/S5, issue #136): this route
 // writes the `site_agent_policies` table — the autonomy/permission config the
@@ -21,11 +31,26 @@ import { upsertSiteAgentPolicy, validateSiteAgentPolicyPatch } from '@/lib/site-
 // attributable human org admin, the same actor gate its siblings use
 // (`source-mapping.ts` PUT, `execute.ts`, `decision.ts`). Reads stay open to
 // `read`-scope keys.
-const routeHandler = withAuthOrToken(
-  async function handler(req, res) {
+export function createAgentPolicyHandler(
+  deps: {
+    db?: typeof defaultDb;
+    siteInRequestOrgFn?: typeof siteInRequestOrg;
+    requireCurrentOrgAdminActorFn?: typeof requireCurrentOrgAdminActor;
+    upsertSiteAgentPolicyFn?: typeof defaultUpsertSiteAgentPolicy;
+    logAuditFn?: typeof logAudit;
+  } = {},
+) {
+  return async function handler(req: any, res: any) {
+    const db = deps.db ?? defaultDb;
+    const checkSiteInOrg = deps.siteInRequestOrgFn ?? siteInRequestOrg;
+    const requireAdmin = deps.requireCurrentOrgAdminActorFn ?? requireCurrentOrgAdminActor;
+    const upsertSiteAgentPolicy = deps.upsertSiteAgentPolicyFn ?? defaultUpsertSiteAgentPolicy;
+    const auditFn = deps.logAuditFn ?? logAudit;
+
     const siteId = parseId(req.query.id);
     if (!siteId) return res.status(400).json({ error: 'Invalid site id' });
-    if (!(await ensureSite(siteId))) return res.status(404).json({ error: 'Site not found' });
+    if (!(await checkSiteInOrg(req, siteId)))
+      return res.status(404).json({ error: 'Site not found' });
 
     if (req.method === 'GET') {
       const [policy] = await db
@@ -36,9 +61,19 @@ const routeHandler = withAuthOrToken(
     }
 
     if (req.method === 'PUT' || req.method === 'PATCH') {
-      if (!(await requireCurrentOrgAdminActor(req))) return workspaceAdminRequired(res);
+      const adminActor = await requireAdmin(req);
+      if (!adminActor) return workspaceAdminRequired(res);
 
       const body = req.body ?? {};
+      const touchesDirectSend = hasAllowApiKeyDirectSendField(body.rateLimitsJson);
+      if (touchesDirectSend && (isApiKeyRequest(req) || adminActor.source !== 'browser')) {
+        return jsonError(res, {
+          code: 'human_approval_required',
+          message:
+            'Changing allowApiKeyDirectSend requires an authenticated human workspace admin browser session.',
+          httpStatus: 403,
+        });
+      }
       const autonomyLevel = enumValue(body.autonomyLevel, AUTONOMY_LEVELS);
       if (body.autonomyLevel !== undefined && !autonomyLevel) {
         return res.status(400).json({ error: 'Invalid autonomyLevel' });
@@ -83,8 +118,20 @@ const routeHandler = withAuthOrToken(
       }
       const policy = await upsertSiteAgentPolicy(siteId, policyPatch);
 
+      if (touchesDirectSend) {
+        await auditFn({
+          user: req.user,
+          req,
+          siteId,
+          action: 'inbox.decision_policy_updated',
+          targetType: 'site',
+          targetId: String(siteId),
+          metadata: { ...readInboxDecisionPolicy(policy?.rateLimitsJson ?? body.rateLimitsJson) },
+        });
+      }
+
       if (stageAutomation?.success === true) {
-        void logAudit({
+        void auditFn({
           req,
           action: 'seo.stage_automation_updated',
           targetType: 'site_agent_policies',
@@ -98,9 +145,14 @@ const routeHandler = withAuthOrToken(
     }
 
     return methodNotAllowed(res, ['GET', 'PUT', 'PATCH']);
-  },
-  { requiredScope: { GET: 'read', PUT: 'write', PATCH: 'write' } },
-);
+  };
+}
+
+export const handler = createAgentPolicyHandler();
+
+const routeHandler = withAuthOrToken(handler, {
+  requiredScope: { GET: 'read', PUT: 'write', PATCH: 'write' },
+});
 
 export const Route = createFileRoute('/api/sites/$id/agent-policy')({
   server: { handlers: allMethods(routeHandler) },

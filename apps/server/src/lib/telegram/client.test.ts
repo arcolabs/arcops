@@ -6,9 +6,19 @@ import { inboxDrafts } from '@/db/schema/inbox-drafts';
 import { inboxMessages, inboxOutboundDeliveries, inboxThreads } from '@/db/schema/inbox';
 import { telegramBots, telegramInboundBuffers, telegramUpdatesSeen } from '@/db/schema/telegram';
 import {
+  telegramModerationActions,
+  telegramModerationOverrides,
+} from '@/db/schema/telegram-moderation';
+import {
+  banChatMember,
+  deleteMessage,
+  deleteMessages,
   deleteWebhook,
+  getChat,
+  getChatMember,
   getMe,
   getUpdates,
+  restrictChatMember,
   sendMessage,
   setWebhook,
   TelegramApiError,
@@ -217,5 +227,139 @@ describe('Telegram Bot API client', () => {
     expect(migrationSql).toContain('CREATE UNIQUE INDEX "inbox_threads_tg_active_user_uq"');
     expect(migrationSql).toContain('ALTER COLUMN "from_email" DROP NOT NULL');
     expect(migrationSql).toContain('ALTER COLUMN "to_emails_json" DROP NOT NULL');
+  });
+
+  test('moderation client methods send expected Bot API payloads and validate deleteMessages bounds', async () => {
+    const calls: Array<{ url: string; body: Record<string, unknown> }> = [];
+    const fetchFn: TelegramFetch = async (url, init) => {
+      const urlStr = String(url);
+      calls.push({
+        url: urlStr,
+        body: JSON.parse(String(init?.body ?? '{}')) as Record<string, unknown>,
+      });
+      if (urlStr.endsWith('/getChatMember')) {
+        return new Response(
+          JSON.stringify({
+            ok: true,
+            result: {
+              status: 'administrator',
+              user: { id: 987654321, is_bot: true },
+              can_delete_messages: true,
+              can_restrict_members: true,
+            },
+          }),
+          { status: 200 },
+        );
+      }
+      if (urlStr.endsWith('/getChat')) {
+        return new Response(
+          JSON.stringify({
+            ok: true,
+            result: { id: -10099, type: 'supergroup', title: 'Support Group' },
+          }),
+          { status: 200 },
+        );
+      }
+      return new Response(JSON.stringify({ ok: true, result: true }), { status: 200 });
+    };
+
+    await deleteMessage('123:SECRET', { chatId: -10099, messageId: 11 }, { fetchFn });
+    await deleteMessages(
+      '123:SECRET',
+      { chatId: -10099, messageIds: [11, 12, 12, 0, -5, 13] },
+      { fetchFn },
+    );
+    await restrictChatMember(
+      '123:SECRET',
+      {
+        chatId: -10099,
+        userId: 42,
+        permissions: { can_send_messages: false },
+        untilDate: 1700086400,
+      },
+      { fetchFn },
+    );
+    await banChatMember(
+      '123:SECRET',
+      { chatId: -10099, userId: 42, revokeMessages: true },
+      { fetchFn },
+    );
+    const member = await getChatMember(
+      '123:SECRET',
+      { chatId: -10099, userId: 987654321 },
+      { fetchFn },
+    );
+    const chat = await getChat('123:SECRET', { chatId: -10099 }, { fetchFn });
+
+    expect(calls[0]).toEqual({
+      url: 'https://api.telegram.org/bot123:SECRET/deleteMessage',
+      body: { chat_id: -10099, message_id: 11 },
+    });
+    expect(calls[1]).toEqual({
+      url: 'https://api.telegram.org/bot123:SECRET/deleteMessages',
+      body: { chat_id: -10099, message_ids: [11, 12, 13] },
+    });
+    expect(calls[2]).toEqual({
+      url: 'https://api.telegram.org/bot123:SECRET/restrictChatMember',
+      body: {
+        chat_id: -10099,
+        user_id: 42,
+        permissions: { can_send_messages: false },
+        until_date: 1700086400,
+      },
+    });
+    expect(calls[3]).toEqual({
+      url: 'https://api.telegram.org/bot123:SECRET/banChatMember',
+      body: { chat_id: -10099, user_id: 42, revoke_messages: true },
+    });
+    expect(calls[4]).toEqual({
+      url: 'https://api.telegram.org/bot123:SECRET/getChatMember',
+      body: { chat_id: -10099, user_id: 987654321 },
+    });
+    expect(member.can_delete_messages).toBe(true);
+    expect(member.can_restrict_members).toBe(true);
+    expect(chat).toEqual({ id: -10099, type: 'supergroup', title: 'Support Group' });
+    expect(calls[5]).toEqual({
+      url: 'https://api.telegram.org/bot123:SECRET/getChat',
+      body: { chat_id: -10099 },
+    });
+
+    await expect(
+      deleteMessages('123:SECRET', { chatId: -10099, messageIds: [] }, { fetchFn }),
+    ).rejects.toBeInstanceOf(TelegramApiError);
+    await expect(
+      deleteMessages(
+        '123:SECRET',
+        { chatId: -10099, messageIds: Array.from({ length: 101 }, (_, i) => i + 1) },
+        { fetchFn },
+      ),
+    ).rejects.toBeInstanceOf(TelegramApiError);
+  });
+
+  test('Phase 2 moderation schema and migration 0128 define checks, composite FKs, and partial sweep index', () => {
+    const actionsCfg = getTableConfig(telegramModerationActions);
+    expect(actionsCfg.checks.map((c) => c.name)).toContain('telegram_moderation_actions_kind_ck');
+    expect(actionsCfg.checks.map((c) => c.name)).toContain('telegram_moderation_actions_action_ck');
+    expect(actionsCfg.checks.map((c) => c.name)).toContain('telegram_moderation_actions_status_ck');
+    expect(actionsCfg.indexes.map((i) => i.config.name)).toContain('idx_tg_mod_actions_notice_due');
+
+    const overridesCfg = getTableConfig(telegramModerationOverrides);
+    expect(overridesCfg.checks.map((c) => c.name)).toContain(
+      'telegram_moderation_overrides_override_ck',
+    );
+    expect(overridesCfg.indexes.map((i) => i.config.name)).toContain(
+      'telegram_moderation_overrides_site_user_uq',
+    );
+
+    const migrationSql = readFileSync(
+      join(import.meta.dir, '../../db/migrations/0128_telegram_moderation.sql'),
+      'utf8',
+    );
+    expect(migrationSql).toContain('CREATE TABLE "telegram_moderation_actions"');
+    expect(migrationSql).toContain('CREATE TABLE "telegram_moderation_overrides"');
+    expect(migrationSql).toContain('telegram_moderation_actions_org_site_fk');
+    expect(migrationSql).toContain('telegram_moderation_overrides_org_site_fk');
+    expect(migrationSql).toContain('idx_tg_mod_actions_notice_due');
+    expect(migrationSql).toContain('telegram_moderation_overrides_site_user_uq');
   });
 });

@@ -194,43 +194,141 @@ export function siteConstraintAllows(
   return requestedSiteId != null && constraint === requestedSiteId;
 }
 
-// Extract the site id a per-site request targets, or null if the request isn't
-// site-scoped. Path-aware so the generic `id` param (directories/$id etc.) is
-// not mistaken for a site id.
-export function extractSiteIdFromRequest(req: any): number | null {
+export class InvalidAuthPathnameError extends Error {
+  readonly code = 'bad_request' as const;
+  readonly httpStatus = 400 as const;
+
+  constructor(message = 'Malformed request path.') {
+    super(message);
+    this.name = 'InvalidAuthPathnameError';
+  }
+}
+
+function extractRawPathname(rawUrl: string): string {
+  const queryIdx = rawUrl.indexOf('?');
+  const hashIdx = rawUrl.indexOf('#');
+  let end = rawUrl.length;
+  if (queryIdx !== -1 && queryIdx < end) end = queryIdx;
+  if (hashIdx !== -1 && hashIdx < end) end = hashIdx;
+  const withoutQuery = rawUrl.slice(0, end);
+
+  const schemeEnd = withoutQuery.indexOf('://');
+  if (schemeEnd !== -1) {
+    const pathStart = withoutQuery.indexOf('/', schemeEnd + 3);
+    return pathStart === -1 ? '/' : withoutQuery.slice(pathStart);
+  }
+  if (!withoutQuery) return '/';
+  return withoutQuery.startsWith('/') ? withoutQuery : `/${withoutQuery}`;
+}
+
+// Shared pathname normalizer for auth/tenant boundaries (withAuth,
+// withAuthOrToken, share-link-auth). Decodes percent-encoding, collapses
+// repeated slashes, and lowercases so case/encoding variants cannot slip past
+// regex checks. Throws InvalidAuthPathnameError on malformed encoding, NUL
+// bytes, encoded path separators, or `..` traversal (never silently returns null).
+export function normalizeAuthPathname(rawUrl: string): string {
+  const rawPathname = extractRawPathname(rawUrl);
+  if (/\0|%00|%2f|%5c|\\/i.test(rawPathname)) {
+    throw new InvalidAuthPathnameError('Malformed request path.');
+  }
+  let decoded: string;
+  try {
+    decoded = decodeURIComponent(rawPathname);
+  } catch {
+    throw new InvalidAuthPathnameError('Malformed percent-encoding in request path.');
+  }
+  const collapsed = decoded.replace(/\/+/g, '/');
+  if (collapsed.split('/').some((seg) => seg === '..')) {
+    throw new InvalidAuthPathnameError('Path traversal segment is not allowed.');
+  }
+  return collapsed.toLowerCase();
+}
+
+export type RequestSiteTarget =
+  | { kind: 'none' }
+  | { kind: 'site'; siteId: number }
+  | { kind: 'invalid_path'; message: string }
+  | { kind: 'invalid_site_id'; message: string };
+
+// Resolve the site target a request points at, failing closed on malformed
+// paths and non-positive/non-integer site identifiers on site-scoped routes.
+export function resolveRequestSiteTarget(req: any): RequestSiteTarget {
   const params = req?.params ?? {};
   const query = req?.query ?? {};
-  const rawUrl = String(req?.url ?? '');
-  let path = rawUrl.split('?')[0];
-  // NextReq carries the full Request URL, while unit callers often supply an
-  // origin-less path. Normalize both shapes before matching site routes.
+  let path: string;
   try {
-    path = new URL(rawUrl, 'http://localhost').pathname;
-  } catch {
-    // Keep the origin-less path fallback above.
+    path = normalizeAuthPathname(String(req?.url ?? ''));
+  } catch (err) {
+    if (err instanceof InvalidAuthPathnameError) {
+      return { kind: 'invalid_path', message: err.message };
+    }
+    throw err;
   }
-  if (/^\/api\/sites\/[^/]+(\/|$)/.test(path)) {
-    return toSiteId(params.id ?? query.id);
+
+  const siteMatch = /^\/api\/sites\/([^/]+)(?:\/|$)/.exec(path);
+  if (siteMatch) {
+    const siteId = toSiteId(params.id ?? query.id ?? siteMatch[1]);
+    if (siteId == null) {
+      return { kind: 'invalid_site_id', message: 'Site id must be a positive integer.' };
+    }
+    return { kind: 'site', siteId };
   }
-  if (/^\/api\/analytics\/[^/]+(\/|$)/.test(path)) {
-    return toSiteId(params.siteId ?? query.siteId);
+
+  const analyticsMatch = /^\/api\/analytics\/([^/]+)(?:\/|$)/.exec(path);
+  if (analyticsMatch) {
+    const siteId = toSiteId(params.siteId ?? query.siteId ?? analyticsMatch[1]);
+    if (siteId == null) {
+      return { kind: 'invalid_site_id', message: 'Site id must be a positive integer.' };
+    }
+    return { kind: 'site', siteId };
   }
+
   // The portfolio collection is the only Integration Control Plane route that
   // accepts a site filter. Keep the contract canonical (site_id) and do not
   // infer a site from provider Doctor routes: those are workspace-scoped, so a
   // site-constrained key must be rejected rather than widened to a workspace
   // read when a query parameter is appended.
   if (/^\/api\/integrations\/?$/.test(path)) {
-    return toSiteId(query.site_id);
+    if (query.site_id !== undefined && query.site_id !== '') {
+      const siteId = toSiteId(query.site_id);
+      if (siteId == null) {
+        return { kind: 'invalid_site_id', message: 'Site id must be a positive integer.' };
+      }
+      return { kind: 'site', siteId };
+    }
+    return { kind: 'none' };
   }
-  return null;
+
+  // Defense-in-depth: if a route carries a router-extracted `siteId` param
+  // outside the explicit path patterns above, still enforce site scoping.
+  if (params.siteId !== undefined && params.siteId !== '') {
+    const siteId = toSiteId(params.siteId);
+    if (siteId == null) {
+      return { kind: 'invalid_site_id', message: 'Site id must be a positive integer.' };
+    }
+    return { kind: 'site', siteId };
+  }
+
+  return { kind: 'none' };
+}
+
+// Extract the site id a per-site request targets, or null if the request isn't
+// site-scoped. Path-aware so the generic `id` param (directories/$id etc.) is
+// not mistaken for a site id. Throws InvalidAuthPathnameError on malformed
+// paths instead of silently returning null.
+export function extractSiteIdFromRequest(req: any): number | null {
+  const target = resolveRequestSiteTarget(req);
+  if (target.kind === 'invalid_path') {
+    throw new InvalidAuthPathnameError(target.message);
+  }
+  return target.kind === 'site' ? target.siteId : null;
 }
 
 function toSiteId(v: unknown): number | null {
-  if (typeof v === 'number' && Number.isFinite(v)) return v;
-  if (typeof v === 'string' && v !== '') {
+  if (typeof v === 'number' && Number.isSafeInteger(v) && v > 0) return v;
+  if (typeof v === 'string' && /^\d+$/.test(v)) {
     const n = Number(v);
-    if (Number.isFinite(n)) return n;
+    if (Number.isSafeInteger(n) && n > 0) return n;
   }
   return null;
 }

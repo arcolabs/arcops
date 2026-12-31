@@ -1,9 +1,10 @@
 import { ArrowLeftIcon } from '@phosphor-icons/react';
 import { createFileRoute, Link, notFound } from '@tanstack/react-router';
 
-import { getDocMarkdownBySlug, getDocPage } from '@/lib/docs';
+import { getDocPage } from '@/lib/docs';
 import { brand } from '@/ui/brand';
 import { DocsArticle } from '@/ui/docs/docs-article';
+import { resolveRuntimeOrigin } from '@/ui/runtime-origin';
 
 export const Route = createFileRoute('/docs/$slug')({
   server: {
@@ -12,7 +13,9 @@ export const Route = createFileRoute('/docs/$slug')({
         if (!params.slug.endsWith('.md')) {
           return next();
         }
-        const markdown = getDocMarkdownBySlug(params.slug);
+        const cleaned = params.slug.replace(/\.md$/i, '').trim().toLowerCase();
+        const page = getDocPage(cleaned, resolveRuntimeOrigin());
+        const markdown = page ? `${page.markdown.trim()}\n` : null;
         if (!markdown) {
           return new Response('Not found\n', {
             status: 404,
@@ -37,7 +40,7 @@ export const Route = createFileRoute('/docs/$slug')({
     if (!page) {
       throw notFound();
     }
-    return { slug: page.slug };
+    return { slug: page.slug, origin: resolveRuntimeOrigin() };
   },
   head: ({ params }) => {
     const page = getDocPage(params.slug);
@@ -62,8 +65,8 @@ export const Route = createFileRoute('/docs/$slug')({
 });
 
 function DocsSlugPage() {
-  const { slug } = Route.useLoaderData();
-  const page = getDocPage(slug);
+  const { slug, origin } = Route.useLoaderData();
+  const page = getDocPage(slug, origin || resolveRuntimeOrigin());
   if (!page) return <DocsNotFoundPage />;
   return <DocsArticle page={page} />;
 }

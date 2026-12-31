@@ -4,6 +4,8 @@ import { useEffect, useRef, useState } from 'react';
 const HEIGHT_EVENT = 'arcops-email-height';
 const MAX_EMAIL_FRAME_HEIGHT = 12_000;
 
+export const EMAIL_HTML_FRAME_SANDBOX = 'allow-scripts allow-popups allow-popups-to-escape-sandbox';
+
 function sanitizeCssBlock(css: string): string {
   return css
     .replace(/@import\b[^;]*;?/gi, '')
@@ -276,7 +278,7 @@ export function EmailHtmlFrame({ html }: { html: string }) {
         className="email-html-frame"
         style={{ height }}
         scrolling={isOverflowing || hasHorizontalOverflow ? 'auto' : 'no'}
-        sandbox="allow-scripts allow-popups"
+        sandbox={EMAIL_HTML_FRAME_SANDBOX}
         title="Email content"
       />
     </>

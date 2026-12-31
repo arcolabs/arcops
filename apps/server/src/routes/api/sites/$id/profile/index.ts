@@ -3,7 +3,7 @@ import { allMethods } from '@/server/next-shim';
 
 import { db } from '@/lib/db';
 import { sites, siteProfiles } from '@/db/schema';
-import { eq, sql } from 'drizzle-orm';
+import { and, eq, sql } from 'drizzle-orm';
 import { withAuthOrToken } from '@/lib/withAuthOrToken';
 import { logAudit } from '@/lib/audit';
 import { ensureSiteContext } from '@/lib/site-context';
@@ -62,10 +62,15 @@ const routeHandler = withAuthOrToken(
       return res.status(400).json({ error: 'Invalid site id' });
     }
 
+    const orgId = req.org?.orgId;
+    if (!orgId) {
+      return res.status(401).json({ error: 'Workspace is not resolved' });
+    }
+
     const [site] = await db
       .select({ id: sites.id, domain: sites.domain, name: sites.name })
       .from(sites)
-      .where(eq(sites.id, siteId));
+      .where(and(eq(sites.id, siteId), eq(sites.orgId, orgId)));
     if (!site) return res.status(404).json({ error: 'Site not found' });
 
     if (req.method === 'GET') {
@@ -151,7 +156,9 @@ const routeHandler = withAuthOrToken(
         : {};
 
       const row = await db.transaction(async (tx) => {
-        await tx.execute(sql`SELECT id FROM sites WHERE id = ${siteId} FOR UPDATE`);
+        await tx.execute(
+          sql`SELECT id FROM sites WHERE id = ${siteId} AND org_id = ${orgId} FOR UPDATE`,
+        );
         const [existingProfile] = (await tx.execute(
           sql`SELECT social FROM site_profiles WHERE site_id = ${siteId} FOR UPDATE`,
         )) as Array<{ social: unknown }>;

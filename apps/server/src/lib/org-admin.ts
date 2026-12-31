@@ -36,6 +36,7 @@ import { systemDb } from '@/lib/db/tenant';
 import { auth, legacyUserMapToBa, resolveBaUserOrgMembership } from '@/lib/auth';
 import { organization, member } from '@/db/schema';
 import { jsonError } from '@/lib/api-error';
+import { isReservedAdminOrgSlug } from '@/lib/auth-policy';
 import { isInviteAdmin } from '@/lib/invite-provisioning';
 
 // ── Input validation ────────────────────────────────────────────────────────
@@ -94,7 +95,7 @@ function deriveSlug(name: string): string {
   return d.length > SLUG_MAX ? d.slice(0, SLUG_MAX).replace(/-+$/, '') : d;
 }
 
-function normalizeSlug(raw: unknown, name: string): string {
+export function normalizeSlug(raw: unknown, name: string): string {
   if (typeof raw === 'string' && raw.trim() !== '') {
     const s = raw.trim().toLowerCase();
     if (!SLUG_RE.test(s)) {
@@ -184,9 +185,9 @@ export function workspaceAdminRequired(res: any) {
 }
 
 // Platform-level settings are not owned by whichever workspace happens to be
-// active. The bootstrap admin organization (INVITE_ADMIN_ORG_SLUG) is the
-// existing system-admin boundary, so global OAuth credentials and singleton
-// compatibility grants use that stronger check.
+// active. Delegate to isInviteAdmin's fail-closed platform admin resolution
+// (explicit BA user IDs, immutable org UUID, self-hosted persisted lock, or
+// explicit INVITE_ADMIN_ORG_SLUG).
 export async function requirePlatformAdminActor(req: any): Promise<OrgAdminActor | null> {
   const actor = await requireOrgAdminActor(req);
   if (!actor || !(await isInviteAdmin({ id: actor.baUserId }))) return null;
@@ -253,22 +254,43 @@ export interface CreatedOrg {
   createdAt: string; // ISO 8601
 }
 
+export interface CreateOrgDeps {
+  createOrganization?: (args: {
+    body: { name: string; slug: string; userId: string };
+  }) => Promise<any>;
+  env?: Record<string, string | undefined>;
+}
+
 // Reuse the plugin's createOrganization in system-action mode (body.userId, no
 // session). The plugin adapter writes organization + member (creatorRole
 // 'owner') through its own schema + id generator; we never rewrite that logic.
 // `creatorBaUserId` becomes the org's owner. Throws OrgInputError on bad
-// name/slug, OrgCreateError on a mapped plugin failure (slug collision ->
-// 409 org_already_exists; user-not-found -> 403 creator_not_found).
+// name/slug, OrgCreateError on reserved admin slug (403 reserved_slug) or a
+// mapped plugin failure (slug collision -> 409 org_already_exists;
+// user-not-found -> 403 creator_not_found).
 export async function createOrg(
   input: CreateOrgInput,
   creatorBaUserId: string,
+  deps: CreateOrgDeps = {},
 ): Promise<CreatedOrg> {
   const name = normalizeName(input.name);
   const slug = normalizeSlug(input.slug, name);
+  const env = deps.env ?? process.env;
+
+  if (isReservedAdminOrgSlug(slug, env)) {
+    throw new OrgCreateError(
+      'reserved_slug',
+      'That organization slug is reserved for platform administration.',
+      403,
+    );
+  }
+
+  const createOrganization =
+    deps.createOrganization ?? ((args) => auth.api.createOrganization(args));
 
   let result: any;
   try {
-    result = await auth.api.createOrganization({
+    result = await createOrganization({
       body: { name, slug, userId: creatorBaUserId },
     });
   } catch (err: any) {

@@ -1,7 +1,15 @@
-export const INBOX_STATUSES = ['open', 'waiting', 'snoozed', 'closed', 'spam', 'all'] as const;
+export const INBOX_STATUSES = [
+  'open',
+  'waiting',
+  'snoozed',
+  'closed',
+  'spam',
+  'moderation',
+  'all',
+] as const;
 export type InboxStatusFilter = (typeof INBOX_STATUSES)[number];
 
-export const INBOX_CHANNELS = ['all', 'email', 'telegram'] as const;
+export const INBOX_CHANNELS = ['all', 'email', 'telegram', 'discord', 'web_widget'] as const;
 export type InboxChannelSearchFilter = (typeof INBOX_CHANNELS)[number];
 
 export const INBOX_FOCUS_MODES = ['draft'] as const;

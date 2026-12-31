@@ -1,9 +1,8 @@
-import { afterAll, beforeEach, describe, expect, mock, test } from 'bun:test';
+import { beforeEach, describe, expect, mock, test } from 'bun:test';
 
 process.env.DATABASE_URL ??= 'postgres://test:test@127.0.0.1:5432/test';
 mock.module('@/db/client', () => ({ db: {} }));
-const realTenant = await import('@/lib/db/tenant');
-const { TenantDB: RealTenantDB } = realTenant;
+const { TenantDB: RealTenantDB } = await import('@/lib/db/tenant');
 
 const behavior = {
   actor: { actor: 'browser:ba-user:admin', role: 'admin' } as any,
@@ -33,7 +32,6 @@ class FakeTenantError extends Error {
 }
 
 mock.module('@/lib/db/tenant', () => ({
-  ...realTenant,
   TenantDB: RealTenantDB,
   withTenant: async (req: any, res: any, callback: (tdb: any) => unknown) => {
     try {
@@ -106,10 +104,6 @@ async function invoke(body: unknown, method = 'POST') {
   const text = await response.text();
   return { status: response.status, body: text ? JSON.parse(text) : null };
 }
-
-afterAll(() => {
-  mock.module('@/lib/db/tenant', () => realTenant);
-});
 
 beforeEach(() => {
   behavior.actor = { actor: 'browser:ba-user:admin', role: 'admin' };

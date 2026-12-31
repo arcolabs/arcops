@@ -3,8 +3,7 @@ import { allMethods } from '@/server/next-shim';
 
 import { withAuthOrToken } from '@/lib/withAuthOrToken';
 import { db } from '@/lib/db';
-import { sites } from '@/db/schema';
-import { eq } from 'drizzle-orm';
+import { siteInRequestOrg } from '@/lib/db/tenant';
 import { sql } from 'drizzle-orm';
 import { alpha3ToAlpha2 } from '@/lib/iso-countries';
 
@@ -18,8 +17,9 @@ const routeHandler = withAuthOrToken(async function handler(req, res) {
   if (!Number.isInteger(siteId) || siteId <= 0)
     return res.status(400).json({ error: 'Invalid site id' });
 
-  const [site] = await db.select({ id: sites.id }).from(sites).where(eq(sites.id, siteId));
-  if (!site) return res.status(404).json({ error: 'Site not found' });
+  if (!(await siteInRequestOrg(req, siteId))) {
+    return res.status(404).json({ error: 'Site not found' });
+  }
 
   const dim = (req.query.dim as string) || 'query';
   if (!['query', 'page', 'country'].includes(dim)) {

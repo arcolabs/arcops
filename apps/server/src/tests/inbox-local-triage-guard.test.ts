@@ -266,6 +266,9 @@ function makeFakeDb(): any {
     }),
     execute: async (query: unknown) => {
       const text = sqlQueryText(query);
+      if (text.includes('FROM sites')) {
+        return state.site ? [{ org_id: state.site.orgId }] : [];
+      }
       if (text.includes('FROM inbox_threads')) {
         return [...state.threads.values()];
       }

@@ -1,4 +1,4 @@
-import { createHmac, randomUUID, timingSafeEqual } from 'node:crypto';
+import { createHash, createHmac, randomUUID, timingSafeEqual } from 'node:crypto';
 import { constantTimeEqual, generateClientSecret, generateOpaqueToken, sha256Hex } from './crypto';
 import {
   isLoopbackHostname,
@@ -30,6 +30,30 @@ const PRM_PREFIX = '/.well-known/oauth-protected-resource';
 
 export const CONSENT_CSP =
   "default-src 'none'; style-src 'unsafe-inline'; form-action 'self' https: http://127.0.0.1:* http://localhost:* http://[::1]:* cursor:; frame-ancestors 'none'";
+
+function derivePublicClientId(params: {
+  clientName: string;
+  redirectUris: string[];
+  grantTypes: string[];
+  responseTypes: string[];
+  scope: string;
+}): string {
+  const canonical = JSON.stringify({
+    v: 1,
+    tokenEndpointAuthMethod: 'none',
+    clientName: params.clientName,
+    redirectUris: [...new Set(params.redirectUris)].sort(),
+    grantTypes: [...new Set(params.grantTypes)].sort(),
+    responseTypes: [...new Set(params.responseTypes)].sort(),
+    scope: [...new Set(parseScopeList(params.scope))].sort().join(' '),
+  });
+  const bytes = Buffer.from(createHash('sha256').update(canonical).digest().subarray(0, 16));
+  // Format as RFC 4122 UUID v5 (deterministic hash-based UUID)
+  bytes[6] = (bytes[6]! & 0x0f) | 0x50;
+  bytes[8] = (bytes[8]! & 0x3f) | 0x80;
+  const hex = bytes.toString('hex');
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20, 32)}`;
+}
 
 function escapeHtml(text: string): string {
   return text
@@ -656,22 +680,37 @@ export function createMcpOAuthRouter(config: McpOAuthRouterConfig): McpOAuthRout
       }
     }
 
-    const clientId = randomUUID();
-    const rawSecret = authMethod === 'none' ? null : generateClientSecret(32);
+    const joinedScope = scopeTokens.join(' ');
+    const isPublicClient = authMethod === 'none';
+    const clientId = isPublicClient
+      ? derivePublicClientId({
+          clientName,
+          redirectUris,
+          grantTypes,
+          responseTypes,
+          scope: joinedScope,
+        })
+      : randomUUID();
+    const rawSecret = isPublicClient ? null : generateClientSecret(32);
     const clientSecretHash = rawSecret ? sha256Hex(rawSecret) : null;
     const now = getNow();
 
-    const saved: McpOAuthClientRecord = await config.repository.createClient({
-      clientId,
-      clientSecretHash,
-      clientName,
-      redirectUris,
-      grantTypes,
-      responseTypes,
-      scope: scopeTokens.join(' '),
-      tokenEndpointAuthMethod: authMethod,
-      createdAt: now,
-    });
+    let saved: McpOAuthClientRecord | null = isPublicClient
+      ? await config.repository.getClientById(clientId)
+      : null;
+    if (!saved) {
+      saved = await config.repository.createClient({
+        clientId,
+        clientSecretHash,
+        clientName,
+        redirectUris,
+        grantTypes,
+        responseTypes,
+        scope: joinedScope,
+        tokenEndpointAuthMethod: authMethod,
+        createdAt: now,
+      });
+    }
 
     return jsonResponse(
       {

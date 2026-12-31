@@ -87,7 +87,7 @@ function RootDocument({ children }: { children: ReactNode }) {
             plain classic script: t.js reads data-site off document.currentScript
             and derives /api/collect from its own src, so a module import or a
             bundled include resolves an empty site id and records nothing. */}
-        <script defer src="/t.js" data-site={SELF_SITE_ID} data-exclude-paths="/w/" />
+        <script defer src="/t.js" data-site={SELF_SITE_ID} data-exclude-paths="/w/,/widget/" />
         <HeadContent />
       </head>
       <body>

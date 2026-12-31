@@ -5,8 +5,13 @@ import {
   analyticsRangeToSearch,
   validateAnalyticsRangeSearch,
   type AnalyticsRange,
+  type AnalyticsRangeSearch,
 } from '@/ui/analytics-range';
 import { sitesQueryOptions } from '@/ui/query-options';
+import {
+  pickOAuthCallbackSearch,
+  type OAuthCallbackSearch,
+} from '@/ui/site-dashboard/connect-modal-state';
 import { positiveIntParam } from '@/ui/site-dashboard/inbox-params';
 import { ReportsView, type AnalyticsSectionId } from '@/ui/site-dashboard/reports-view';
 import type { SiteOrganicSearchProvider } from '@/ui/site-navigation';
@@ -35,9 +40,17 @@ function parseSearchProviderParam(raw: unknown): 'bing' | 'yandex' | undefined {
   return undefined;
 }
 
+type WorkspaceAnalyticsSearch = AnalyticsRangeSearch &
+  OAuthCallbackSearch & {
+    site?: number;
+    section?: AnalyticsSectionId;
+    provider?: 'bing' | 'yandex';
+  };
+
 export const Route = createFileRoute('/_app/w/$workspaceSlug/analytics')({
-  validateSearch: (search: Record<string, unknown>) => ({
+  validateSearch: (search: Record<string, unknown>): WorkspaceAnalyticsSearch => ({
     ...validateAnalyticsRangeSearch(search),
+    ...pickOAuthCallbackSearch(search),
     site: positiveIntParam(search.site),
     section: parseAnalyticsSection(search.section),
     provider: parseSearchProviderParam(search.provider),

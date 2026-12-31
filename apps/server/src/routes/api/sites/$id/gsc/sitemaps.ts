@@ -1,6 +1,7 @@
 import { createFileRoute } from '@tanstack/react-router';
 
 import { getGscSitemapHealth } from '@/lib/gsc';
+import { siteInRequestOrg } from '@/lib/db/tenant';
 import { withAuthOrToken } from '@/lib/withAuthOrToken';
 import { allMethods } from '@/server/next-shim';
 
@@ -13,6 +14,9 @@ const routeHandler = withAuthOrToken(
     const siteId = Number(req.query.id);
     if (!Number.isInteger(siteId) || siteId <= 0)
       return res.status(400).json({ error: 'Invalid site id' });
+    if (!(await siteInRequestOrg(req, siteId))) {
+      return res.status(404).json({ error: 'Site not found' });
+    }
 
     try {
       const health = await getGscSitemapHealth(siteId);

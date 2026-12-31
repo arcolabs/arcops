@@ -32,6 +32,23 @@ export const inboxReceivingDomains = pgTable(
   (t) => [index('idx_inbox_rd_site').on(t.siteId)],
 );
 
+export interface InboxChannelContext {
+  guild_id?: string | null;
+  channel_id?: string | null;
+  parent_channel_id?: string | null;
+  channel_name?: string | null;
+  thread_id?: string | null;
+  is_thread?: boolean;
+  bot_id?: number | null;
+  last_inbound_message_id?: string | null;
+  widget_id?: number | null;
+  user_email?: string | null;
+  user_name?: string | null;
+  page_url?: string | null;
+  guest?: boolean;
+  email_verified?: boolean;
+}
+
 export const inboxThreads = pgTable(
   'inbox_threads',
   {
@@ -59,6 +76,11 @@ export const inboxThreads = pgTable(
     linkedProductUserId: integer('linked_product_user_id'),
     classification: text('classification'),
     classificationReason: text('classification_reason'),
+    conversationKey: text('conversation_key'),
+    externalSenderId: text('external_sender_id'),
+    externalSenderHandle: text('external_sender_handle'),
+    externalUserId: text('external_user_id'),
+    channelContextJson: jsonb('channel_context_json').$type<InboxChannelContext | null>(),
   },
   (t) => [
     index('idx_inbox_threads_site_status').on(t.siteId, t.status, t.lastMessageAt),
@@ -72,9 +94,20 @@ export const inboxThreads = pgTable(
     uniqueIndex('inbox_threads_tg_active_user_uq')
       .on(t.siteId, t.tgBotId, t.tgChatId, sql`COALESCE(${t.tgTopicId}, 0)`, t.tgUserId)
       .where(
-        sql`${t.channel} = 'telegram' AND ${t.status} IN ('open', 'snoozed') AND ${t.tgUserId} IS NOT NULL`,
+        sql`${t.channel} = 'telegram' AND ${t.status} IN ('open', 'waiting', 'snoozed') AND ${t.tgUserId} IS NOT NULL`,
       ),
-    check('inbox_threads_channel_ck', sql`${t.channel} IN ('email', 'telegram')`),
+    uniqueIndex('inbox_threads_conversation_active_uq')
+      .on(t.siteId, t.channel, t.conversationKey)
+      .where(
+        sql`${t.conversationKey} IS NOT NULL AND ${t.status} IN ('open', 'waiting', 'snoozed')`,
+      ),
+    index('idx_inbox_threads_widget_user')
+      .on(t.siteId, t.externalUserId, t.lastMessageAt.desc(), t.id.desc())
+      .where(sql`${t.channel} = 'web_widget' AND ${t.externalUserId} IS NOT NULL`),
+    check(
+      'inbox_threads_channel_ck',
+      sql`${t.channel} IN ('email', 'telegram', 'discord', 'web_widget')`,
+    ),
     check('inbox_threads_visibility_ck', sql`${t.visibility} IN ('private', 'public_group')`),
     check(
       'inbox_threads_classification_ck',
@@ -174,7 +207,7 @@ export const inboxOutboundDeliveries = pgTable(
     index('inbox_outbound_deliveries_provider_message').on(t.provider, t.providerMessageId),
     check(
       'inbox_outbound_deliveries_provider_ck',
-      sql`${t.provider} IN ('resend', 'cloudflare_email', 'telegram')`,
+      sql`${t.provider} IN ('resend', 'cloudflare_email', 'telegram', 'discord')`,
     ),
     check(
       'inbox_outbound_deliveries_status_ck',

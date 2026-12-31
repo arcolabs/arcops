@@ -1,4 +1,4 @@
-import { and, desc, eq, inArray, isNull, sql } from 'drizzle-orm';
+import { and, desc, eq, gte, inArray, isNull, ne, or, sql } from 'drizzle-orm';
 import { systemDb } from '@/lib/db/tenant';
 import {
   inboxMessages,
@@ -11,7 +11,13 @@ import {
 import { emitSiteEvent } from '@/lib/events/emit';
 import { maybeAutoEnqueueDraftReplyJob } from '@/lib/agent-jobs';
 import { publish } from '@/lib/inbox-bus';
+import { hydrateTelegramMessageAttachmentsToR2 } from '@/lib/telegram/attachments';
+import type { downloadTelegramFile } from '@/lib/telegram/client';
+import type { putAttachment } from '@/lib/r2';
 import type { SystemDbHandle } from '@/lib/telegram/ingest';
+import { isLowSignalTgGreeting } from '@/lib/telegram/ingest-rules';
+
+const TG_REOPEN_WINDOW_MS = 4 * 60 * 60 * 1000;
 
 export interface FlushDueTelegramBuffersResult {
   claimed: number;
@@ -76,12 +82,21 @@ export async function flushDueTelegramBuffers(
     now?: Date;
     limit?: number;
     emitSideEffects?: boolean;
+    downloadTelegramFileFn?: typeof downloadTelegramFile;
+    putAttachmentFn?: typeof putAttachment;
   } = {},
 ): Promise<FlushDueTelegramBuffersResult> {
   const db = opts.db ?? systemDb;
   const now = opts.now ?? new Date();
   const limit = Math.max(1, Math.min(opts.limit ?? 25, 200));
   const emitSideEffects = opts.emitSideEffects ?? true;
+  const hydrateTargets: Array<{
+    siteId: number;
+    threadId: number;
+    messageId: number;
+    botId: number;
+    attachments: TelegramInboundAttachment[];
+  }> = [];
 
   const txResult = await db.transaction(async (tx) => {
     const dueRows = (await tx.execute(sql`
@@ -194,15 +209,61 @@ export async function flushDueTelegramBuffers(
               topicPredicate,
               eq(inboxThreads.tgUserId, row.tg_user_id),
               inArray(inboxThreads.status, ['open', 'waiting', 'snoozed']),
+              or(isNull(inboxThreads.classification), ne(inboxThreads.classification, 'spam')),
             ),
           )
           .orderBy(desc(inboxThreads.lastMessageAt), desc(inboxThreads.id))
           .limit(1);
 
-        if (existingThread) {
-          threadId = existingThread.id;
-          reused = true;
-          await tx
+        const reopenCutoff = new Date(now.getTime() - TG_REOPEN_WINDOW_MS);
+        let matchedThread = existingThread;
+        let isReopen = false;
+        if (!matchedThread) {
+          // 4-hour reopen grace window: reopen the most recent non-spam closed thread
+          // for the exact same (site, bot, chat, topic, user) key instead of fragmenting.
+          const [reopenableThread] = await tx
+            .select({
+              id: inboxThreads.id,
+              tgUsername: inboxThreads.tgUsername,
+            })
+            .from(inboxThreads)
+            .where(
+              and(
+                eq(inboxThreads.siteId, row.site_id),
+                eq(inboxThreads.channel, 'telegram'),
+                eq(inboxThreads.tgBotId, row.bot_id),
+                eq(inboxThreads.tgChatId, row.chat_id),
+                topicPredicate,
+                eq(inboxThreads.tgUserId, row.tg_user_id),
+                eq(inboxThreads.status, 'closed'),
+                or(isNull(inboxThreads.classification), ne(inboxThreads.classification, 'spam')),
+                gte(inboxThreads.lastMessageAt, reopenCutoff),
+              ),
+            )
+            .orderBy(desc(inboxThreads.lastMessageAt), desc(inboxThreads.id))
+            .limit(1);
+          if (reopenableThread) {
+            matchedThread = reopenableThread;
+            isReopen = true;
+          }
+        }
+
+        if (matchedThread) {
+          // Re-verify non-spam and expected lifecycle state atomically on UPDATE so a
+          // concurrent markThreadSpam cannot be overwritten back to 'open'.
+          const updateGuard = isReopen
+            ? and(
+                eq(inboxThreads.id, matchedThread.id),
+                eq(inboxThreads.status, 'closed'),
+                or(isNull(inboxThreads.classification), ne(inboxThreads.classification, 'spam')),
+                gte(inboxThreads.lastMessageAt, reopenCutoff),
+              )
+            : and(
+                eq(inboxThreads.id, matchedThread.id),
+                inArray(inboxThreads.status, ['open', 'waiting', 'snoozed']),
+                or(isNull(inboxThreads.classification), ne(inboxThreads.classification, 'spam')),
+              );
+          const [updatedThread] = await tx
             .update(inboxThreads)
             .set({
               status: 'open',
@@ -210,10 +271,28 @@ export async function flushDueTelegramBuffers(
               unreadForOps: true,
               lastMessageAt: now,
               lastInboundTgMessageId: lastMsgId,
-              tgUsername: row.tg_username ?? existingThread.tgUsername,
+              tgUsername: row.tg_username ?? matchedThread.tgUsername,
             })
-            .where(eq(inboxThreads.id, existingThread.id));
+            .where(updateGuard)
+            .returning({ id: inboxThreads.id });
+          if (updatedThread) {
+            threadId = updatedThread.id;
+            reused = true;
+          }
         }
+      }
+
+      if (threadId === null && attachments.length === 0 && isLowSignalTgGreeting(bodyText)) {
+        // Keep the buffer row in 'done' state with flushedThreadId = null so
+        // downstream moderation context windows still see the greeting without creating a ticket.
+        await tx
+          .update(telegramInboundBuffers)
+          .set({
+            state: 'done',
+            flushedThreadId: null,
+          })
+          .where(eq(telegramInboundBuffers.id, row.id));
+        continue;
       }
 
       if (threadId === null) {
@@ -299,6 +378,15 @@ export async function flushDueTelegramBuffers(
           subject,
           snippet: bodyText.slice(0, 600),
         });
+        if (attachments.length > 0) {
+          hydrateTargets.push({
+            siteId: row.site_id,
+            threadId,
+            messageId: insertedMsg.id,
+            botId: row.bot_id,
+            attachments,
+          });
+        }
       }
     }
 
@@ -344,6 +432,28 @@ export async function flushDueTelegramBuffers(
         console.error(
           `[telegram/flush] emit message.received failed site=${evt.siteId} thread=${evt.threadId}: ${(err as Error).message}`,
         );
+      }
+
+      const hydrateTarget = hydrateTargets.find(
+        (t) => t.siteId === evt.siteId && t.messageId === evt.messageId,
+      );
+      if (hydrateTarget && hydrateTarget.attachments.length > 0) {
+        try {
+          await hydrateTelegramMessageAttachmentsToR2({
+            db,
+            siteId: hydrateTarget.siteId,
+            messageId: hydrateTarget.messageId,
+            threadId: hydrateTarget.threadId,
+            botId: hydrateTarget.botId,
+            tgAttachments: hydrateTarget.attachments,
+            downloadTelegramFileFn: opts.downloadTelegramFileFn,
+            putAttachmentFn: opts.putAttachmentFn,
+          });
+        } catch (err) {
+          console.error(
+            `[telegram/flush] attachment hydration failed site=${evt.siteId} msg=${evt.messageId}: ${(err as Error).message}`,
+          );
+        }
       }
 
       try {

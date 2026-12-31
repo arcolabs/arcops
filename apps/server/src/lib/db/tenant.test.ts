@@ -12,7 +12,7 @@
 // need to inject schema-missing errors). The real runNextHandler shim and the
 // real route handlers (overviewHandler / sitesHandler, exported pre-auth) are
 // exercised end-to-end, so this proves the actual response a client sees.
-import { describe, it, expect, mock, beforeEach } from 'bun:test';
+import { describe, it, expect, mock, beforeEach, afterAll } from 'bun:test';
 import { PgDialect } from 'drizzle-orm/pg-core';
 
 // Mutable behavior the mocked db delegates to. Reconfigured per test so one
@@ -113,8 +113,16 @@ const { routeHandler: apiKeysHandler } = await import('@/routes/api/auth/api-key
 const { routeHandler: apiKeyRevokeHandler } = await import('@/routes/api/auth/api-keys/$id');
 const { withAuth } = await import('@/lib/withAuth');
 const { withAuthOrToken } = await import('@/lib/withAuthOrToken');
-const { resolveApiKey, apiKeyScopeToScope, siteConstraintAllows, extractSiteIdFromRequest } =
-  await import('@/lib/resolve-api-key');
+const {
+  resolveApiKey,
+  apiKeyScopeToScope,
+  siteConstraintAllows,
+  extractSiteIdFromRequest,
+  normalizeAuthPathname,
+  InvalidAuthPathnameError,
+  resolveRequestSiteTarget,
+} = await import('@/lib/resolve-api-key');
+const { defineSiteRoute } = await import('@/lib/site-route');
 
 // Postgres "undefined_table" / "undefined_column" error shapes.
 function pgError(code: string, message: string): Error {
@@ -188,6 +196,13 @@ beforeEach(() => {
   behavior.baMembership = null;
   behavior.listOrgApiKeys = async () => [];
   behavior.revokeOrgApiKey = async () => true;
+});
+
+afterAll(() => {
+  behavior.baSession = null;
+  behavior.baMembership = null;
+  behavior.verifyToken = async () => null;
+  behavior.verifyApiKey = async () => ({ valid: false, error: { message: 'x' }, key: null });
 });
 
 describe('TenantDB schema-drift translation', () => {
@@ -707,6 +722,12 @@ describe('POST /api/sites/:id/move (KEH-161 site move verb)', () => {
     [], // no platform access grant
     [], // no legacy GSC link
     [], // no telegram bots
+    [], // no telegram moderation actions
+    [], // no telegram moderation overrides
+    [], // no discord bots
+    [], // no discord moderation actions
+    [], // no discord moderation overrides
+    [], // no web widgets
     [], // no Git source mapping
     [], // DELETE FROM ops_issues
     [], // no pending/failed agent action
@@ -900,6 +921,12 @@ describe('POST /api/sites/:id/move (KEH-161 site move verb)', () => {
       [], // DELETE FROM platform_product_access_grants
       [], // no legacy GSC link
       [], // no telegram bots
+      [], // no telegram moderation actions
+      [], // no telegram moderation overrides
+      [], // no discord bots
+      [], // no discord moderation actions
+      [], // no discord moderation overrides
+      [], // no web widgets
       [], // no Git source mapping
       [], // DELETE FROM ops_issues
       [], // no pending/failed agent action
@@ -1471,5 +1498,168 @@ describe('Better Auth browser cutover wrappers', () => {
     });
     expect(result.status).toBe(403);
     expect(result.body.error.code).toBe('cross_origin_blocked');
+  });
+
+  it('normalizeAuthPathname decodes, collapses slashes, lowercases, and throws on malformed input', () => {
+    expect(normalizeAuthPathname('https://arcops.cc/api/Sites/42/customers?x=1')).toBe(
+      '/api/sites/42/customers',
+    );
+    expect(normalizeAuthPathname('/api/%73ites/42')).toBe('/api/sites/42');
+    expect(normalizeAuthPathname('/api/%53ites/42')).toBe('/api/sites/42');
+    expect(normalizeAuthPathname('/api//sites///42/customers')).toBe('/api/sites/42/customers');
+    expect(normalizeAuthPathname('/api/Analytics/7/overview')).toBe('/api/analytics/7/overview');
+    expect(normalizeAuthPathname('/api/Integrations?site_id=42')).toBe('/api/integrations');
+
+    for (const bad of [
+      '/api/sites/%zz',
+      '/api/sites/%E0%A4%A',
+      '/api/sites/1%00',
+      '/api/sites/1%2f2',
+      '/api/sites/1%5c2',
+      '/api/sites/../2',
+      '/api/sites/%2e%2e/2',
+    ]) {
+      expect(() => normalizeAuthPathname(bad)).toThrow(InvalidAuthPathnameError);
+    }
+  });
+
+  it('extractSiteIdFromRequest & resolveRequestSiteTarget resist case, percent-encoding, and slash-collapsing bypasses', () => {
+    expect(extractSiteIdFromRequest({ url: '/api/Sites/42/customers', params: { id: '42' } })).toBe(
+      42,
+    );
+    expect(extractSiteIdFromRequest({ url: '/api/%73ites/42', params: { id: '42' } })).toBe(42);
+    expect(extractSiteIdFromRequest({ url: '/api/%53ites/42', params: { id: '42' } })).toBe(42);
+    expect(extractSiteIdFromRequest({ url: '/api//sites/42', params: { id: '42' } })).toBe(42);
+    expect(
+      extractSiteIdFromRequest({ url: '/api/Analytics/7/overview', params: { siteId: '7' } }),
+    ).toBe(7);
+    expect(
+      extractSiteIdFromRequest({
+        url: '/api/Integrations?site_id=42',
+        query: { site_id: '42' },
+      }),
+    ).toBe(42);
+    // Fallback to params.siteId even when URL regex does not match
+    expect(
+      extractSiteIdFromRequest({
+        url: '/api/custom/resource',
+        params: { siteId: '19' },
+      }),
+    ).toBe(19);
+    // Malformed encoding throws instead of silently returning null
+    expect(() => extractSiteIdFromRequest({ url: '/api/sites/%zz/customers' })).toThrow(
+      InvalidAuthPathnameError,
+    );
+    expect(resolveRequestSiteTarget({ url: '/api/sites/%zz/customers' })).toMatchObject({
+      kind: 'invalid_path',
+    });
+    expect(resolveRequestSiteTarget({ url: '/api/sites/not-a-num/customers' })).toMatchObject({
+      kind: 'invalid_site_id',
+    });
+    expect(resolveRequestSiteTarget({ url: '/api/sites/1abc/customers' })).toMatchObject({
+      kind: 'invalid_site_id',
+    });
+  });
+
+  for (const [name, wrap] of [
+    ['withAuth', withAuth],
+    ['withAuthOrToken', withAuthOrToken],
+  ] as const) {
+    it(`${name}: blocks cross-org access on case/encoding/slash bypass paths and params.siteId`, async () => {
+      behavior.baSession = SESSION;
+      behavior.baMembership = { orgId: 'org-1', role: 'owner' };
+      behavior.execute = async () => [{ org_id: 'org-other' }];
+
+      const bypassCases: Array<{ url: string; params: Record<string, string> }> = [
+        { url: 'https://arcops.cc/api/Sites/42/customers', params: { id: '42' } },
+        { url: 'https://arcops.cc/api/%73ites/42', params: { id: '42' } },
+        { url: 'https://arcops.cc/api/%53ites/42', params: { id: '42' } },
+        { url: 'https://arcops.cc/api//sites/42', params: { id: '42' } },
+        { url: 'https://arcops.cc/api/Analytics/42/overview', params: { siteId: '42' } },
+        { url: 'https://arcops.cc/api/Integrations?site_id=42', params: {} },
+        { url: 'https://arcops.cc/api/custom/path', params: { siteId: '42' } },
+      ];
+
+      for (const tc of bypassCases) {
+        let reached = false;
+        const wrapped = wrap((_req: any, res: any) => {
+          reached = true;
+          return res.status(200).json({ ok: true });
+        });
+        const response = await runNextHandler(
+          wrapped,
+          new Request(tc.url, { headers: { host: 'arcops.cc' } }),
+          tc.params,
+        );
+        expect(response.status, `${name} ${tc.url}`).toBe(404);
+        const body = await response.json();
+        expect(body.error.code).toBe('site_not_found');
+        expect(reached).toBe(false);
+      }
+    });
+
+    it(`${name}: rejects malformed percent-encoding (400) and invalid /api/sites/:id (400) without skipping`, async () => {
+      behavior.baSession = SESSION;
+      behavior.baMembership = { orgId: 'org-1', role: 'owner' };
+      let reached = false;
+      const wrapped = wrap((_req: any, res: any) => {
+        reached = true;
+        return res.status(200).json({ ok: true });
+      });
+
+      const malformedRes = await runNextHandler(
+        wrapped,
+        new Request('https://arcops.cc/api/sites/%zz/customers', {
+          headers: { host: 'arcops.cc' },
+        }),
+        { id: '%zz' },
+      );
+      expect(malformedRes.status).toBe(400);
+      expect((await malformedRes.json()).error.code).toBe('bad_request');
+      expect(reached).toBe(false);
+
+      const invalidIdRes = await runNextHandler(
+        wrapped,
+        new Request('https://arcops.cc/api/sites/1abc/customers', {
+          headers: { host: 'arcops.cc' },
+        }),
+        { id: '1abc' },
+      );
+      expect(invalidIdRes.status).toBe(400);
+      expect((await invalidIdRes.json()).error.code).toBe('invalid_site_id');
+      expect(reached).toBe(false);
+    });
+  }
+
+  it('defineSiteRoute enforces tdb.assertSiteInOrg automatically before handler execution', async () => {
+    behavior.baSession = SESSION;
+    behavior.baMembership = { orgId: 'org-1', role: 'owner' };
+    // Simulate wrapper passing or direct check: first query (wrapper siteInRequestOrg)
+    // sees org-1, second query (defineSiteRoute tdb.assertSiteInOrg) sees org-other.
+    let calls = 0;
+    behavior.execute = async () => {
+      calls++;
+      return calls === 1 ? [{ org_id: 'org-1' }] : [{ org_id: 'org-other' }];
+    };
+    let handlerRan = false;
+    const siteRoute = defineSiteRoute({
+      GET: {
+        handler: async ({ res }) => {
+          handlerRan = true;
+          return res.status(200).json({ ok: true });
+        },
+      },
+    });
+
+    const response = await runNextHandler(
+      siteRoute,
+      new Request('https://arcops.cc/api/sites/42/learned-rules', {
+        headers: { host: 'arcops.cc' },
+      }),
+      { id: '42' },
+    );
+    expect(response.status).toBe(404);
+    expect((await response.json()).error.code).toBe('not_found');
+    expect(handlerRan).toBe(false);
   });
 });

@@ -1572,4 +1572,88 @@ describe('AI search & Brave readiness', () => {
     expect(siteSeoAuditSnapshotSchema.parse(legacy)).toEqual(legacy);
     expect(parseStoredSeoAuditSnapshot({ _arcops_seo_audit: legacy }).snapshot).toEqual(legacy);
   });
+
+  it('runLiveSiteSeoAudit emits Google sitemap hygiene findings for noindex, X-Robots-Tag, robots block, redirect/404, canonical mismatch, fake lastmod, and hreflang', async () => {
+    const today = new Date().toISOString().slice(0, 10);
+    const urls = [
+      'https://hygiene.example/legal/meta-noindex',
+      'https://hygiene.example/legal/header-noindex',
+      'https://hygiene.example/admin/secret',
+      'https://hygiene.example/moved',
+      'https://hygiene.example/alias',
+      ...Array.from({ length: 5 }, (_, i) => `https://hygiene.example/ok-${i}`),
+    ];
+    const urlEntries = urls
+      .map((u, idx) =>
+        idx === 0
+          ? `<url><loc>${u}</loc><lastmod>${today}</lastmod><xhtml:link rel="alternate" hreflang="es" href="/es/legal"/></url>`
+          : `<url><loc>${u}</loc><lastmod>${today}</lastmod></url>`,
+      )
+      .join('');
+    const snapshot = await runLiveSiteSeoAudit({
+      domain: 'hygiene.example',
+      dataForSeoConfig: {
+        enabled: false,
+        gateway: 'direct',
+        login: null,
+        password: null,
+        runCostLimitUsd: 2,
+        dayCostLimitUsd: 5,
+      },
+      monidApiKey: null,
+      lookup: (async () => [{ address: '93.184.216.34', family: 4 }]) as any,
+      fetchImpl: (async (rawUrl: string | URL | Request) => {
+        const url = String(rawUrl);
+        if (url === 'https://hygiene.example/') {
+          return new Response(
+            '<html><head><title>Hygiene Example Site Title</title><link rel="canonical" href="https://hygiene.example/"></head><body><h1>Hi</h1></body></html>',
+            { status: 200 },
+          );
+        }
+        if (url === 'https://hygiene.example/robots.txt') {
+          return new Response('User-agent: *\nDisallow: /admin/\n', { status: 200 });
+        }
+        if (url === 'https://hygiene.example/sitemap.xml') {
+          return new Response(
+            `<urlset xmlns:xhtml="http://www.w3.org/1999/xhtml">${urlEntries}</urlset>`,
+            { status: 200 },
+          );
+        }
+        if (url.endsWith('/legal/meta-noindex')) {
+          return new Response('<html><head><meta name="robots" content="noindex"></head></html>', {
+            status: 200,
+          });
+        }
+        if (url.endsWith('/legal/header-noindex')) {
+          return new Response('<html></html>', {
+            status: 200,
+            headers: { 'x-robots-tag': 'noindex' },
+          });
+        }
+        if (url.endsWith('/moved')) {
+          return new Response('', {
+            status: 301,
+            headers: { location: 'https://hygiene.example/new' },
+          });
+        }
+        if (url.endsWith('/alias')) {
+          return new Response(
+            '<html><head><link rel="canonical" href="https://hygiene.example/canonical-target"></head></html>',
+            { status: 200 },
+          );
+        }
+        return new Response(`<html><head><link rel="canonical" href="${url}"></head></html>`, {
+          status: 200,
+        });
+      }) as typeof fetch,
+    });
+
+    const ids = new Set(snapshot.findings.map((f) => f.id));
+    expect(ids.has('sitemap-robots-blocked')).toBe(true);
+    expect(ids.has('sitemap-url-noindex')).toBe(true);
+    expect(ids.has('sitemap-url-non-200')).toBe(true);
+    expect(ids.has('sitemap-url-canonical-mismatch')).toBe(true);
+    expect(ids.has('sitemap-fake-lastmod')).toBe(true);
+    expect(ids.has('sitemap-hreflang-issues')).toBe(true);
+  });
 });

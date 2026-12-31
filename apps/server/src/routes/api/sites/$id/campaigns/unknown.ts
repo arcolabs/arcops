@@ -3,6 +3,7 @@ import { allMethods } from '@/server/next-shim';
 
 import { withAuth } from '@/lib/withAuth';
 import { db } from '@/lib/db';
+import { siteInRequestOrg } from '@/lib/db/tenant';
 import { parseDateRange } from '@/lib/analytics';
 import { campaigns } from '@/db/schema';
 import { eq, and, isNull, sql } from 'drizzle-orm';
@@ -13,8 +14,9 @@ const routeHandler = withAuth(async function handler(req, res) {
   const siteId = Number(req.query.id);
   if (isNaN(siteId)) return res.status(400).json({ error: 'Invalid site id' });
 
-  const [site] = await db.execute(sql`SELECT id FROM sites WHERE id = ${siteId}`);
-  if (!site) return res.status(404).json({ error: 'Site not found' });
+  if (!(await siteInRequestOrg(req, siteId))) {
+    return res.status(404).json({ error: 'Site not found' });
+  }
 
   const range = parseDateRange(req.query);
 

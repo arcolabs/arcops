@@ -483,6 +483,23 @@ describe('overview-view-state KPIs & single-product setup', () => {
     expect(setup.allComplete).toBe(false);
     expect(setup.steps.every((step) => !step.complete)).toBe(true);
   });
+
+  test('marks support_channel complete when Web Widget is enabled', () => {
+    const setup = deriveSingleProductSetupSteps(
+      makeProduct({
+        email_health: 'unconfigured',
+        telegram_health: 'unconfigured',
+        setup_completed: 3,
+        setup_total: 4,
+      }),
+      { webWidgetEnabled: true },
+    );
+
+    const supportStep = setup.steps.find((step) => step.id === 'support_channel');
+    expect(supportStep?.complete).toBe(true);
+    expect(supportStep?.detail).toBe('Web Widget active');
+    expect(setup.allComplete).toBe(true);
+  });
 });
 
 describe('overview-view-state issue drawer helpers & safety', () => {

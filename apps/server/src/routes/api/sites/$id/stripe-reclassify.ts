@@ -4,7 +4,7 @@ import { allMethods } from '@/server/next-shim';
 import { db } from '@/lib/db';
 import { withAuth } from '@/lib/withAuth';
 import { sites } from '@/db/schema';
-import { eq } from 'drizzle-orm';
+import { and, eq } from 'drizzle-orm';
 import { resetScopedBackfillStreams } from '@/lib/stripe-backfill';
 import { resolveStripeRuntimeRoute, stripeIntegrationV2Enabled } from '@/lib/stripe-control-plane';
 import { requireCurrentOrgAdminActor, workspaceAdminRequired } from '@/lib/org-admin';
@@ -29,6 +29,9 @@ const routeHandler = withAuth(async function handler(req, res) {
     return workspaceAdminRequired(res);
   }
 
+  const orgId = req.org?.orgId;
+  if (!orgId) return res.status(401).json({ error: 'Workspace is not resolved' });
+
   const [site] = await db
     .select({
       id: sites.id,
@@ -36,7 +39,7 @@ const routeHandler = withAuth(async function handler(req, res) {
       stripeBackfillCursor: sites.stripeBackfillCursor,
     })
     .from(sites)
-    .where(eq(sites.id, siteId));
+    .where(and(eq(sites.id, siteId), eq(sites.orgId, orgId)));
 
   if (!site) return res.status(404).json({ error: 'Site not found' });
   const runtimeRoute = stripeIntegrationV2Enabled()
@@ -58,7 +61,7 @@ const routeHandler = withAuth(async function handler(req, res) {
       stripeBackfillCursor: cursor,
       stripeBackfillStatus: 'pending',
     })
-    .where(eq(sites.id, site.id));
+    .where(and(eq(sites.id, site.id), eq(sites.orgId, orgId)));
 
   return res.status(202).json({
     ok: true,

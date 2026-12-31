@@ -9,6 +9,7 @@ import {
 } from '@/lib/db/site-share-links';
 import { sql } from 'drizzle-orm';
 import { withAuth } from '@/lib/withAuth';
+import { siteInRequestOrg } from '@/lib/db/tenant';
 
 const routeHandler = withAuth(async function handler(req: any, res: any) {
   if (req.method !== 'GET') {
@@ -20,9 +21,9 @@ const routeHandler = withAuth(async function handler(req: any, res: any) {
     return res.status(400).json({ error: 'visitorId is required' });
   }
 
-  // Org membership for this site is enforced fail-closed by the withAuth
-  // wrapper (extractSiteIdFromRequest + siteInRequestOrg). The legacy
-  // per-user verifySiteAccess gate was retired with sites.user_id.
+  if (!(await siteInRequestOrg(req, Number(siteId)))) {
+    return res.status(404).json({ error: 'Site not found' });
+  }
 
   const isShared = Boolean(req.shareLink);
   const includeRevenue = shareLinkAllowsSection(req.shareLink, 'revenue');

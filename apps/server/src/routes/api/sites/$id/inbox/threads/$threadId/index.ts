@@ -2,22 +2,16 @@ import { createFileRoute } from '@tanstack/react-router';
 import { allMethods } from '@/server/next-shim';
 
 import { withAuthOrToken } from '@/lib/withAuthOrToken';
-import { db } from '@/lib/db';
+import { siteInRequestOrg } from '@/lib/db/tenant';
 import { getThread } from '@/lib/inbox';
 import { parseRequestedDraftId } from '@/lib/requested-draft';
 import { methodNotAllowed, siteNotFound, threadNotFound } from '@/lib/api-error';
-import { eq } from 'drizzle-orm';
-import { sites } from '@/db/schema';
 
 const routeHandler = withAuthOrToken(
   async function handler(req, res) {
     if (req.method !== 'GET') return methodNotAllowed(res, ['GET']);
     const { id, threadId } = req.query;
-    const [site] = await db
-      .select({ id: sites.id })
-      .from(sites)
-      .where(eq(sites.id, Number(id)));
-    if (!site) return siteNotFound(res, Number(id));
+    if (!(await siteInRequestOrg(req, Number(id)))) return siteNotFound(res, Number(id));
 
     const requestedDraftId = parseRequestedDraftId(req.query.draft);
     const data = await getThread(

@@ -11,7 +11,8 @@ import {
 } from '@/lib/analytics';
 import { trendBucketSql, trendGranularity } from '@/lib/trend-granularity';
 import { db } from '@/lib/db';
-import { dailyStats, sites } from '@/db/schema';
+import { siteInRequestOrg } from '@/lib/db/tenant';
+import { dailyStats } from '@/db/schema';
 
 const routeHandler = withAuthOrToken(async function handler(req: any, res: any) {
   if (req.method !== 'GET') {
@@ -22,9 +23,9 @@ const routeHandler = withAuthOrToken(async function handler(req: any, res: any) 
   const siteId = Number(siteIdStr);
   if (!siteId) return res.status(400).json({ error: 'Invalid site id' });
 
-  // v1: all authenticated users can query all non-archived sites (3-person team).
-  const [site] = await db.select({ id: sites.id }).from(sites).where(eq(sites.id, siteId));
-  if (!site) return res.status(404).json({ error: 'Site not found' });
+  if (!(await siteInRequestOrg(req, siteId))) {
+    return res.status(404).json({ error: 'Site not found' });
+  }
 
   const range = parseDateRange(req.query);
 

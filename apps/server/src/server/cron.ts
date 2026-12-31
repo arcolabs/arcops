@@ -1,3 +1,4 @@
+import { cronOwner } from './cron-owner';
 import { definePlugin } from 'nitro';
 
 import { isInboxDecisionConfigured } from '../lib/inbox-decision';
@@ -23,6 +24,10 @@ const JOB_INTERVALS = {
   'inbox-decisions': 5_000,
   'telegram-poll': 10_000,
   'telegram-flush': 5_000,
+  'telegram-mod-notice-sweep': 15_000,
+  'discord-gateway': 15_000,
+  'discord-flush': 5_000,
+  'discord-mod-notice-sweep': 15_000,
   'bing-submissions': 10_000,
   'agent-actions': 30 * MINUTE,
   'event-deliveries': 10_000,
@@ -76,11 +81,7 @@ const msUntilNextUtc = (hour: number, minute: number) => {
   return next.getTime() - now.getTime();
 };
 
-// S4 cutover: 1:1 port of the Next.js `instrumentation.ts` cron wiring (which
-// the TanStack Start server never loads) into a Nitro runtime plugin —
-// registered via `plugins` in vite.config.ts. Job logic, intervals, and the
-// single-replica assumptions are unchanged; only the registration shell moved.
-// Scaling to >1 replica needs a Postgres advisory lock (same as before).
+// All scheduled effects pass through the same database-elected owner.
 export default definePlugin(() => {
   // Nitro also boots the app during prerender at build time — never start
   // timers there (a build would fire real reconcile/actions against prod).
@@ -100,6 +101,7 @@ export default definePlugin(() => {
   // Re-entrancy guard: setInterval does NOT wait for the previous callback to
   // finish; a tick running longer than its interval would stack concurrent
   // invocations (wasted Stripe/Google quota, racing backfill cursor writes).
+  const owner = cronOwner(process.env.DATABASE_URL!);
   const running: Partial<Record<JobName, boolean>> = {};
   const arm = (def: CronJobDef) => {
     const intervalMs = JOB_INTERVALS[def.name];
@@ -111,6 +113,7 @@ export default definePlugin(() => {
       }
       running[def.name] = true;
       try {
+        if (!(await owner.ownsSchedule())) return;
         const verdict = await def.run();
         if (typeof verdict === 'string') operationalHealth.failure(def.name, verdict);
         else if (verdict) operationalHealth.disabled(def.name, verdict.disabled);
@@ -422,6 +425,85 @@ export default definePlugin(() => {
         if (result.flushed > 0) {
           console.log(
             `[Telegram Flush] claimed=${result.claimed} flushed=${result.flushed} created=${result.threadsCreated} reused=${result.threadsReused}`,
+          );
+        }
+        return null;
+      },
+    },
+
+    {
+      name: 'telegram-mod-notice-sweep',
+      label: 'Telegram Moderation Notice Sweep',
+      startDelayMs: 8 * 1000,
+      missingRelation: 'telegram_moderation_actions',
+      enabledWhen: process.env.TELEGRAM_MODERATION_SWEEP_ENABLED !== '0',
+      disabledLog:
+        '[cron] TELEGRAM_MODERATION_SWEEP_ENABLED=0 — Telegram moderation notice sweep disabled',
+      run: async () => {
+        const { deleteDueTelegramModerationNotices } = await import('../lib/telegram/moderation');
+        const result = await deleteDueTelegramModerationNotices();
+        if (result.checked > 0) {
+          console.log(
+            `[Telegram Moderation Sweep] checked=${result.checked} deleted=${result.deleted} failed=${result.failed}`,
+          );
+        }
+        return null;
+      },
+    },
+
+    // ── Discord: supervised Gateway v10 connections + flush debounce buffers ──
+    {
+      name: 'discord-gateway',
+      label: 'Discord Gateway Supervisor',
+      startDelayMs: 7 * 1000,
+      missingRelation: 'discord_bots',
+      enabledWhen: process.env.DISCORD_GATEWAY_ENABLED !== '0',
+      disabledLog: '[cron] DISCORD_GATEWAY_ENABLED=0 — Discord gateway disabled',
+      run: async () => {
+        const { tickDiscordGatewaySupervisor } = await import('../lib/discord/supervisor');
+        const result = await tickDiscordGatewaySupervisor();
+        if (result.started > 0 || result.stopped > 0 || result.errors > 0) {
+          console.log(
+            `[Discord Gateway] active=${result.botsActive} started=${result.started} stopped=${result.stopped} locked=${result.skippedLocked} errors=${result.errors}`,
+          );
+        }
+        return null;
+      },
+    },
+
+    {
+      name: 'discord-flush',
+      label: 'Discord Inbound Buffer Flush',
+      startDelayMs: 5 * 1000,
+      missingRelation: 'discord_inbound_buffers',
+      enabledWhen: process.env.DISCORD_GATEWAY_ENABLED !== '0',
+      disabledLog: '[cron] DISCORD_GATEWAY_ENABLED=0 — Discord buffer flush disabled',
+      run: async () => {
+        const { flushDueDiscordBuffers } = await import('../lib/discord/flush');
+        const result = await flushDueDiscordBuffers();
+        if (result.flushed > 0) {
+          console.log(
+            `[Discord Flush] claimed=${result.claimed} flushed=${result.flushed} created=${result.threadsCreated} reused=${result.threadsReused}`,
+          );
+        }
+        return null;
+      },
+    },
+
+    {
+      name: 'discord-mod-notice-sweep',
+      label: 'Discord Moderation Notice Sweep',
+      startDelayMs: 9 * 1000,
+      missingRelation: 'discord_moderation_actions',
+      enabledWhen: process.env.DISCORD_MODERATION_SWEEP_ENABLED !== '0',
+      disabledLog:
+        '[cron] DISCORD_MODERATION_SWEEP_ENABLED=0 — Discord moderation notice sweep disabled',
+      run: async () => {
+        const { deleteDueDiscordModerationNotices } = await import('../lib/discord/moderation');
+        const result = await deleteDueDiscordModerationNotices();
+        if (result.checked > 0) {
+          console.log(
+            `[Discord Moderation Sweep] checked=${result.checked} deleted=${result.deleted} failed=${result.failed}`,
           );
         }
         return null;

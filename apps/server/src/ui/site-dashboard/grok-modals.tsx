@@ -9,23 +9,28 @@ import {
   CheckIcon,
   CopyIcon,
   CubeIcon,
+  CurrencyDollarIcon,
+  EnvelopeSimpleIcon,
   GearIcon,
   LightningIcon,
   LinkSimpleIcon,
   MagnifyingGlassIcon,
   PlugsIcon,
   PlusIcon,
+  ShieldCheckIcon,
   SignOutIcon,
   TrashIcon,
+  UserPlusIcon,
   UsersIcon,
   XIcon,
 } from '@phosphor-icons/react';
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import { AccountAvatar } from '@/ui/account-settings';
 import { openConnectorPopup, subscribeConnectorCompletion } from '@/ui/connector-popup';
 import { openGithubInstallPopup } from '@/ui/github-install';
 import { GrokSelect, GrokTimezoneSelect } from '@/ui/grok-select';
+import { resolveRuntimeOrigin } from '@/ui/runtime-origin';
 import { SiteMark } from '@/ui/site-mark';
 import {
   bingWorkspaceConnectionsQueryOptions,
@@ -41,9 +46,12 @@ import {
   siteGscDoctorQueryOptions,
   siteGscPropertiesQueryOptions,
   siteIntegrationReadbackQueryOptions,
+  sitePaymentsQueryOptions,
   sitePlatformBillingQueryOptions,
   siteSocialQueryOptions,
+  siteDiscordBotsQueryOptions,
   siteTelegramBotsQueryOptions,
+  siteWebWidgetQueryOptions,
   siteYandexDoctorQueryOptions,
   sitesQueryOptions,
   workspaceInvitationsQueryOptions,
@@ -66,7 +74,17 @@ import {
   resolveBoundGscOptionValue,
   workspaceGrantStatusLabel,
 } from './multi-workspace-oauth-state';
+import { syncConnectAppsSelectedProductId } from './connect-modal-state';
+import {
+  AppActionButton,
+  AppBanner,
+  AppCopyButton,
+  AppSection,
+  AppSwitchRow,
+} from './connect-app-primitives';
+import { DiscordSettings } from './discord-settings';
 import { TelegramSettings } from './telegram-settings';
+import { WebWidgetSettings } from './web-widget-settings';
 
 type MemberRole = 'admin' | 'member';
 
@@ -1410,7 +1428,14 @@ export function GrokSettingsModal({
 type AppCategory = 'all' | 'analytics' | 'email' | 'code' | 'payments' | 'notifications';
 type AppsFilter = 'all' | 'connected' | 'mcp';
 
-type NotificationSignalGroupKey = 'revenue' | 'signups' | 'mail';
+type NotificationSignalGroupKey = 'revenue' | 'signups' | 'mail' | 'ops';
+
+const DEFAULT_NOTIFICATION_GROUPS: NotificationSignalGroupKey[] = [
+  'revenue',
+  'signups',
+  'mail',
+  'ops',
+];
 
 const NOTIFICATION_SIGNAL_GROUPS: ReadonlyArray<{
   key: NotificationSignalGroupKey;
@@ -1420,7 +1445,7 @@ const NOTIFICATION_SIGNAL_GROUPS: ReadonlyArray<{
 }> = [
   {
     key: 'revenue',
-    label: '💰 Revenue & Payments',
+    label: 'Revenue & Payments',
     description: 'New charges, subscriptions, refunds, disputes, and 24h revenue anomalies.',
     events: [
       'payments.charge.succeeded',
@@ -1431,17 +1456,50 @@ const NOTIFICATION_SIGNAL_GROUPS: ReadonlyArray<{
   },
   {
     key: 'signups',
-    label: '👤 New User Signups',
+    label: 'New User Signups',
     description: 'Real-time alert when a new user registers or is identified on your product.',
     events: ['product.user.created'],
   },
   {
     key: 'mail',
-    label: '📬 Inbox & Agent Drafts',
+    label: 'Inbox & Agent Drafts',
     description: 'Inbound customer messages and local-agent reply drafts ready for your approval.',
     events: ['inbox.message.received', 'inbox.draft.ready'],
   },
+  {
+    key: 'ops',
+    label: 'Ops & Integration Health',
+    description: 'Critical or warning operational issues and integration disconnect alerts.',
+    events: ['ops.issue.opened', 'integration.health.changed'],
+  },
 ];
+
+function renderNotificationGroupIcon(key: NotificationSignalGroupKey) {
+  switch (key) {
+    case 'revenue':
+      return <CurrencyDollarIcon size={15} aria-hidden="true" style={{ flex: 'none' }} />;
+    case 'signups':
+      return <UserPlusIcon size={15} aria-hidden="true" style={{ flex: 'none' }} />;
+    case 'mail':
+      return <EnvelopeSimpleIcon size={15} aria-hidden="true" style={{ flex: 'none' }} />;
+    case 'ops':
+      return <ShieldCheckIcon size={15} aria-hidden="true" style={{ flex: 'none' }} />;
+  }
+}
+
+function decodeGooglePropertyOptionValue(optionValue: string): {
+  connectionUid: string | null;
+  propertyKey: string;
+} {
+  const sepIdx = optionValue.indexOf('::');
+  if (sepIdx > 0) {
+    return {
+      connectionUid: optionValue.slice(0, sepIdx) || null,
+      propertyKey: optionValue.slice(sepIdx + 2),
+    };
+  }
+  return { connectionUid: null, propertyKey: optionValue };
+}
 
 type AppSkillItem = {
   slug: string;
@@ -1459,6 +1517,8 @@ type AppCatalogItem = {
     | 'cloudflare_email'
     | 'resend'
     | 'telegram'
+    | 'discord'
+    | 'web-widget'
     | 'stripe'
     | 'custom_payments'
     | 'lark'
@@ -1482,6 +1542,23 @@ type AppCatalogItem = {
   skills: AppSkillItem[];
 };
 
+const PRODUCT_SPLIT_SLUGS = new Set<AppCatalogItem['slug']>([
+  'web-widget',
+  'discord',
+  'telegram',
+  'stripe',
+  'custom_payments',
+  'github',
+  'gsc',
+  'ga4',
+  'bing',
+  'yandex',
+  'x',
+  'cloudflare_email',
+  'resend',
+  'arcops_tracker',
+]);
+
 const VECTOR_PROVIDER_LOGOS = new Set([
   'ahrefs',
   'bing',
@@ -1493,6 +1570,8 @@ const VECTOR_PROVIDER_LOGOS = new Set([
   'slack',
   'stripe',
   'telegram',
+  'discord',
+  'web-widget',
   'webhook',
   'x',
   'yandex',
@@ -1547,51 +1626,117 @@ export function GrokConnectAppsModal({
     (initialSlug as AppCatalogItem['slug'] | null) ?? null,
   );
   const [connectingGithub, setConnectingGithub] = useState(false);
-  const [copiedMcp, setCopiedMcp] = useState(false);
   const [copiedShare, setCopiedShare] = useState(false);
   const [stripeSecretInput, setStripeSecretInput] = useState('');
-  const [stripeWebhookInput, setStripeWebhookInput] = useState('');
   const [stripeSaved, setStripeSaved] = useState(false);
   const [bingApiKeyInput, setBingApiKeyInput] = useState('');
   const [bingApiKeySaved, setBingApiKeySaved] = useState(false);
   const [selectedBingConnectionUid, setSelectedBingConnectionUid] = useState('');
+  const [selectedBingPropertyUid, setSelectedBingPropertyUid] = useState('');
   const [yandexTokenInput, setYandexTokenInput] = useState('');
   const [yandexTokenSaved, setYandexTokenSaved] = useState(false);
   const [selectedYandexConnectionUid, setSelectedYandexConnectionUid] = useState('');
+  const [selectedYandexPropertyUid, setSelectedYandexPropertyUid] = useState('');
   const [customPaymentSecretInput, setCustomPaymentSecretInput] = useState('');
-  const [mintedPaymentSecret, setMintedPaymentSecret] = useState<string | null>(null);
-  const [copiedPaymentWebhook, setCopiedPaymentWebhook] = useState(false);
-  const [copiedPaymentSnippet, setCopiedPaymentSnippet] = useState(false);
+  const [mintedPaymentSecret, setMintedPaymentSecret] = useState<{
+    siteId: number;
+    secret: string;
+  } | null>(null);
+  const [copiedTrackerSnippet, setCopiedTrackerSnippet] = useState(false);
   const [notifNameInput, setNotifNameInput] = useState('');
   const [notifUrlInput, setNotifUrlInput] = useState('');
   const [notifSecretInput, setNotifSecretInput] = useState('');
-  const [notifScope, setNotifScope] = useState<'all' | 'product'>('all');
-  const [notifGroups, setNotifGroups] = useState<NotificationSignalGroupKey[]>([
-    'revenue',
-    'signups',
-    'mail',
-  ]);
+  const [notifScope, setNotifScope] = useState<string>('all');
+  const [notifGroups, setNotifGroups] = useState<NotificationSignalGroupKey[]>(
+    DEFAULT_NOTIFICATION_GROUPS,
+  );
   const [mintedWebhookSecret, setMintedWebhookSecret] = useState<string | null>(null);
-  const [copiedWebhookSecret, setCopiedWebhookSecret] = useState(false);
   const [testedEndpointId, setTestedEndpointId] = useState<string | null>(null);
   const [confirmDeleteEndpointId, setConfirmDeleteEndpointId] = useState<string | null>(null);
   const [confirmDisconnectUid, setConfirmDisconnectUid] = useState<string | null>(null);
+  const [confirmDisconnectX, setConfirmDisconnectX] = useState(false);
+  const [confirmUnlinkGithub, setConfirmUnlinkGithub] = useState(false);
+  const [confirmUnlinkGa4, setConfirmUnlinkGa4] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
   const [selectedProductId, setSelectedProductId] = useState<number>(siteId);
+  const [productFilter, setProductFilter] = useState('');
+  const timerIdsRef = useRef<number[]>([]);
+
+  const scheduleTimeout = useCallback((fn: () => void, ms: number) => {
+    const id = window.setTimeout(() => {
+      timerIdsRef.current = timerIdsRef.current.filter((item) => item !== id);
+      fn();
+    }, ms);
+    timerIdsRef.current.push(id);
+    return id;
+  }, []);
+
+  const clearScheduledTimers = useCallback(() => {
+    for (const id of timerIdsRef.current) {
+      window.clearTimeout(id);
+    }
+    timerIdsRef.current = [];
+  }, []);
+
+  useEffect(() => clearScheduledTimers, [clearScheduledTimers]);
+
+  const resetTransientModalState = useCallback(
+    (opts?: { clearProductFilter?: boolean }) => {
+      clearScheduledTimers();
+      setActionError(null);
+      setCopiedShare(false);
+      setStripeSecretInput('');
+      setStripeSaved(false);
+      setBingApiKeyInput('');
+      setBingApiKeySaved(false);
+      setSelectedBingConnectionUid('');
+      setSelectedBingPropertyUid('');
+      setYandexTokenInput('');
+      setYandexTokenSaved(false);
+      setSelectedYandexConnectionUid('');
+      setSelectedYandexPropertyUid('');
+      setCustomPaymentSecretInput('');
+      setMintedPaymentSecret(null);
+      setCopiedTrackerSnippet(false);
+      setNotifNameInput('');
+      setNotifUrlInput('');
+      setNotifSecretInput('');
+      setNotifScope('all');
+      setNotifGroups(DEFAULT_NOTIFICATION_GROUPS);
+      setMintedWebhookSecret(null);
+      setTestedEndpointId(null);
+      setConfirmDeleteEndpointId(null);
+      setConfirmDisconnectUid(null);
+      setConfirmDisconnectX(false);
+      setConfirmUnlinkGithub(false);
+      setConfirmUnlinkGa4(false);
+      if (opts?.clearProductFilter) {
+        setProductFilter('');
+      }
+    },
+    [clearScheduledTimers],
+  );
 
   useEffect(() => {
-    if (siteId > 0) setSelectedProductId(siteId);
-  }, [siteId]);
+    setSelectedProductId((current) =>
+      syncConnectAppsSelectedProductId({
+        open,
+        targetSiteId: siteId,
+        currentSelectedProductId: current,
+      }),
+    );
+  }, [open, siteId]);
 
   useEffect(() => {
     if (!open) {
       setSelectedSlug(null);
-      setConfirmDisconnectUid(null);
+      setFilter('all');
+      resetTransientModalState({ clearProductFilter: true });
       return;
     }
     setSelectedSlug((initialSlug as AppCatalogItem['slug'] | null) ?? null);
-  }, [initialSlug, open]);
+  }, [initialSlug, open, resetTransientModalState]);
 
   useEffect(() => {
     if (!open) return;
@@ -1693,12 +1838,38 @@ export function GrokConnectAppsModal({
   const perSiteSocialQueries = useQueries({
     queries: allSites.map((candidate) => ({
       ...siteSocialQueryOptions(workspaceId, candidate.id),
-      enabled: Boolean(open && workspaceId && selectedSlug === 'x'),
+      enabled: Boolean(open && workspaceId),
+    })),
+  });
+  const perSitePaymentsQueries = useQueries({
+    queries: allSites.map((candidate) => ({
+      ...sitePaymentsQueryOptions(workspaceId, candidate.id),
+      enabled: Boolean(open && workspaceId),
+    })),
+  });
+  const perSiteEmailChannelsQueries = useQueries({
+    queries: allSites.map((candidate) => ({
+      ...siteEmailChannelsQueryOptions(workspaceId, candidate.id),
+      enabled: Boolean(
+        open && workspaceId && (selectedSlug === 'cloudflare_email' || selectedSlug === 'resend'),
+      ),
     })),
   });
   const perSiteTelegramQueries = useQueries({
     queries: allSites.map((candidate) => ({
       ...siteTelegramBotsQueryOptions(workspaceId, candidate.id),
+      enabled: Boolean(open && workspaceId),
+    })),
+  });
+  const perSiteDiscordQueries = useQueries({
+    queries: allSites.map((candidate) => ({
+      ...siteDiscordBotsQueryOptions(workspaceId, candidate.id),
+      enabled: Boolean(open && workspaceId),
+    })),
+  });
+  const perSiteWebWidgetQueries = useQueries({
+    queries: allSites.map((candidate) => ({
+      ...siteWebWidgetQueryOptions(workspaceId, candidate.id),
       enabled: Boolean(open && workspaceId),
     })),
   });
@@ -1725,7 +1896,6 @@ export function GrokConnectAppsModal({
     activeBingConnections.find((c) => c.connection_uid === selectedBingConnectionUid) ??
     activeBingConnections.find((c) => c.connection_uid === bingDoctor.data?.grant_uid) ??
     activeBingConnections[activeBingConnections.length - 1] ??
-    bingConnectionsQuery.data?.connections[0] ??
     null;
   const bingPropertiesQuery = useQuery({
     queryKey: [
@@ -1765,7 +1935,6 @@ export function GrokConnectAppsModal({
     activeYandexConnections.find((c) => c.connection_uid === selectedYandexConnectionUid) ??
     activeYandexConnections.find((c) => c.connection_uid === yandexDoctor.data?.grant_uid) ??
     activeYandexConnections[activeYandexConnections.length - 1] ??
-    yandexConnectionsQuery.data?.connections[0] ??
     null;
   const yandexPropertiesQuery = useQuery({
     queryKey: [
@@ -1803,9 +1972,7 @@ export function GrokConnectAppsModal({
     enabled: Boolean(open && workspaceId && selectedSlug === 'github'),
   });
   const activeGithubConn =
-    githubConnectionsQuery.data?.connections.find((c) => c.status === 'active') ??
-    githubConnectionsQuery.data?.connections[0] ??
-    null;
+    githubConnectionsQuery.data?.connections.find((c) => c.status === 'active') ?? null;
   const githubReposQuery = useQuery({
     ...githubRepositoriesQueryOptions(workspaceId, activeGithubConn?.connection_uid ?? ''),
     enabled: Boolean(
@@ -1883,6 +2050,7 @@ export function GrokConnectAppsModal({
       }),
     onSuccess: async (_data, targetSiteId) => {
       setActionError(null);
+      setConfirmDisconnectX(false);
       await queryClient.invalidateQueries({
         queryKey: ['workspace', workspaceId, 'site', targetSiteId, 'social'],
       });
@@ -1930,6 +2098,7 @@ export function GrokConnectAppsModal({
       }),
     onSuccess: async (_data, targetSiteId) => {
       setActionError(null);
+      setConfirmUnlinkGithub(false);
       await Promise.all([
         queryClient.invalidateQueries({
           queryKey: ['workspace', workspaceId, 'site', targetSiteId, 'github-binding'],
@@ -2066,7 +2235,7 @@ export function GrokConnectAppsModal({
         queryClient.invalidateQueries({ queryKey: ['workspace', workspaceId] }),
         gscConnectionsQuery.refetch(),
         gscDoctor.refetch(),
-        gscPropertiesQuery.refetch(),
+        selectedSlug === 'gsc' ? gscPropertiesQuery.refetch() : Promise.resolve(),
         ga4Query.refetch(),
       ]);
     },
@@ -2136,7 +2305,7 @@ export function GrokConnectAppsModal({
         setSelectedBingConnectionUid(data.connection.connection_uid);
       }
       setBingApiKeySaved(true);
-      window.setTimeout(() => setBingApiKeySaved(false), 1800);
+      scheduleTimeout(() => setBingApiKeySaved(false), 1800);
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ['workspace', workspaceId, 'bing-connections'] }),
         queryClient.invalidateQueries({ queryKey: ['workspace', workspaceId] }),
@@ -2144,6 +2313,32 @@ export function GrokConnectAppsModal({
     },
     onError: (err) => {
       setActionError(err instanceof Error ? err.message : 'Could not save Bing API key.');
+    },
+  });
+
+  const disconnectBingGrant = useMutation({
+    mutationFn: (connectionUid: string) =>
+      apiFetch(`/api/bing/connections/${encodeURIComponent(connectionUid)}/disconnect`, {
+        method: 'POST',
+        body: JSON.stringify({}),
+      }),
+    onSuccess: async () => {
+      setConfirmDisconnectUid(null);
+      setSelectedBingConnectionUid('');
+      setSelectedBingPropertyUid('');
+      setActionError(null);
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ['workspace', workspaceId] }),
+        bingConnectionsQuery.refetch(),
+        bingDoctor.refetch(),
+        selectedSlug === 'bing' ? bingPropertiesQuery.refetch() : Promise.resolve(),
+        integrationReadback.refetch(),
+      ]);
+    },
+    onError: (err) => {
+      setActionError(
+        err instanceof Error ? err.message : 'Could not disconnect Bing authorization.',
+      );
     },
   });
 
@@ -2198,7 +2393,7 @@ export function GrokConnectAppsModal({
         setSelectedYandexConnectionUid(data.connection.connection_uid);
       }
       setYandexTokenSaved(true);
-      window.setTimeout(() => setYandexTokenSaved(false), 1800);
+      scheduleTimeout(() => setYandexTokenSaved(false), 1800);
       await Promise.all([
         queryClient.invalidateQueries({
           queryKey: ['workspace', workspaceId, 'yandex-connections'],
@@ -2208,6 +2403,32 @@ export function GrokConnectAppsModal({
     },
     onError: (err) => {
       setActionError(err instanceof Error ? err.message : 'Could not save Yandex OAuth token.');
+    },
+  });
+
+  const disconnectYandexGrant = useMutation({
+    mutationFn: (connectionUid: string) =>
+      apiFetch(`/api/yandex/connections/${encodeURIComponent(connectionUid)}/disconnect`, {
+        method: 'POST',
+        body: JSON.stringify({}),
+      }),
+    onSuccess: async () => {
+      setConfirmDisconnectUid(null);
+      setSelectedYandexConnectionUid('');
+      setSelectedYandexPropertyUid('');
+      setActionError(null);
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ['workspace', workspaceId] }),
+        yandexConnectionsQuery.refetch(),
+        yandexDoctor.refetch(),
+        selectedSlug === 'yandex' ? yandexPropertiesQuery.refetch() : Promise.resolve(),
+        integrationReadback.refetch(),
+      ]);
+    },
+    onError: (err) => {
+      setActionError(
+        err instanceof Error ? err.message : 'Could not disconnect Yandex authorization.',
+      );
     },
   });
 
@@ -2273,6 +2494,7 @@ export function GrokConnectAppsModal({
       }),
     onSuccess: async (_data, vars) => {
       setActionError(null);
+      setConfirmUnlinkGa4(false);
       await Promise.all([
         queryClient.invalidateQueries({
           queryKey: ['workspace', workspaceId, 'site', vars.targetSiteId, 'ga4'],
@@ -2294,19 +2516,21 @@ export function GrokConnectAppsModal({
     mutationFn: (targetSiteId: number) =>
       apiFetch(`/api/sites/${targetSiteId}`, {
         method: 'PUT',
-        body: JSON.stringify({
-          ...(stripeSecretInput.trim() ? { stripe_secret_key: stripeSecretInput.trim() } : {}),
-          ...(stripeWebhookInput.trim()
-            ? { stripe_webhook_secret: stripeWebhookInput.trim() }
-            : {}),
-        }),
+        body: JSON.stringify(
+          stripeSecretInput.trim() ? { stripe_secret_key: stripeSecretInput.trim() } : {},
+        ),
       }),
-    onSuccess: async () => {
+    onSuccess: async (_data, targetSiteId) => {
+      setActionError(null);
       setStripeSecretInput('');
-      setStripeWebhookInput('');
       setStripeSaved(true);
-      window.setTimeout(() => setStripeSaved(false), 1800);
-      await queryClient.invalidateQueries({ queryKey: ['workspace', workspaceId, 'sites'] });
+      scheduleTimeout(() => setStripeSaved(false), 1800);
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ['workspace', workspaceId, 'sites'] }),
+        queryClient.invalidateQueries({
+          queryKey: ['workspace', workspaceId, 'site', targetSiteId, 'integration-readback'],
+        }),
+      ]);
     },
     onError: (err) => {
       setActionError(err instanceof Error ? err.message : 'Could not save Stripe keys.');
@@ -2314,24 +2538,7 @@ export function GrokConnectAppsModal({
   });
 
   const sitePaymentsQuery = useQuery({
-    queryKey: ['workspace', workspaceId, 'site', resolvedSiteId, 'payments-ingest'],
-    queryFn: ({ signal }) =>
-      apiFetch<{
-        payments: {
-          connected: boolean;
-          status: string;
-          provider: string;
-          webhook_url: string;
-          ingest_url: string;
-          secret_hint: string | null;
-          stats: {
-            total_charges: number;
-            external_charges: number;
-            gross_cents: number;
-            attributed_customers: number;
-          };
-        };
-      }>(`/api/sites/${resolvedSiteId}/payments/ingest`, { signal }),
+    ...sitePaymentsQueryOptions(workspaceId, resolvedSiteId),
     enabled: Boolean(open && workspaceId && resolvedSiteId > 0),
   });
 
@@ -2356,7 +2563,7 @@ export function GrokConnectAppsModal({
     onSuccess: async (data, vars) => {
       setActionError(null);
       setCustomPaymentSecretInput('');
-      setMintedPaymentSecret(data.secret);
+      setMintedPaymentSecret({ siteId: vars.targetSiteId, secret: data.secret });
       await Promise.all([
         queryClient.invalidateQueries({
           queryKey: ['workspace', workspaceId, 'site', vars.targetSiteId, 'payments-ingest'],
@@ -2408,9 +2615,7 @@ export function GrokConnectAppsModal({
       setNotifNameInput('');
       setNotifUrlInput('');
       setNotifSecretInput('');
-      if (data.secret) {
-        setMintedWebhookSecret(data.secret);
-      }
+      setMintedWebhookSecret(data.secret ?? null);
       await queryClient.invalidateQueries({
         queryKey: eventDestinationsQueryOptions(workspaceId).queryKey,
       });
@@ -2422,22 +2627,51 @@ export function GrokConnectAppsModal({
     },
   });
 
+  const toggleNotificationDestinationStatus = useMutation({
+    mutationFn: ({ endpointId, status }: { endpointId: string; status: 'active' | 'disabled' }) =>
+      apiFetch(`/api/webhook-endpoints/${encodeURIComponent(endpointId)}`, {
+        method: 'PATCH',
+        body: JSON.stringify({ status }),
+      }),
+    onSuccess: async () => {
+      setActionError(null);
+      await queryClient.invalidateQueries({
+        queryKey: eventDestinationsQueryOptions(workspaceId).queryKey,
+      });
+    },
+    onError: (err) => {
+      setActionError(
+        err instanceof Error ? err.message : 'Could not update notification channel status.',
+      );
+    },
+  });
+
   const testNotificationDestination = useMutation({
     mutationFn: (endpointId: string) =>
-      apiFetch<{ outcome: string }>(
-        `/api/webhook-endpoints/${encodeURIComponent(endpointId)}/test`,
-        {
-          method: 'POST',
-        },
-      ),
+      apiFetch<{
+        outcome: string;
+        delivery?: { last_http_status?: number | null; last_error?: string | null } | null;
+      }>(`/api/webhook-endpoints/${encodeURIComponent(endpointId)}/test`, {
+        method: 'POST',
+      }),
     onSuccess: async (result, endpointId) => {
       if (result.outcome !== 'succeeded') {
-        setActionError(`Test delivery reported "${result.outcome}". Check your webhook URL.`);
+        const statusPart =
+          result.delivery?.last_http_status != null
+            ? `HTTP ${result.delivery.last_http_status}`
+            : '';
+        const errPart = result.delivery?.last_error ?? '';
+        const detail = [statusPart, errPart].filter(Boolean).join(': ');
+        setActionError(
+          detail
+            ? `Test delivery failed (${detail}).`
+            : `Test delivery reported "${result.outcome}". Check your webhook URL.`,
+        );
         return;
       }
       setActionError(null);
       setTestedEndpointId(endpointId);
-      window.setTimeout(() => setTestedEndpointId(null), 2200);
+      scheduleTimeout(() => setTestedEndpointId(null), 2200);
       await queryClient.invalidateQueries({
         queryKey: eventDestinationsQueryOptions(workspaceId).queryKey,
       });
@@ -2479,6 +2713,10 @@ export function GrokConnectAppsModal({
   const telegramConnected = perSiteTelegramQueries.some((q) =>
     (q.data?.bots ?? []).some((b) => b.status === 'active'),
   );
+  const discordConnected = perSiteDiscordQueries.some((q) =>
+    (q.data?.bots ?? []).some((b) => b.status === 'active'),
+  );
+  const webWidgetConnected = perSiteWebWidgetQueries.some((q) => Boolean(q.data?.widget?.enabled));
   const github = integrationReadback.data?.items.find((item) => item.provider === 'github');
   const githubConnected = Boolean(github && github.binding_status !== 'unconfigured');
   const workspaceGoogleConns = (gscConnectionsQuery.data?.connections ?? []).filter(
@@ -2528,13 +2766,15 @@ export function GrokConnectAppsModal({
       (yandexReadbackItem?.binding_status === 'active' &&
         yandexReadbackItem?.grant_status === 'active')),
   );
-  const ga4Connected = Boolean(
-    !gscReconnectRequired &&
-    (ga4Query.data?.boundProperty?.propertyId || ga4Query.data?.connected || gscGrantActive),
+  const ga4Connected = Boolean(!gscReconnectRequired && ga4Query.data?.boundProperty?.propertyId);
+  const stripeConnected = allSites.some((s) => Boolean((s as { has_stripe?: boolean }).has_stripe));
+  const customPaymentsConnected = perSitePaymentsQueries.some((q) =>
+    Boolean(q.data?.payments?.connected),
   );
-  const stripeConnected = Boolean((site as { has_stripe?: boolean })?.has_stripe);
-  const customPaymentsConnected = Boolean(sitePaymentsQuery.data?.payments?.connected);
-  const xConnected = Boolean(socialQuery.data?.x?.connected);
+  const xConnected =
+    Boolean(socialQuery.data?.x?.connected) ||
+    perSiteSocialQueries.some((q) => Boolean(q.data?.x?.connected));
+  const arcopsTrackerConnected = allSites.some((s) => Boolean(s.last_event_at));
   const allNotificationEndpoints = eventDestinationsQuery.data?.endpoints ?? [];
   const larkConnected = allNotificationEndpoints.some(
     (e) => e.transport === 'lark' && e.status === 'active',
@@ -2546,6 +2786,7 @@ export function GrokConnectAppsModal({
     (e) => e.transport === 'webhook' && e.status === 'active',
   );
 
+  const runtimeOrigin = resolveRuntimeOrigin();
   const catalog: AppCatalogItem[] = [
     {
       slug: 'x',
@@ -2812,6 +3053,65 @@ export function GrokConnectAppsModal({
       ],
     },
     {
+      slug: 'discord',
+      label: 'Discord Support Bot',
+      domain: 'discord.com',
+      sourceUrl: 'https://discord.com/developers/applications',
+      category: 'email',
+      categoryTitle: 'Email & Support',
+      description:
+        'Sync private tickets, forums, and public channels with auto-threading and moderation.',
+      longDescription:
+        'Connect a BYO Discord bot over Gateway v10 to unify private ticket categories, forum threads, and public channels inside Inbox with auto-threading on first reply, public PII redaction, and semi-auto anti-spam moderation.',
+      connected: discordConnected,
+      actionLabel: 'Connect',
+      connectorName: 'discord',
+      skills: [
+        {
+          slug: 'discord-channel-routing',
+          description:
+            'Route private tickets, forum posts, public support channels, and guard-only channels separately.',
+        },
+        {
+          slug: 'discord-auto-thread',
+          description:
+            'Open a dedicated thread on first reply in flat public channels to keep conversations organized.',
+        },
+        {
+          slug: 'discord-community-moderation',
+          description:
+            'Redact leaked public PII with ticket redirects and catch competitor/spam pitches with Decision 2.',
+        },
+      ],
+    },
+    {
+      slug: 'web-widget',
+      label: 'Web Widget',
+      domain: 'arcops.cc',
+      sourceUrl: 'https://arcops.cc',
+      category: 'email',
+      categoryTitle: 'Email & Support',
+      description:
+        'Embed an HMAC-verified support widget directly on your site with threads and attachments.',
+      longDescription:
+        'Install a lightweight loader script and isolated iframe widget on your website. Customer identities are verified with HMAC-SHA256, tickets stay strictly isolated per user, and replies sync in real time with Unified Inbox.',
+      connected: webWidgetConnected,
+      actionLabel: 'Connect',
+      connectorName: 'web-widget',
+      skills: [
+        {
+          slug: 'web-widget-hmac-auth',
+          description:
+            'Verify logged-in customer identities with HMAC-SHA256 and rotating signing secrets.',
+        },
+        {
+          slug: 'web-widget-attachments',
+          description:
+            'Accept validated screenshots and files into private R2 storage with strict MIME checks.',
+        },
+      ],
+    },
+    {
       slug: 'stripe',
       label: 'Stripe',
       domain: 'stripe.com',
@@ -3051,13 +3351,13 @@ export function GrokConnectAppsModal({
       slug: 'arcops_tracker',
       label: 'Arcops Tracker (t.js)',
       domain: 'arcops.cc',
-      sourceUrl: 'https://arcops.cc/t.js',
+      sourceUrl: `${runtimeOrigin}/t.js`,
       category: 'analytics',
       categoryTitle: 'Analytics & SEO',
       description: 'First-party <2 KB pixel for live visitor journeys and Stripe attribution.',
       longDescription:
         'A dependency-free (<2 KB) pixel that powers per-visitor Customer Journeys, declarative goal events (data-arcops-goal), automatic Stripe Payment Link attribution, and real-time session streams. Connected coding agents can install it automatically via a pull request.',
-      connected: Boolean(site?.last_event_at),
+      connected: arcopsTrackerConnected,
       builtIn: true,
       actionLabel: 'Connect',
       connectorName: 'arcops-tracker',
@@ -3084,7 +3384,6 @@ export function GrokConnectAppsModal({
   const connectedItems = catalog.filter((item) => item.connected);
   const q = search.trim().toLowerCase();
   const filteredItems = catalog.filter((item) => {
-    if (filter !== 'connected' && item.builtIn && item.slug !== 'arcops_tracker') return false;
     if (filter === 'connected' && !item.connected) return false;
     if (filter === 'all' && category !== 'all' && item.category !== category) return false;
     if (q && !`${item.label} ${item.description} ${item.slug}`.toLowerCase().includes(q)) {
@@ -3093,7 +3392,7 @@ export function GrokConnectAppsModal({
     return true;
   });
 
-  const mcpEndpoint = 'https://arcops.cc/api/mcp';
+  const mcpEndpoint = `${runtimeOrigin}/api/mcp`;
 
   const handleRefresh = async () => {
     setRefreshing(true);
@@ -3181,10 +3480,10 @@ export function GrokConnectAppsModal({
   };
 
   const selectConnectorSlug = (nextSlug: AppCatalogItem['slug'] | null) => {
-    setActionError(null);
-    setMintedWebhookSecret(null);
-    setConfirmDeleteEndpointId(null);
-    setConfirmDisconnectUid(null);
+    resetTransientModalState({ clearProductFilter: true });
+    if (nextSlug === null) {
+      setFilter('all');
+    }
     setSelectedSlug(nextSlug);
     onSelectSlugChange?.(nextSlug);
   };
@@ -3285,6 +3584,11 @@ export function GrokConnectAppsModal({
               title: 'Notifications',
               items: catalog.filter((i) => i.category === 'notifications' && !i.builtIn),
             },
+            {
+              id: 'built-in',
+              title: 'Built-in',
+              items: catalog.filter((i) => i.builtIn && i.slug !== 'arcops_tracker'),
+            },
           ];
 
   return (
@@ -3299,2401 +3603,2910 @@ export function GrokConnectAppsModal({
     >
       <div className="arcops-grok-modal-card is-omb-plugins">
         {selectedItem ? (
-          /* ─── View 2: Single-App Detail Page (Matches Screenshots 3 & 4) ─── */
-          <div
-            style={{
-              display: 'flex',
-              flexDirection: 'column',
-              height: '100%',
-              minHeight: 0,
-              overflow: 'hidden',
-            }}
-          >
-            {/* Top Navigation Bar: [ < ] on left, [ ✕ ] on right */}
-            <div
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-                padding: '18px 24px 8px',
-                flex: 'none',
-              }}
-            >
-              <button
-                type="button"
-                className="arcops-omb-icon-btn"
-                onClick={() => selectConnectorSlug(null)}
-                aria-label="Back to Connect Apps"
-                title="Back"
-              >
-                <CaretLeftIcon size={18} />
-              </button>
-              <button
-                type="button"
-                className="arcops-omb-icon-btn"
-                onClick={onClose}
-                aria-label="Close Connect Apps"
-                title="Close"
-              >
-                <XIcon size={18} />
-              </button>
-            </div>
+          PRODUCT_SPLIT_SLUGS.has(selectedItem.slug) ? (
+            /* ─── View 2 (Unified Master-Detail): All 14 per-product apps ─── */
+            (() => {
+              const showPrimaryConnectBtn =
+                !selectedItem.builtIn &&
+                selectedItem.slug !== 'web-widget' &&
+                selectedItem.slug !== 'discord' &&
+                selectedItem.slug !== 'telegram' &&
+                selectedItem.slug !== 'stripe' &&
+                selectedItem.slug !== 'custom_payments' &&
+                selectedItem.slug !== 'x';
 
-            {/* Scrollable Detail Content */}
-            <div
-              style={{
-                flex: 1,
-                overflowY: 'auto',
-                padding: '8px 32px 32px',
-                display: 'flex',
-                flexDirection: 'column',
-                gap: 22,
-              }}
-            >
-              {/* App Hero Header */}
-              <div
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'space-between',
-                  gap: 16,
-                }}
-              >
-                <div style={{ display: 'flex', alignItems: 'center', gap: 14, minWidth: 0 }}>
-                  <img
-                    src={appCatalogIconSrc(selectedItem)}
-                    alt=""
-                    style={{ width: 34, height: 34, objectFit: 'contain', flex: 'none' }}
-                  />
-                  <div style={{ minWidth: 0 }}>
-                    <h2
-                      id="omb-plugins-title"
-                      style={{
-                        margin: 0,
-                        fontSize: 20,
-                        fontWeight: 620,
-                        color: 'oklch(15% 0.01 260)',
-                        letterSpacing: '-0.01em',
-                      }}
-                    >
-                      {selectedItem.label}
-                    </h2>
-                    <a
-                      href={selectedItem.sourceUrl}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      style={{
-                        display: 'inline-flex',
-                        alignItems: 'center',
-                        gap: 4,
-                        marginTop: 2,
-                        fontSize: 13,
-                        color: 'oklch(52% 0.01 260)',
-                        textDecoration: 'none',
-                      }}
-                    >
-                      <span>View Source</span>
-                      <ArrowSquareOutIcon size={13} />
-                    </a>
-                  </div>
-                </div>
+              const isGoogleSlug = selectedItem.slug === 'ga4' || selectedItem.slug === 'gsc';
+              const isEmailSlug =
+                selectedItem.slug === 'cloudflare_email' || selectedItem.slug === 'resend';
+              const isBingSlug = selectedItem.slug === 'bing';
+              const isYandexSlug = selectedItem.slug === 'yandex';
 
-                <div style={{ display: 'flex', alignItems: 'center', gap: 10, flex: 'none' }}>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const shareUrl =
-                        typeof window !== 'undefined'
-                          ? `${window.location.origin}${window.location.pathname}${window.location.search}#connect=${selectedItem.slug}`
-                          : selectedItem.sourceUrl;
-                      void navigator.clipboard?.writeText(shareUrl);
-                      setCopiedShare(true);
-                      window.setTimeout(() => setCopiedShare(false), 1500);
-                    }}
-                    style={{
-                      display: 'inline-flex',
-                      alignItems: 'center',
-                      gap: 6,
-                      height: 36,
-                      padding: '0 15px',
-                      borderRadius: 999,
-                      border: 0,
-                      background: 'oklch(95.5% 0.002 260)',
-                      color: 'oklch(20% 0.01 260)',
-                      font: 'inherit',
-                      fontSize: 13.5,
-                      fontWeight: 560,
-                      cursor: 'pointer',
-                    }}
+              const siteEntries = allSites.map((prod, idx) => {
+                const isActiveProd = prod.id === resolvedSiteId;
+                const prodReadback = perSiteReadbackQueries[idx]?.data?.items ?? [];
+                const prodGithubBinding = perSiteGithubBindingQueries[idx]?.data?.binding ?? null;
+                const prodSocial = perSiteSocialQueries[idx]?.data;
+                const prodPayments = perSitePaymentsQueries[idx]?.data?.payments ?? null;
+                const prodEmailChannels = perSiteEmailChannelsQueries[idx]?.data?.channels ?? [];
+                const prodTelegramBots = perSiteTelegramQueries[idx]?.data?.bots ?? [];
+                const prodDiscordBots = perSiteDiscordQueries[idx]?.data?.bots ?? [];
+                const prodWebWidget = perSiteWebWidgetQueries[idx]?.data?.widget ?? null;
+                const prodGithubItem = prodReadback.find((i) => i.provider === 'github');
+                const prodGscItem = prodReadback.find((i) => i.provider === 'google_gsc');
+                const prodBingItem = prodReadback.find((i) => i.provider === 'bing_webmaster');
+                const prodYandexItem = prodReadback.find((i) => i.provider === 'yandex_webmaster');
+
+                const gscGrantReconnectRequired =
+                  prodGscItem?.grant_status === 'reconnect_required' ||
+                  (isActiveProd && gscDoctor.data?.grant_status === 'reconnect_required');
+                const bingGrantReconnectRequired =
+                  prodBingItem?.grant_status === 'reconnect_required' ||
+                  (isActiveProd && bingDoctor.data?.grant.status === 'reconnect_required');
+                const yandexGrantReconnectRequired =
+                  prodYandexItem?.grant_status === 'reconnect_required' ||
+                  (isActiveProd && yandexDoctor.data?.grant.status === 'reconnect_required');
+
+                let state: 'active' | 'warning' | 'idle' = 'idle';
+                let statusLabel = 'Not configured';
+                let actionText = 'Connect';
+                let canBindSelectedGrant = false;
+                let prodConnected = false;
+
+                if (selectedItem.slug === 'telegram') {
+                  const activeBot = prodTelegramBots.find((b) => b.status === 'active') ?? null;
+                  const errorBot = prodTelegramBots.find((b) => b.status === 'error') ?? null;
+                  if (activeBot) {
+                    state = 'active';
+                    prodConnected = true;
+                    statusLabel = activeBot.bot_username
+                      ? `@${activeBot.bot_username}`
+                      : `Bot #${activeBot.id} active`;
+                  } else if (errorBot) {
+                    state = 'warning';
+                    statusLabel = 'Error';
+                  } else if (prodTelegramBots.length > 0) {
+                    state = 'warning';
+                    statusLabel = `${prodTelegramBots.length} paused/draft`;
+                  } else {
+                    statusLabel = 'Not connected';
+                  }
+                } else if (selectedItem.slug === 'discord') {
+                  const activeBot = prodDiscordBots.find((b) => b.status === 'active') ?? null;
+                  const errorBot = prodDiscordBots.find((b) => b.status === 'error') ?? null;
+                  if (activeBot) {
+                    state = 'active';
+                    prodConnected = true;
+                    statusLabel = activeBot.bot_username
+                      ? `@${activeBot.bot_username}`
+                      : `Bot #${activeBot.id} active`;
+                  } else if (errorBot) {
+                    state = 'warning';
+                    statusLabel = 'Error';
+                  } else if (prodDiscordBots.length > 0) {
+                    state = 'warning';
+                    statusLabel = `${prodDiscordBots.length} paused/draft`;
+                  } else {
+                    statusLabel = 'Not connected';
+                  }
+                } else if (selectedItem.slug === 'web-widget') {
+                  if (prodWebWidget?.enabled) {
+                    state = 'active';
+                    prodConnected = true;
+                    statusLabel = prodWebWidget.publicKey
+                      ? `Active · ${prodWebWidget.publicKey}`
+                      : 'Active';
+                  } else if (prodWebWidget?.configured) {
+                    state = 'warning';
+                    statusLabel = 'Disabled';
+                  } else {
+                    statusLabel = 'Not configured';
+                  }
+                } else if (selectedItem.slug === 'github') {
+                  const boundRepo = prodGithubBinding?.repository;
+                  prodConnected =
+                    Boolean(boundRepo?.full_name) ||
+                    Boolean(prodGithubItem && prodGithubItem.binding_status !== 'unconfigured');
+                  state = prodConnected ? 'active' : 'idle';
+                  statusLabel = boundRepo?.full_name
+                    ? `${boundRepo.full_name} · ${boundRepo.default_branch}`
+                    : prodConnected
+                      ? 'Connected'
+                      : 'Not bound';
+                  actionText = 'Install App';
+                } else if (selectedItem.slug === 'gsc') {
+                  const hasGscBinding =
+                    Boolean((prod as { has_gsc?: boolean }).has_gsc) ||
+                    Boolean(prodGscItem && prodGscItem.binding_status === 'active');
+                  prodConnected = hasGscBinding && !gscGrantReconnectRequired;
+                  state = gscGrantReconnectRequired ? 'warning' : prodConnected ? 'active' : 'idle';
+                  statusLabel = gscGrantReconnectRequired
+                    ? 'Token expired · Reconnect'
+                    : prodConnected
+                      ? 'Connected'
+                      : 'Needs property';
+                  actionText = gscGrantReconnectRequired
+                    ? 'Reconnect'
+                    : prodConnected
+                      ? 'Open Search Console'
+                      : 'Connect';
+                } else if (selectedItem.slug === 'ga4') {
+                  if (isActiveProd) {
+                    prodConnected =
+                      !gscReconnectRequired && Boolean(ga4Query.data?.boundProperty?.propertyId);
+                    if (gscReconnectRequired) {
+                      prodConnected = false;
+                      state = 'warning';
+                      statusLabel = 'Token expired · Reconnect';
+                      actionText = 'Reconnect';
+                    } else if (ga4Query.data?.boundProperty) {
+                      state = 'active';
+                      statusLabel = ga4Query.data.boundProperty.displayName;
+                      actionText = 'Open Analytics';
+                    } else if (ga4Query.isLoading) {
+                      state = 'idle';
+                      statusLabel = 'Loading properties...';
+                      actionText = 'Refresh';
+                    } else if (ga4Query.isError || ga4Query.data?.ga4Error) {
+                      state = 'warning';
+                      statusLabel = 'GA4 lookup failed';
+                      actionText = 'Retry';
+                    } else if (ga4Query.data?.connected || gscGrantActive) {
+                      state = 'idle';
+                      if ((ga4Query.data?.ga4Properties?.length ?? 0) > 0) {
+                        statusLabel = 'Needs property';
+                        actionText = 'Add Account';
+                      } else {
+                        statusLabel = ga4Query.data?.googleEmail
+                          ? `No GA4 properties on ${ga4Query.data.googleEmail}`
+                          : 'No GA4 properties found';
+                        actionText = 'Add Account';
+                      }
+                    } else {
+                      state = 'idle';
+                      statusLabel = 'Needs auth';
+                      actionText = 'Connect';
+                    }
+                  } else {
+                    state = 'idle';
+                    statusLabel = 'Inspect';
+                    actionText = 'Select';
+                  }
+                } else if (selectedItem.slug === 'bing') {
+                  const hasBingBinding =
+                    Boolean(prodBingItem && prodBingItem.binding_status === 'active') ||
+                    (isActiveProd && bingDoctor.data?.binding.status === 'active');
+                  const hasMatchingBingProperty =
+                    isActiveProd && (bingPropertiesQuery.data?.properties?.length ?? 0) > 0;
+                  const bingAuthMode =
+                    activeBingConn?.auth_mode ??
+                    (isActiveProd ? bingDoctor.data?.grant.auth_mode : null);
+                  canBindSelectedGrant =
+                    isActiveProd &&
+                    activeBingConn?.status === 'active' &&
+                    hasMatchingBingProperty &&
+                    (!hasBingBinding ||
+                      bingGrantReconnectRequired ||
+                      Boolean(
+                        bingDoctor.data?.grant_uid &&
+                        activeBingConn.connection_uid !== bingDoctor.data.grant_uid,
+                      ));
+                  prodConnected = hasBingBinding && !bingGrantReconnectRequired;
+                  state = bingGrantReconnectRequired
+                    ? 'warning'
+                    : isActiveProd && bingPropertiesQuery.isError
+                      ? 'warning'
+                      : prodConnected
+                        ? 'active'
+                        : 'idle';
+                  statusLabel = canBindSelectedGrant
+                    ? prodConnected || bingGrantReconnectRequired
+                      ? 'Switch grant ready'
+                      : 'Verified property ready'
+                    : bingGrantReconnectRequired
+                      ? 'Token expired · Reconnect'
+                      : isActiveProd && bingPropertiesQuery.isLoading
+                        ? 'Loading properties...'
+                        : isActiveProd && bingPropertiesQuery.isError
+                          ? 'Property lookup failed'
+                          : prodConnected
+                            ? 'Connected'
+                            : activeBingConn?.status === 'active'
+                              ? isActiveProd
+                                ? 'Needs property'
+                                : 'Select to inspect'
+                              : 'Needs auth';
+                  actionText = canBindSelectedGrant
+                    ? bindBingProperty.isPending
+                      ? 'Binding...'
+                      : prodConnected || bingGrantReconnectRequired
+                        ? 'Switch Grant'
+                        : 'Bind Property'
+                    : bingAuthMode === 'api_token'
+                      ? 'Update API Key'
+                      : bingGrantReconnectRequired || prodConnected
+                        ? 'Reconnect'
+                        : 'Connect';
+                } else if (selectedItem.slug === 'yandex') {
+                  const hasYandexBinding =
+                    Boolean(prodYandexItem && prodYandexItem.binding_status === 'active') ||
+                    (isActiveProd && yandexDoctor.data?.binding.status === 'active');
+                  const hasMatchingYandexHost =
+                    isActiveProd && (yandexPropertiesQuery.data?.properties?.length ?? 0) > 0;
+                  canBindSelectedGrant =
+                    isActiveProd &&
+                    activeYandexConn?.status === 'active' &&
+                    hasMatchingYandexHost &&
+                    (!hasYandexBinding ||
+                      yandexGrantReconnectRequired ||
+                      Boolean(
+                        yandexDoctor.data?.grant_uid &&
+                        activeYandexConn.connection_uid !== yandexDoctor.data.grant_uid,
+                      ));
+                  prodConnected = hasYandexBinding && !yandexGrantReconnectRequired;
+                  state = yandexGrantReconnectRequired
+                    ? 'warning'
+                    : isActiveProd && yandexPropertiesQuery.isError
+                      ? 'warning'
+                      : prodConnected
+                        ? 'active'
+                        : 'idle';
+                  statusLabel = canBindSelectedGrant
+                    ? prodConnected || yandexGrantReconnectRequired
+                      ? 'Switch grant ready'
+                      : 'Verified host ready'
+                    : yandexGrantReconnectRequired
+                      ? 'Token expired · Reconnect'
+                      : isActiveProd && yandexPropertiesQuery.isLoading
+                        ? 'Loading hosts...'
+                        : isActiveProd && yandexPropertiesQuery.isError
+                          ? 'Host lookup failed'
+                          : prodConnected
+                            ? 'Connected'
+                            : activeYandexConn?.status === 'active'
+                              ? isActiveProd
+                                ? 'Needs host'
+                                : 'Select to inspect'
+                              : 'Needs token';
+                  actionText = canBindSelectedGrant
+                    ? bindYandexProperty.isPending
+                      ? 'Binding...'
+                      : prodConnected || yandexGrantReconnectRequired
+                        ? 'Switch Grant'
+                        : 'Bind Host'
+                    : yandexGrantReconnectRequired || prodConnected
+                      ? 'Update Token'
+                      : 'Connect';
+                } else if (selectedItem.slug === 'stripe') {
+                  prodConnected = Boolean((prod as { has_stripe?: boolean }).has_stripe);
+                  state = prodConnected ? 'active' : 'idle';
+                  statusLabel = prodConnected ? 'Connected' : 'Needs keys';
+                  actionText = prodConnected ? 'Update keys' : 'Add keys';
+                } else if (selectedItem.slug === 'custom_payments') {
+                  const paymentData = isActiveProd
+                    ? (sitePaymentsQuery.data?.payments ?? prodPayments)
+                    : prodPayments;
+                  prodConnected = Boolean(paymentData?.connected);
+                  state = prodConnected ? 'active' : 'idle';
+                  statusLabel = paymentData?.connected
+                    ? `${paymentData.stats.external_charges} top-ups · ${paymentData.secret_hint ?? 'Active'}`
+                    : 'Ready to connect';
+                } else if (selectedItem.slug === 'x') {
+                  const xConn = isActiveProd ? socialQuery.data?.x : prodSocial?.x;
+                  prodConnected = Boolean(xConn?.connected);
+                  state = prodConnected ? 'active' : 'idle';
+                  statusLabel =
+                    xConn?.connected && xConn.handle ? `@${xConn.handle}` : 'Not connected';
+                  actionText = prodConnected ? 'Disconnect' : 'Connect';
+                } else if (isEmailSlug) {
+                  const channelsForSite = isActiveProd
+                    ? (siteEmailChannelsQuery.data?.channels ?? prodEmailChannels)
+                    : prodEmailChannels;
+                  const activeChannel =
+                    channelsForSite.find(
+                      (c) => c.status === 'active' && c.provider === selectedItem.slug,
+                    ) ?? null;
+                  const activeChannelConn = activeChannel
+                    ? (emailConnections.data?.connections.find(
+                        (c) => c.connection_uid === activeChannel.connection_uid,
+                      ) ?? null)
+                    : null;
+                  prodConnected = selectedItem.connected && Boolean(activeChannel);
+                  state = prodConnected ? 'active' : 'idle';
+                  statusLabel = activeChannel
+                    ? `${activeChannel.address}${activeChannelConn ? ` · ${emailConnectionAccountLabel(activeChannelConn)}` : ''}`
+                    : `Built-in · ${defaultArcopsMailbox(prod.domain, prod.id)}`;
+                  actionText = selectedItem.connected
+                    ? prodConnected
+                      ? 'Manage domain'
+                      : 'Set up domain'
+                    : 'Custom domain';
+                } else if (selectedItem.slug === 'arcops_tracker') {
+                  const hasEvents = Boolean(prod.last_event_at);
+                  prodConnected = hasEvents;
+                  state = hasEvents ? 'active' : 'idle';
+                  statusLabel = hasEvents ? 'Receiving events' : 'Not detected';
+                }
+
+                return {
+                  prod,
+                  idx,
+                  state,
+                  statusLabel,
+                  actionText,
+                  prodConnected,
+                  prodGithubBinding,
+                  gscGrantReconnectRequired,
+                  bingGrantReconnectRequired,
+                  yandexGrantReconnectRequired,
+                  canBindSelectedGrant,
+                  label: (prod.domain || prod.name || '').toLowerCase(),
+                };
+              });
+
+              const stateRank = (s: 'active' | 'warning' | 'idle') =>
+                s === 'active' ? 0 : s === 'warning' ? 1 : 2;
+              const sortedEntries = [...siteEntries].sort((a, b) => {
+                const diff = stateRank(a.state) - stateRank(b.state);
+                if (diff !== 0) return diff;
+                return a.label.localeCompare(b.label);
+              });
+
+              const needle = productFilter.trim().toLowerCase();
+              const visibleEntries = needle
+                ? sortedEntries.filter(
+                    (e) =>
+                      e.label.includes(needle) ||
+                      (e.prod.name || '').toLowerCase().includes(needle),
+                  )
+                : sortedEntries;
+
+              const activeEntry =
+                siteEntries.find((e) => e.prod.id === resolvedSiteId) ?? sortedEntries[0] ?? null;
+              const activeSite = activeEntry?.prod ?? site;
+
+              const renderWorkspaceGrants = () => {
+                if (!isGoogleSlug && !isEmailSlug && !isBingSlug && !isYandexSlug) return null;
+
+                const grants = isGoogleSlug
+                  ? workspaceGoogleConns
+                  : isEmailSlug
+                    ? selectedItem.slug === 'cloudflare_email'
+                      ? cloudflareEmailConns
+                      : resendConns
+                    : isBingSlug
+                      ? (bingConnectionsQuery.data?.connections ?? []).filter(
+                          (c) => c.status !== 'disconnected',
+                        )
+                      : (yandexConnectionsQuery.data?.connections ?? []).filter(
+                          (c) => c.status !== 'disconnected',
+                        );
+
+                const isPendingDisconnect =
+                  disconnectGoogleGrant.isPending ||
+                  disconnectEmailGrant.isPending ||
+                  disconnectBingGrant.isPending ||
+                  disconnectYandexGrant.isPending;
+
+                const targetSiteId = activeSite?.id ?? resolvedSiteId;
+
+                return (
+                  <AppSection
+                    title="Workspace Accounts"
+                    action={
+                      grants.length > 0 && !isYandexSlug ? (
+                        <AppActionButton
+                          variant="secondary"
+                          size="sm"
+                          onClick={() => triggerPrimaryConnect(selectedItem, targetSiteId)}
+                        >
+                          <PlusIcon size={13} aria-hidden="true" />
+                          <span>Add Another Account</span>
+                        </AppActionButton>
+                      ) : undefined
+                    }
                   >
-                    <LinkSimpleIcon size={15} />
-                    <span>{copiedShare ? 'Copied' : 'Share'}</span>
-                  </button>
+                    {grants.length === 0 ? (
+                      <div style={{ fontSize: 12.5, color: 'oklch(50% 0.01 260)' }}>
+                        No workspace accounts connected yet.
+                      </div>
+                    ) : (
+                      <div style={{ display: 'flex', flexDirection: 'column' }}>
+                        {grants.map((grant, grantIdx) => {
+                          const uid = grant.connection_uid;
+                          const grantStatus = grant.status;
+                          const isConfirming = confirmDisconnectUid === uid;
+                          const finishRequired =
+                            grantStatus === 'disconnecting' || grantStatus === 'revocation_failed';
+                          const isGoogleGrant = grant.provider === 'google_gsc';
+                          const isBingGrant = grant.provider === 'bing_webmaster';
+                          const isYandexGrant = grant.provider === 'yandex_webmaster';
+                          const boundCount = isGoogleGrant
+                            ? grant.bound_site_count
+                            : 'channels' in grant
+                              ? (grant.bound_site_count ??
+                                grant.channels.send + grant.channels.receive)
+                              : undefined;
+                          const grantLabel = isGoogleGrant
+                            ? `Workspace Google · ${grant.google_email || grant.connection_uid}`
+                            : isBingGrant
+                              ? `Bing ${grant.auth_mode === 'api_token' ? 'API Key' : 'OAuth'} · ${grant.connection_uid.slice(0, 12)}`
+                              : isYandexGrant
+                                ? `Yandex OAuth Token · ${grant.connection_uid.slice(0, 12)}`
+                                : selectedItem.slug === 'cloudflare_email'
+                                  ? `Workspace Cloudflare · ${emailConnectionAccountLabel(grant)}`
+                                  : `Workspace Resend · ${emailConnectionAccountLabel(grant)}`;
 
-                  {selectedItem.slug !== 'stripe' &&
-                    selectedItem.slug !== 'custom_payments' &&
-                    selectedItem.slug !== 'telegram' &&
-                    selectedItem.category !== 'notifications' &&
-                    !selectedItem.builtIn && (
-                      <button
-                        type="button"
-                        onClick={() => triggerPrimaryConnect(selectedItem)}
-                        style={{
-                          display: 'inline-flex',
-                          alignItems: 'center',
-                          justifyContent: 'center',
-                          height: 36,
-                          padding: '0 18px',
-                          borderRadius: 999,
-                          border: 0,
-                          background: selectedItem.connected
-                            ? 'oklch(95.5% 0.002 260)'
-                            : 'oklch(16% 0.01 260)',
-                          color: selectedItem.connected ? 'oklch(20% 0.01 260)' : '#fff',
-                          font: 'inherit',
-                          fontSize: 13.5,
-                          fontWeight: 580,
-                          cursor: 'pointer',
-                        }}
-                      >
-                        {selectedItem.connected
-                          ? selectedItem.slug === 'gsc' ||
-                            selectedItem.slug === 'ga4' ||
-                            selectedItem.slug === 'cloudflare_email' ||
-                            selectedItem.slug === 'resend'
-                            ? 'Add Account'
-                            : 'Reconnect'
-                          : selectedItem.actionLabel}
-                      </button>
+                          return (
+                            <div
+                              key={uid}
+                              style={{
+                                display: 'flex',
+                                alignItems: 'center',
+                                justifyContent: 'space-between',
+                                gap: 12,
+                                padding: '10px 0',
+                                borderTop: grantIdx > 0 ? '1px solid oklch(92% 0.002 260)' : 'none',
+                                flexWrap: 'wrap',
+                              }}
+                            >
+                              <div
+                                style={{
+                                  display: 'flex',
+                                  alignItems: 'center',
+                                  gap: 8,
+                                  minWidth: 0,
+                                }}
+                              >
+                                <span
+                                  style={{
+                                    fontSize: 12.5,
+                                    fontWeight: 560,
+                                    color: 'oklch(24% 0.01 260)',
+                                    overflow: 'hidden',
+                                    textOverflow: 'ellipsis',
+                                    whiteSpace: 'nowrap',
+                                  }}
+                                  title={grantLabel}
+                                >
+                                  {grantLabel}
+                                </span>
+                                <span
+                                  style={{
+                                    fontSize: 11.5,
+                                    fontWeight: 560,
+                                    color:
+                                      grantStatus === 'active'
+                                        ? 'oklch(46% 0.14 150)'
+                                        : 'oklch(55% 0.16 30)',
+                                    flex: 'none',
+                                  }}
+                                >
+                                  {workspaceGrantStatusLabel(grantStatus)}
+                                </span>
+                                {typeof boundCount === 'number' && boundCount > 0 && (
+                                  <span
+                                    style={{
+                                      fontSize: 11.5,
+                                      color: 'oklch(54% 0.01 260)',
+                                      flex: 'none',
+                                    }}
+                                  >
+                                    · {boundCount} {boundCount === 1 ? 'site' : 'sites'}
+                                  </span>
+                                )}
+                              </div>
+                              <div
+                                style={{
+                                  display: 'flex',
+                                  alignItems: 'center',
+                                  gap: 6,
+                                  flex: 'none',
+                                }}
+                              >
+                                {isConfirming ? (
+                                  <>
+                                    <AppActionButton
+                                      variant="secondary"
+                                      size="sm"
+                                      disabled={isPendingDisconnect}
+                                      onClick={() => setConfirmDisconnectUid(null)}
+                                    >
+                                      Cancel
+                                    </AppActionButton>
+                                    <AppActionButton
+                                      variant="danger"
+                                      size="sm"
+                                      disabled={isPendingDisconnect}
+                                      onClick={() => {
+                                        setActionError(null);
+                                        if (isGoogleGrant) {
+                                          disconnectGoogleGrant.mutate(uid);
+                                        } else if (isBingGrant) {
+                                          disconnectBingGrant.mutate(uid);
+                                        } else if (isYandexGrant) {
+                                          disconnectYandexGrant.mutate(uid);
+                                        } else {
+                                          disconnectEmailGrant.mutate(uid);
+                                        }
+                                      }}
+                                    >
+                                      {isPendingDisconnect
+                                        ? 'Disconnecting...'
+                                        : 'Confirm disconnect'}
+                                    </AppActionButton>
+                                  </>
+                                ) : (
+                                  <>
+                                    {grantStatus === 'reconnect_required' &&
+                                      !isBingGrant &&
+                                      !isYandexGrant && (
+                                        <AppActionButton
+                                          variant="secondary"
+                                          size="sm"
+                                          disabled={
+                                            isPendingDisconnect ||
+                                            connectGoogleOAuth.isPending ||
+                                            connectEmailProvider.isPending
+                                          }
+                                          onClick={() => {
+                                            setActionError(null);
+                                            if (isGoogleGrant) {
+                                              connectGoogleOAuth.mutate({
+                                                targetSiteId,
+                                                connectionUid: uid,
+                                              });
+                                            } else {
+                                              connectEmailProvider.mutate({
+                                                provider: grant.provider,
+                                                connectionUid: uid,
+                                              });
+                                            }
+                                          }}
+                                        >
+                                          Reconnect
+                                        </AppActionButton>
+                                      )}
+                                    {grantStatus === 'reconnect_required' && isBingGrant && (
+                                      <AppActionButton
+                                        variant="secondary"
+                                        size="sm"
+                                        disabled={isPendingDisconnect}
+                                        onClick={() => {
+                                          if (grant.auth_mode === 'api_token') {
+                                            document
+                                              .getElementById('arcops-bing-api-key-input')
+                                              ?.focus();
+                                          } else {
+                                            connectBingOAuth.mutate(targetSiteId);
+                                          }
+                                        }}
+                                      >
+                                        Reconnect
+                                      </AppActionButton>
+                                    )}
+                                    <AppActionButton
+                                      variant="secondary"
+                                      size="sm"
+                                      disabled={isPendingDisconnect}
+                                      onClick={() => {
+                                        setActionError(null);
+                                        setConfirmDisconnectUid(uid);
+                                      }}
+                                    >
+                                      {finishRequired ? 'Finish disconnect' : 'Disconnect'}
+                                    </AppActionButton>
+                                  </>
+                                )}
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
                     )}
-                </div>
-              </div>
+                  </AppSection>
+                );
+              };
 
-              {/* Full Description */}
-              <p
-                style={{
-                  margin: 0,
-                  fontSize: 14,
-                  lineHeight: 1.55,
-                  color: 'oklch(44% 0.01 260)',
-                }}
-              >
-                {selectedItem.longDescription}
-              </p>
+              const hasHeaderErrors = Boolean(
+                actionError ||
+                (selectedItem.slug === 'ga4' && (ga4Query.isError || ga4Query.data?.ga4Error)) ||
+                (selectedItem.slug === 'ga4' &&
+                  !ga4Query.isError &&
+                  !ga4Query.data?.ga4Error &&
+                  (ga4Query.data?.connectionErrors?.length ?? 0) > 0) ||
+                (selectedItem.slug === 'gsc' &&
+                  (gscPropertiesQuery.isError ||
+                    (gscPropertiesQuery.data?.connectionErrors?.length ?? 0) > 0)) ||
+                (selectedItem.slug === 'bing' &&
+                  (bingConnectionsQuery.isError || bingPropertiesQuery.isError)) ||
+                (selectedItem.slug === 'yandex' &&
+                  (yandexConnectionsQuery.isError || yandexPropertiesQuery.isError)),
+              );
 
-              {actionError && (
-                <div className="arcops-omb-error" role="alert">
-                  {actionError}
-                </div>
-              )}
-              {selectedItem.slug === 'ga4' && ga4Query.data?.ga4Error && (
-                <div className="arcops-omb-error" role="alert">
-                  {ga4Query.data.ga4Error}
-                </div>
-              )}
-              {selectedItem.slug === 'ga4' &&
-                !ga4Query.data?.ga4Error &&
-                (ga4Query.data?.connectionErrors?.length ?? 0) > 0 && (
-                  <div className="arcops-omb-error" role="status">
-                    {ga4Query.data?.connectionErrors
-                      ?.map((ce) => `${ce.google_email || ce.connection_uid}: ${ce.error}`)
-                      .join(' · ')}
-                  </div>
-                )}
-              {selectedItem.slug === 'gsc' &&
-                (gscPropertiesQuery.data?.connectionErrors?.length ?? 0) > 0 && (
-                  <div className="arcops-omb-error" role="status">
-                    {gscPropertiesQuery.data?.connectionErrors
-                      ?.map((ce) => `${ce.google_email || ce.connection_uid}: ${ce.error}`)
-                      .join(' · ')}
-                  </div>
-                )}
-
-              {/* Built-in Tracker Script Snippets per Product */}
-              {selectedItem.slug === 'arcops_tracker' && (
-                <div>
+              return (
+                <div
+                  style={{
+                    display: 'flex',
+                    flexDirection: 'column',
+                    height: '100%',
+                    minHeight: 0,
+                    overflow: 'hidden',
+                  }}
+                >
+                  {/* Top Navigation Bar */}
                   <div
                     style={{
-                      fontSize: 12.5,
-                      fontWeight: 560,
-                      color: 'oklch(50% 0.01 260)',
-                      marginBottom: 8,
-                      paddingLeft: 4,
-                    }}
-                  >
-                    Product Snippets
-                  </div>
-                  <div
-                    style={{
-                      borderRadius: 16,
-                      background: 'oklch(96.8% 0.002 260)',
-                      padding: '6px 16px',
                       display: 'flex',
-                      flexDirection: 'column',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      padding: '14px 20px 10px',
+                      flex: 'none',
                     }}
                   >
-                    {allSites.map((prod, idx) => {
-                      const snippet = `<script defer src="https://arcops.cc/t.js" data-site="${prod.id}"></script>`;
-                      return (
-                        <div
-                          key={prod.id}
+                    <button
+                      type="button"
+                      className="arcops-omb-icon-btn"
+                      onClick={() => selectConnectorSlug(null)}
+                      aria-label="Back to Connect Apps"
+                      title="Back"
+                    >
+                      <CaretLeftIcon size={18} />
+                    </button>
+                    <button
+                      type="button"
+                      className="arcops-omb-icon-btn"
+                      onClick={onClose}
+                      aria-label="Close Connect Apps"
+                      title="Close"
+                    >
+                      <XIcon size={18} />
+                    </button>
+                  </div>
+
+                  {/* Compact App Header */}
+                  <div className="omb-app-header-compact">
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 12, minWidth: 0 }}>
+                      <img
+                        src={appCatalogIconSrc(selectedItem)}
+                        alt=""
+                        style={{ width: 32, height: 32, objectFit: 'contain', flex: 'none' }}
+                      />
+                      <div style={{ minWidth: 0 }}>
+                        <h2
+                          id="omb-plugins-title"
                           style={{
-                            display: 'flex',
-                            alignItems: 'center',
-                            justifyContent: 'space-between',
-                            gap: 12,
-                            padding: '11px 0',
-                            borderTop: idx > 0 ? '1px solid oklch(92.5% 0.002 260)' : 'none',
+                            margin: 0,
+                            fontSize: 18,
+                            fontWeight: 620,
+                            color: 'oklch(15% 0.01 260)',
+                            letterSpacing: '-0.01em',
                           }}
                         >
-                          <div style={{ minWidth: 0, flex: 1 }}>
-                            <div
-                              style={{
-                                fontSize: 13,
-                                fontWeight: 580,
-                                color: 'oklch(18% 0.01 260)',
-                              }}
-                            >
-                              {prod.domain || prod.name}
-                            </div>
-                            <code
-                              style={{
-                                display: 'block',
-                                fontSize: 11.5,
-                                color: 'oklch(48% 0.01 260)',
-                                overflow: 'hidden',
-                                textOverflow: 'ellipsis',
-                                whiteSpace: 'nowrap',
-                                marginTop: 2,
-                              }}
-                            >
-                              {snippet}
-                            </code>
-                          </div>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              void navigator.clipboard?.writeText(snippet);
-                              setCopiedMcp(true);
-                              window.setTimeout(() => setCopiedMcp(false), 1500);
-                            }}
+                          {selectedItem.label}
+                        </h2>
+                        <div className="omb-app-header-desc">{selectedItem.description}</div>
+                      </div>
+                    </div>
+
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 8, flex: 'none' }}>
+                      <AppActionButton
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => {
+                          const shareUrl =
+                            typeof window !== 'undefined'
+                              ? `${window.location.origin}${window.location.pathname}${window.location.search}#connect=${selectedItem.slug}`
+                              : selectedItem.sourceUrl;
+                          void navigator.clipboard
+                            ?.writeText(shareUrl)
+                            .then(() => {
+                              setCopiedShare(true);
+                              scheduleTimeout(() => setCopiedShare(false), 1500);
+                            })
+                            .catch(() => {
+                              setCopiedShare(false);
+                            });
+                        }}
+                      >
+                        <LinkSimpleIcon size={14} aria-hidden="true" />
+                        <span>{copiedShare ? 'Copied' : 'Share'}</span>
+                      </AppActionButton>
+
+                      {showPrimaryConnectBtn && (
+                        <AppActionButton
+                          variant={selectedItem.connected ? 'ghost' : 'primary'}
+                          size="sm"
+                          onClick={() =>
+                            triggerPrimaryConnect(selectedItem, activeSite?.id ?? resolvedSiteId)
+                          }
+                        >
+                          {selectedItem.connected
+                            ? isGoogleSlug || isEmailSlug || isBingSlug
+                              ? 'Add Account'
+                              : 'Reconnect'
+                            : selectedItem.actionLabel}
+                        </AppActionButton>
+                      )}
+                    </div>
+                  </div>
+
+                  {hasHeaderErrors && (
+                    <div
+                      style={{
+                        display: 'flex',
+                        flexDirection: 'column',
+                        gap: 8,
+                        padding: '0 24px 12px',
+                        flex: 'none',
+                      }}
+                    >
+                      {actionError && <AppBanner tone="error">{actionError}</AppBanner>}
+                      {selectedItem.slug === 'ga4' && ga4Query.isError && (
+                        <AppBanner tone="error">
+                          {ga4Query.error instanceof Error
+                            ? ga4Query.error.message
+                            : 'Could not load GA4 properties.'}
+                        </AppBanner>
+                      )}
+                      {selectedItem.slug === 'ga4' && ga4Query.data?.ga4Error && (
+                        <AppBanner tone="error">{ga4Query.data.ga4Error}</AppBanner>
+                      )}
+                      {selectedItem.slug === 'ga4' &&
+                        !ga4Query.isError &&
+                        !ga4Query.data?.ga4Error &&
+                        (ga4Query.data?.connectionErrors?.length ?? 0) > 0 && (
+                          <AppBanner tone="warning">
+                            {ga4Query.data?.connectionErrors
+                              ?.map((ce) => `${ce.google_email || ce.connection_uid}: ${ce.error}`)
+                              .join(' · ')}
+                          </AppBanner>
+                        )}
+                      {selectedItem.slug === 'gsc' && gscPropertiesQuery.isError && (
+                        <AppBanner tone="error">
+                          {gscPropertiesQuery.error instanceof Error
+                            ? gscPropertiesQuery.error.message
+                            : 'Could not load Google Search Console properties.'}
+                        </AppBanner>
+                      )}
+                      {selectedItem.slug === 'gsc' &&
+                        (gscPropertiesQuery.data?.connectionErrors?.length ?? 0) > 0 && (
+                          <AppBanner tone="warning">
+                            {gscPropertiesQuery.data?.connectionErrors
+                              ?.map((ce) => `${ce.google_email || ce.connection_uid}: ${ce.error}`)
+                              .join(' · ')}
+                          </AppBanner>
+                        )}
+                      {selectedItem.slug === 'bing' && bingConnectionsQuery.isError && (
+                        <AppBanner tone="error">
+                          {bingConnectionsQuery.error instanceof Error
+                            ? bingConnectionsQuery.error.message
+                            : 'Could not load Bing Webmaster accounts.'}
+                        </AppBanner>
+                      )}
+                      {selectedItem.slug === 'bing' && bingPropertiesQuery.isError && (
+                        <AppBanner tone="error">
+                          <div
                             style={{
-                              height: 28,
-                              padding: '0 12px',
-                              borderRadius: 999,
-                              border: 0,
-                              background: 'oklch(92% 0.003 260)',
-                              color: 'oklch(18% 0.01 260)',
-                              font: 'inherit',
-                              fontSize: 12,
-                              fontWeight: 560,
-                              cursor: 'pointer',
-                              flex: 'none',
+                              display: 'flex',
+                              alignItems: 'center',
+                              justifyContent: 'space-between',
+                              gap: 10,
+                              flexWrap: 'wrap',
                             }}
                           >
-                            {copiedMcp ? 'Copied' : 'Copy snippet'}
-                          </button>
+                            <span>
+                              {bingPropertiesQuery.error instanceof Error
+                                ? bingPropertiesQuery.error.message
+                                : 'Could not load Bing Webmaster properties.'}
+                            </span>
+                            <AppActionButton
+                              variant="secondary"
+                              size="sm"
+                              onClick={() => void bingPropertiesQuery.refetch()}
+                            >
+                              Retry
+                            </AppActionButton>
+                          </div>
+                        </AppBanner>
+                      )}
+                      {selectedItem.slug === 'yandex' && yandexConnectionsQuery.isError && (
+                        <AppBanner tone="error">
+                          {yandexConnectionsQuery.error instanceof Error
+                            ? yandexConnectionsQuery.error.message
+                            : 'Could not load Yandex Webmaster accounts.'}
+                        </AppBanner>
+                      )}
+                      {selectedItem.slug === 'yandex' && yandexPropertiesQuery.isError && (
+                        <AppBanner tone="error">
+                          <div
+                            style={{
+                              display: 'flex',
+                              alignItems: 'center',
+                              justifyContent: 'space-between',
+                              gap: 10,
+                              flexWrap: 'wrap',
+                            }}
+                          >
+                            <span>
+                              {yandexPropertiesQuery.error instanceof Error
+                                ? yandexPropertiesQuery.error.message
+                                : 'Could not load Yandex Webmaster hosts.'}
+                            </span>
+                            <AppActionButton
+                              variant="secondary"
+                              size="sm"
+                              onClick={() => void yandexPropertiesQuery.refetch()}
+                            >
+                              Retry
+                            </AppActionButton>
+                          </div>
+                        </AppBanner>
+                      )}
+                    </div>
+                  )}
+
+                  {/* Master-Detail Split Body */}
+                  <div className="omb-support-split">
+                    <nav
+                      className="omb-support-split-nav"
+                      aria-label={`${selectedItem.label} products`}
+                    >
+                      {allSites.length > 5 && (
+                        <div className="omb-support-split-search-wrap">
+                          <input
+                            type="search"
+                            className="omb-support-split-search"
+                            value={productFilter}
+                            onChange={(e) => setProductFilter(e.target.value)}
+                            placeholder="Filter products..."
+                            aria-label="Filter products"
+                          />
                         </div>
-                      );
-                    })}
-                  </div>
-                </div>
-              )}
-
-              {/* Notification Channels & Signal Preferences (Lark / Slack / Webhook) */}
-              {selectedItem.category === 'notifications' && (
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
-                  {(() => {
-                    const transport = selectedItem.slug as EventDestinationTransport;
-                    const existingEndpoints = allNotificationEndpoints.filter(
-                      (e) => e.transport === transport,
-                    );
-                    const defaultChannelName =
-                      transport === 'lark'
-                        ? 'Founder Feishu'
-                        : transport === 'slack'
-                          ? '#cha-ching Slack'
-                          : 'Operations Webhook';
-                    const urlPlaceholder =
-                      transport === 'lark'
-                        ? 'https://open.feishu.cn/open-apis/bot/v2/hook/…'
-                        : transport === 'slack'
-                          ? 'https://hooks.slack.com/services/…'
-                          : 'https://example.com/webhooks/arcops';
-
-                    return (
-                      <>
-                        {existingEndpoints.length > 0 && (
-                          <div>
-                            <div
-                              style={{
-                                fontSize: 12.5,
-                                fontWeight: 560,
-                                color: 'oklch(50% 0.01 260)',
-                                marginBottom: 8,
-                                paddingLeft: 4,
+                      )}
+                      {visibleEntries.length === 0 ? (
+                        <div
+                          style={{
+                            padding: '10px 8px',
+                            fontSize: 12.5,
+                            color: 'oklch(54% 0.01 260)',
+                          }}
+                        >
+                          No matching products.
+                        </div>
+                      ) : (
+                        visibleEntries.map((entry) => {
+                          const isSelected = entry.prod.id === activeSite?.id;
+                          return (
+                            <button
+                              key={entry.prod.id}
+                              type="button"
+                              className={`omb-support-product-btn${isSelected ? ' is-active' : ''}`}
+                              onClick={() => {
+                                if (entry.prod.id !== activeSite?.id) {
+                                  resetTransientModalState();
+                                  setSelectedProductId(entry.prod.id);
+                                }
                               }}
+                              aria-current={isSelected ? 'true' : undefined}
                             >
-                              Connected Channels
+                              <span className="omb-support-product-meta">
+                                <SiteMark
+                                  domain={entry.prod.domain}
+                                  name={entry.prod.name}
+                                  logoUrl={entry.prod.logo_url}
+                                  size="small"
+                                />
+                                <span className="omb-support-product-label">
+                                  {entry.prod.domain || entry.prod.name}
+                                </span>
+                              </span>
+                              <span
+                                className={`omb-support-dot${
+                                  entry.state === 'active'
+                                    ? ' is-active'
+                                    : entry.state === 'warning'
+                                      ? ' is-error'
+                                      : ''
+                                }`}
+                                title={entry.statusLabel}
+                                aria-label={entry.statusLabel}
+                              />
+                            </button>
+                          );
+                        })
+                      )}
+                    </nav>
+
+                    <div className="omb-support-split-detail">
+                      {activeSite && activeSite.id > 0 && activeEntry ? (
+                        <>
+                          <div className="omb-support-detail-head">
+                            <div className="omb-support-detail-title">
+                              <SiteMark
+                                domain={activeSite.domain}
+                                name={activeSite.name}
+                                logoUrl={activeSite.logo_url}
+                                size="small"
+                              />
+                              <h3
+                                style={{
+                                  margin: 0,
+                                  fontSize: 16,
+                                  fontWeight: 620,
+                                  color: 'oklch(16% 0.01 260)',
+                                }}
+                              >
+                                {activeSite.domain || activeSite.name}
+                              </h3>
                             </div>
-                            <div
-                              style={{
-                                borderRadius: 16,
-                                background: 'oklch(97.4% 0.001 260)',
-                                border: '1px solid oklch(95.5% 0.001 260)',
-                                padding: '6px 16px',
-                                display: 'flex',
-                                flexDirection: 'column',
-                              }}
+                            <span
+                              className={`omb-support-status-pill${
+                                activeEntry.state === 'active'
+                                  ? ' is-active'
+                                  : activeEntry.state === 'warning'
+                                    ? ' is-error'
+                                    : ''
+                              }`}
                             >
-                              {existingEndpoints.map((ep, idx) => {
-                                const scopeLabel =
-                                  ep.site_filter == null
-                                    ? 'All products'
-                                    : ep.site_filter
-                                        .map(
-                                          (sid) =>
-                                            allSites.find((s) => s.id === sid)?.domain || `#${sid}`,
-                                        )
-                                        .join(', ');
-                                const activeGroups = NOTIFICATION_SIGNAL_GROUPS.filter((g) =>
-                                  g.events.some(
-                                    (ev) =>
-                                      ep.enabled_events.includes('*') ||
-                                      ep.enabled_events.includes(ev),
-                                  ),
-                                ).map((g) => g.label.replace(/^[^\s]+\s/, ''));
-                                const isTesting =
-                                  testNotificationDestination.isPending &&
-                                  testNotificationDestination.variables === ep.id;
-                                const isTested = testedEndpointId === ep.id;
+                              {activeEntry.statusLabel}
+                            </span>
+                          </div>
 
-                                return (
+                          {selectedItem.slug === 'web-widget' && (
+                            <WebWidgetSettings
+                              key={activeSite.id}
+                              workspaceId={workspaceId}
+                              siteId={activeSite.id}
+                              siteDomain={activeSite.domain || ''}
+                            />
+                          )}
+                          {selectedItem.slug === 'discord' && (
+                            <DiscordSettings
+                              key={activeSite.id}
+                              workspaceId={workspaceId}
+                              siteId={activeSite.id}
+                              siteDomain={activeSite.domain}
+                            />
+                          )}
+                          {selectedItem.slug === 'telegram' && (
+                            <TelegramSettings
+                              key={activeSite.id}
+                              workspaceId={workspaceId}
+                              siteId={activeSite.id}
+                              siteDomain={activeSite.domain}
+                            />
+                          )}
+
+                          {selectedItem.slug === 'stripe' && (
+                            <AppSection
+                              ariaLabel={`Stripe API key for ${activeSite.domain || activeSite.name}`}
+                              description={
+                                <>
+                                  Restricted API key for{' '}
+                                  <strong style={{ color: 'oklch(18% 0.01 260)' }}>
+                                    {activeSite.domain || activeSite.name}
+                                  </strong>{' '}
+                                  (webhooks are configured automatically)
+                                </>
+                              }
+                              action={
+                                <AppActionButton
+                                  variant="secondary"
+                                  size="sm"
+                                  onClick={() =>
+                                    openConnectorPopup(
+                                      STRIPE_PREFILLED_KEY_URL,
+                                      'arcops-stripe-key',
+                                    )
+                                  }
+                                >
+                                  <span>Create prefilled key in Stripe</span>
+                                  <ArrowSquareOutIcon size={12} aria-hidden="true" />
+                                </AppActionButton>
+                              }
+                            >
+                              <div
+                                style={{
+                                  display: 'flex',
+                                  alignItems: 'center',
+                                  gap: 8,
+                                  flexWrap: 'wrap',
+                                }}
+                              >
+                                <input
+                                  type="password"
+                                  aria-label={`Stripe Restricted Key for ${activeSite.domain || activeSite.name}`}
+                                  value={stripeSecretInput}
+                                  onChange={(e) => setStripeSecretInput(e.target.value)}
+                                  placeholder={`Paste Restricted Key for ${activeSite.domain ?? 'product'} (rk_live_...)`}
+                                  className="arcops-omb-inline-input"
+                                  style={{ flex: '1 1 240px' }}
+                                />
+                                <AppActionButton
+                                  variant="primary"
+                                  size="sm"
+                                  disabled={saveStripeKeys.isPending || !stripeSecretInput.trim()}
+                                  onClick={() => saveStripeKeys.mutate(activeSite.id)}
+                                >
+                                  {stripeSaved
+                                    ? 'Connected'
+                                    : saveStripeKeys.isPending
+                                      ? 'Connecting...'
+                                      : 'Connect Stripe'}
+                                </AppActionButton>
+                              </div>
+                            </AppSection>
+                          )}
+
+                          {selectedItem.slug === 'custom_payments' &&
+                            (() => {
+                              const paymentWebhookUrl =
+                                sitePaymentsQuery.data?.payments?.webhook_url ??
+                                `${runtimeOrigin}/api/payments/webhook/${activeSite.id}`;
+                              const visiblePaymentSecret =
+                                mintedPaymentSecret && mintedPaymentSecret.siteId === activeSite.id
+                                  ? mintedPaymentSecret.secret
+                                  : null;
+                              const ingestSnippet = visiblePaymentSecret
+                                ? `await fetch("${sitePaymentsQuery.data?.payments?.webhook_url ?? `${runtimeOrigin}/api/payments/webhook/${activeSite.id}`}", {\n  method: "POST",\n  headers: { "Content-Type": "application/json", "Authorization": "Bearer ${visiblePaymentSecret}" },\n  body: JSON.stringify({ provider: "oxapay", kind: "charge", external_charge_id: orderId, amount_cents: amountUsdCents, currency: "USD", product_type: "topup", occurred_at: new Date().toISOString(), customer: { user_id: userId, email: userEmail } })\n});`
+                                : '';
+                              return (
+                                <AppSection
+                                  ariaLabel={`Custom payment webhook for ${activeSite.domain || activeSite.name}`}
+                                  description={
+                                    <>
+                                      Webhook &amp; server-side payment ingestion for{' '}
+                                      <strong style={{ color: 'oklch(18% 0.01 260)' }}>
+                                        {activeSite.domain || activeSite.name}
+                                      </strong>{' '}
+                                      (OxaPay, Waffo, MoR, or custom backend)
+                                    </>
+                                  }
+                                >
                                   <div
-                                    key={ep.id}
                                     style={{
                                       display: 'flex',
                                       alignItems: 'center',
                                       justifyContent: 'space-between',
-                                      gap: 12,
-                                      padding: '12px 0',
-                                      borderTop:
-                                        idx > 0 ? '1px solid oklch(93.5% 0.002 260)' : 'none',
+                                      gap: 8,
+                                      padding: '9px 12px',
+                                      borderRadius: 8,
+                                      background: 'oklch(94.8% 0.002 260)',
                                     }}
                                   >
-                                    <div style={{ minWidth: 0, flex: 1 }}>
+                                    <code
+                                      style={{
+                                        fontSize: 12,
+                                        color: 'oklch(24% 0.01 260)',
+                                        overflow: 'hidden',
+                                        textOverflow: 'ellipsis',
+                                        whiteSpace: 'nowrap',
+                                      }}
+                                    >
+                                      {paymentWebhookUrl}
+                                    </code>
+                                    <AppCopyButton
+                                      text={paymentWebhookUrl}
+                                      label="Copy URL"
+                                      copiedLabel="Copied"
+                                      size="sm"
+                                      ariaLabel="Copy payment webhook URL"
+                                    />
+                                  </div>
+                                  <div
+                                    style={{
+                                      display: 'flex',
+                                      alignItems: 'center',
+                                      gap: 8,
+                                      flexWrap: 'wrap',
+                                    }}
+                                  >
+                                    <input
+                                      type="password"
+                                      aria-label={`OxaPay Merchant Key or webhook secret for ${activeSite.domain || activeSite.name}`}
+                                      value={customPaymentSecretInput}
+                                      onChange={(e) => setCustomPaymentSecretInput(e.target.value)}
+                                      placeholder="Optional: paste OxaPay Merchant Key, or leave blank to mint secret"
+                                      className="arcops-omb-inline-input"
+                                      style={{ flex: '1 1 240px' }}
+                                    />
+                                    <AppActionButton
+                                      variant="primary"
+                                      size="sm"
+                                      disabled={provisionPaymentSecret.isPending}
+                                      onClick={() =>
+                                        provisionPaymentSecret.mutate({
+                                          targetSiteId: activeSite.id,
+                                          customSecret:
+                                            customPaymentSecretInput.trim() || undefined,
+                                        })
+                                      }
+                                    >
+                                      {provisionPaymentSecret.isPending
+                                        ? 'Saving...'
+                                        : sitePaymentsQuery.data?.payments?.connected
+                                          ? 'Rotate Secret'
+                                          : 'Enable Webhook'}
+                                    </AppActionButton>
+                                  </div>
+                                  {visiblePaymentSecret && (
+                                    <AppBanner tone="success">
                                       <div
                                         style={{
                                           display: 'flex',
                                           alignItems: 'center',
+                                          justifyContent: 'space-between',
                                           gap: 8,
-                                          fontSize: 13.5,
-                                          fontWeight: 600,
-                                          color: 'oklch(18% 0.01 260)',
+                                          flexWrap: 'wrap',
                                         }}
                                       >
-                                        <span>{ep.name}</span>
-                                        {ep.url_host && (
-                                          <span
-                                            style={{
-                                              fontSize: 12,
-                                              fontWeight: 500,
-                                              color: 'oklch(54% 0.01 260)',
-                                            }}
-                                          >
-                                            · {ep.url_host}
-                                          </span>
-                                        )}
+                                        <span
+                                          style={{
+                                            overflow: 'hidden',
+                                            textOverflow: 'ellipsis',
+                                            whiteSpace: 'nowrap',
+                                          }}
+                                        >
+                                          Secret: <code>{visiblePaymentSecret}</code>
+                                        </span>
+                                        <AppCopyButton
+                                          text={ingestSnippet}
+                                          label="Copy ingest snippet"
+                                          copiedLabel="Copied snippet"
+                                          size="sm"
+                                          ariaLabel="Copy payment ingest snippet"
+                                        />
                                       </div>
+                                    </AppBanner>
+                                  )}
+                                </AppSection>
+                              );
+                            })()}
+
+                          {selectedItem.slug === 'github' &&
+                            (() => {
+                              const boundRepo = activeEntry.prodGithubBinding?.repository ?? null;
+                              const boundRepoId = boundRepo?.id ?? '';
+                              const liveRepoOptions = (
+                                githubReposQuery.data?.repositories ?? []
+                              ).map((repo) => ({
+                                value: repo.id,
+                                label: repo.full_name,
+                                meta: repo.default_branch,
+                              }));
+                              if (
+                                boundRepo &&
+                                !liveRepoOptions.some((opt) => opt.value === boundRepo.id)
+                              ) {
+                                liveRepoOptions.unshift({
+                                  value: boundRepo.id,
+                                  label: boundRepo.full_name,
+                                  meta: boundRepo.default_branch || 'Bound',
+                                });
+                              }
+                              const githubOptions = [
+                                {
+                                  value: '',
+                                  label: boundRepoId
+                                    ? 'Select repository...'
+                                    : 'Choose repository...',
+                                },
+                                ...liveRepoOptions,
+                              ];
+                              const githubLoading =
+                                githubConnectionsQuery.isLoading ||
+                                (Boolean(activeGithubConn?.connection_uid) &&
+                                  githubReposQuery.isLoading);
+                              const githubError =
+                                githubConnectionsQuery.isError || githubReposQuery.isError;
+                              return (
+                                <AppSection
+                                  ariaLabel={`GitHub repository for ${activeSite.domain || activeSite.name}`}
+                                  description={
+                                    <>
+                                      Link a GitHub repository to{' '}
+                                      <strong style={{ color: 'oklch(18% 0.01 260)' }}>
+                                        {activeSite.domain || activeSite.name}
+                                      </strong>{' '}
+                                      for automated code inspection and pull requests.
+                                    </>
+                                  }
+                                >
+                                  {githubError && (
+                                    <AppBanner tone="error">
                                       <div
                                         style={{
-                                          fontSize: 12,
-                                          color: 'oklch(50% 0.01 260)',
-                                          marginTop: 2,
+                                          display: 'flex',
+                                          alignItems: 'center',
+                                          justifyContent: 'space-between',
+                                          gap: 10,
+                                          flexWrap: 'wrap',
                                         }}
                                       >
-                                        {scopeLabel} ·{' '}
-                                        {activeGroups.length > 0
-                                          ? activeGroups.join(', ')
-                                          : `${ep.enabled_events.length} events`}
+                                        <span>
+                                          {githubConnectionsQuery.error instanceof Error
+                                            ? githubConnectionsQuery.error.message
+                                            : githubReposQuery.error instanceof Error
+                                              ? githubReposQuery.error.message
+                                              : 'Could not load GitHub repositories.'}
+                                        </span>
+                                        <AppActionButton
+                                          variant="secondary"
+                                          size="sm"
+                                          onClick={() => {
+                                            void githubConnectionsQuery.refetch();
+                                            if (activeGithubConn?.connection_uid) {
+                                              void githubReposQuery.refetch();
+                                            }
+                                          }}
+                                        >
+                                          Retry
+                                        </AppActionButton>
                                       </div>
+                                    </AppBanner>
+                                  )}
+                                  <div
+                                    style={{
+                                      display: 'flex',
+                                      alignItems: 'center',
+                                      gap: 10,
+                                      flexWrap: 'wrap',
+                                    }}
+                                  >
+                                    {githubLoading ? (
+                                      <span
+                                        style={{ fontSize: 12.5, color: 'oklch(50% 0.01 260)' }}
+                                      >
+                                        Loading repositories...
+                                      </span>
+                                    ) : (
+                                      (activeGithubConn || liveRepoOptions.length > 0) && (
+                                        <GrokSelect
+                                          ariaLabel={`GitHub repository for ${activeSite.domain || activeSite.name}`}
+                                          align="left"
+                                          value={boundRepoId}
+                                          options={githubOptions}
+                                          onChange={(nextValue) => {
+                                            if (
+                                              !nextValue ||
+                                              !activeGithubConn ||
+                                              bindGithubRepo.isPending ||
+                                              unbindGithubRepo.isPending
+                                            ) {
+                                              return;
+                                            }
+                                            bindGithubRepo.mutate({
+                                              targetSiteId: activeSite.id,
+                                              connectionUid: activeGithubConn.connection_uid,
+                                              repositoryId: nextValue,
+                                            });
+                                          }}
+                                        />
+                                      )
+                                    )}
+                                    <AppActionButton
+                                      variant="secondary"
+                                      size="sm"
+                                      disabled={connectingGithub}
+                                      onClick={() =>
+                                        triggerPrimaryConnect(selectedItem, activeSite.id)
+                                      }
+                                    >
+                                      <PlusIcon size={14} aria-hidden="true" />
+                                      <span>Install or authorize repositories on GitHub</span>
+                                    </AppActionButton>
+                                    {boundRepoId &&
+                                      (confirmUnlinkGithub ? (
+                                        <>
+                                          <AppActionButton
+                                            variant="secondary"
+                                            size="sm"
+                                            disabled={unbindGithubRepo.isPending}
+                                            onClick={() => setConfirmUnlinkGithub(false)}
+                                          >
+                                            Cancel
+                                          </AppActionButton>
+                                          <AppActionButton
+                                            variant="danger"
+                                            size="sm"
+                                            disabled={unbindGithubRepo.isPending}
+                                            onClick={() => unbindGithubRepo.mutate(activeSite.id)}
+                                          >
+                                            {unbindGithubRepo.isPending
+                                              ? 'Unlinking...'
+                                              : 'Confirm unlink'}
+                                          </AppActionButton>
+                                        </>
+                                      ) : (
+                                        <AppActionButton
+                                          variant="ghost"
+                                          size="sm"
+                                          disabled={unbindGithubRepo.isPending}
+                                          onClick={() => setConfirmUnlinkGithub(true)}
+                                        >
+                                          Unlink
+                                        </AppActionButton>
+                                      ))}
+                                  </div>
+                                </AppSection>
+                              );
+                            })()}
+
+                          {selectedItem.slug === 'gsc' &&
+                            (() => {
+                              const boundGscProp = resolveBoundGscOptionValue(
+                                gscPropertiesQuery.data,
+                              );
+                              const gscBaseOptions = (
+                                gscPropertiesQuery.data?.properties ?? []
+                              ).map((prop) => ({
+                                value: encodeGooglePropertyOptionValue(
+                                  prop.siteUrl,
+                                  prop.connection_uid,
+                                ),
+                                label: prop.siteUrl,
+                                meta: [prop.google_email, prop.permissionLevel]
+                                  .filter(Boolean)
+                                  .join(' · '),
+                              }));
+                              if (
+                                boundGscProp &&
+                                gscPropertiesQuery.data?.boundProperty &&
+                                !gscBaseOptions.some((opt) => opt.value === boundGscProp)
+                              ) {
+                                const boundConn = workspaceGoogleConns.find(
+                                  (c) =>
+                                    c.connection_uid ===
+                                    gscPropertiesQuery.data?.boundConnectionUid,
+                                );
+                                gscBaseOptions.push({
+                                  value: boundGscProp,
+                                  label: gscPropertiesQuery.data.boundProperty,
+                                  meta: boundConn?.google_email ?? 'Current',
+                                });
+                              }
+                              const gscOptions = [
+                                {
+                                  value: '',
+                                  label: boundGscProp ? 'Select property...' : 'Choose property...',
+                                },
+                                ...gscBaseOptions,
+                              ];
+
+                              return (
+                                <>
+                                  <AppSection
+                                    ariaLabel={`Search Console property for ${activeSite.domain || activeSite.name}`}
+                                    description={
+                                      <>
+                                        Bind a verified Google Search Console property for{' '}
+                                        <strong style={{ color: 'oklch(18% 0.01 260)' }}>
+                                          {activeSite.domain || activeSite.name}
+                                        </strong>
+                                        .
+                                      </>
+                                    }
+                                  >
+                                    <div
+                                      style={{
+                                        display: 'flex',
+                                        alignItems: 'center',
+                                        gap: 10,
+                                        flexWrap: 'wrap',
+                                      }}
+                                    >
+                                      {gscBaseOptions.length > 0 && (
+                                        <GrokSelect
+                                          ariaLabel={`Search Console property for ${activeSite.domain || activeSite.name}`}
+                                          align="left"
+                                          value={boundGscProp}
+                                          options={gscOptions}
+                                          onChange={(nextValue) => {
+                                            if (!nextValue) return;
+                                            const matched =
+                                              gscPropertiesQuery.data?.properties.find(
+                                                (p) =>
+                                                  encodeGooglePropertyOptionValue(
+                                                    p.siteUrl,
+                                                    p.connection_uid,
+                                                  ) === nextValue,
+                                              );
+                                            const decoded =
+                                              decodeGooglePropertyOptionValue(nextValue);
+                                            const propertyValue =
+                                              matched?.siteUrl ?? decoded.propertyKey;
+                                            if (!propertyValue) return;
+                                            bindGscProperty.mutate({
+                                              targetSiteId: activeSite.id,
+                                              property: propertyValue,
+                                              connectionId: matched?.connection_id ?? null,
+                                              connectionUid:
+                                                matched?.connection_uid ??
+                                                decoded.connectionUid ??
+                                                null,
+                                            });
+                                          }}
+                                        />
+                                      )}
+                                      <AppActionButton
+                                        variant={
+                                          activeEntry.prodConnected ? 'secondary' : 'primary'
+                                        }
+                                        size="sm"
+                                        onClick={() => {
+                                          if (
+                                            activeEntry.gscGrantReconnectRequired &&
+                                            gscDoctor.data?.grant_uid
+                                          ) {
+                                            triggerPrimaryConnect(
+                                              selectedItem,
+                                              activeSite.id,
+                                              gscDoctor.data.grant_uid,
+                                            );
+                                            return;
+                                          }
+                                          if (activeEntry.prodConnected) {
+                                            openWorkspaceRoute(
+                                              `/sites/${activeSite.id}/search-console`,
+                                            );
+                                            return;
+                                          }
+                                          triggerPrimaryConnect(selectedItem, activeSite.id);
+                                        }}
+                                      >
+                                        {activeEntry.actionText}
+                                      </AppActionButton>
                                     </div>
+                                  </AppSection>
+                                  {renderWorkspaceGrants()}
+                                </>
+                              );
+                            })()}
+
+                          {selectedItem.slug === 'ga4' &&
+                            (() => {
+                              const boundGa4PropId = resolveBoundGa4OptionValue(ga4Query.data);
+                              const ga4BaseOptions = (ga4Query.data?.ga4Properties ?? []).map(
+                                (prop) => ({
+                                  value: encodeGooglePropertyOptionValue(
+                                    prop.propertyId,
+                                    prop.connection_uid,
+                                  ),
+                                  label: prop.displayName,
+                                  meta: [prop.google_email, prop.propertyId]
+                                    .filter(Boolean)
+                                    .join(' · '),
+                                }),
+                              );
+                              if (
+                                boundGa4PropId &&
+                                ga4Query.data?.boundProperty &&
+                                !ga4BaseOptions.some((opt) => opt.value === boundGa4PropId)
+                              ) {
+                                ga4BaseOptions.push({
+                                  value: boundGa4PropId,
+                                  label: ga4Query.data.boundProperty.displayName,
+                                  meta: [
+                                    ga4Query.data.boundProperty.googleEmail,
+                                    ga4Query.data.boundProperty.propertyId,
+                                  ]
+                                    .filter(Boolean)
+                                    .join(' · '),
+                                });
+                              }
+                              const ga4Options = [
+                                {
+                                  value: '',
+                                  label: boundGa4PropId
+                                    ? 'Select GA4 property...'
+                                    : 'Choose GA4 property...',
+                                },
+                                ...ga4BaseOptions,
+                              ];
+
+                              return (
+                                <>
+                                  <AppSection
+                                    ariaLabel={`GA4 property for ${activeSite.domain || activeSite.name}`}
+                                    description={
+                                      <>
+                                        Bind a Google Analytics 4 property for{' '}
+                                        <strong style={{ color: 'oklch(18% 0.01 260)' }}>
+                                          {activeSite.domain || activeSite.name}
+                                        </strong>
+                                        .
+                                      </>
+                                    }
+                                  >
+                                    <div
+                                      style={{
+                                        display: 'flex',
+                                        alignItems: 'center',
+                                        gap: 10,
+                                        flexWrap: 'wrap',
+                                      }}
+                                    >
+                                      {ga4Query.data?.connected && ga4BaseOptions.length > 0 && (
+                                        <GrokSelect
+                                          ariaLabel={`GA4 property for ${activeSite.domain || activeSite.name}`}
+                                          align="left"
+                                          value={boundGa4PropId}
+                                          options={ga4Options}
+                                          onChange={(nextValue) => {
+                                            if (!nextValue) return;
+                                            const matched = ga4Query.data?.ga4Properties.find(
+                                              (p) =>
+                                                encodeGooglePropertyOptionValue(
+                                                  p.propertyId,
+                                                  p.connection_uid,
+                                                ) === nextValue,
+                                            );
+                                            const decoded =
+                                              decodeGooglePropertyOptionValue(nextValue);
+                                            const propertyId =
+                                              matched?.propertyId ?? decoded.propertyKey;
+                                            if (!propertyId) return;
+                                            bindGa4Property.mutate({
+                                              targetSiteId: activeSite.id,
+                                              propertyId,
+                                              displayName:
+                                                matched?.displayName ??
+                                                ga4Query.data?.boundProperty?.displayName ??
+                                                propertyId,
+                                              connectionId: matched?.connection_id ?? null,
+                                              connectionUid:
+                                                matched?.connection_uid ??
+                                                decoded.connectionUid ??
+                                                null,
+                                            });
+                                          }}
+                                        />
+                                      )}
+                                      <AppActionButton
+                                        variant={
+                                          activeEntry.prodConnected ? 'secondary' : 'primary'
+                                        }
+                                        size="sm"
+                                        onClick={() => {
+                                          if (gscReconnectRequired && gscDoctor.data?.grant_uid) {
+                                            triggerPrimaryConnect(
+                                              selectedItem,
+                                              activeSite.id,
+                                              gscDoctor.data.grant_uid,
+                                            );
+                                            return;
+                                          }
+                                          if (
+                                            ga4Query.isError ||
+                                            ga4Query.data?.ga4Error ||
+                                            ga4Query.isLoading
+                                          ) {
+                                            void ga4Query.refetch();
+                                            return;
+                                          }
+                                          if (activeEntry.prodConnected) {
+                                            openWorkspaceRoute(`/sites/${activeSite.id}/analytics`);
+                                            return;
+                                          }
+                                          triggerPrimaryConnect(selectedItem, activeSite.id);
+                                        }}
+                                      >
+                                        {activeEntry.actionText}
+                                      </AppActionButton>
+                                      {boundGa4PropId &&
+                                        (confirmUnlinkGa4 ? (
+                                          <>
+                                            <AppActionButton
+                                              variant="secondary"
+                                              size="sm"
+                                              disabled={bindGa4Property.isPending}
+                                              onClick={() => setConfirmUnlinkGa4(false)}
+                                            >
+                                              Cancel
+                                            </AppActionButton>
+                                            <AppActionButton
+                                              variant="danger"
+                                              size="sm"
+                                              disabled={bindGa4Property.isPending}
+                                              onClick={() =>
+                                                bindGa4Property.mutate({
+                                                  targetSiteId: activeSite.id,
+                                                  propertyId: null,
+                                                })
+                                              }
+                                            >
+                                              {bindGa4Property.isPending
+                                                ? 'Unlinking...'
+                                                : 'Confirm unlink'}
+                                            </AppActionButton>
+                                          </>
+                                        ) : (
+                                          <AppActionButton
+                                            variant="ghost"
+                                            size="sm"
+                                            disabled={bindGa4Property.isPending}
+                                            onClick={() => setConfirmUnlinkGa4(true)}
+                                          >
+                                            Unlink GA4
+                                          </AppActionButton>
+                                        ))}
+                                    </div>
+                                  </AppSection>
+                                  {renderWorkspaceGrants()}
+                                </>
+                              );
+                            })()}
+
+                          {selectedItem.slug === 'bing' &&
+                            (() => {
+                              const bingProperties = bingPropertiesQuery.data?.properties ?? [];
+                              const resolvedBingPropertyUid = bingProperties.some(
+                                (p) => p.property_uid === selectedBingPropertyUid,
+                              )
+                                ? selectedBingPropertyUid
+                                : (bingProperties[0]?.property_uid ?? '');
+                              const bingAuthMode =
+                                activeBingConn?.auth_mode ??
+                                bingDoctor.data?.grant.auth_mode ??
+                                null;
+                              return (
+                                <>
+                                  <AppSection
+                                    ariaLabel={`Bing property binding for ${activeSite.domain || activeSite.name}`}
+                                    description={
+                                      <>
+                                        Property binding for{' '}
+                                        <strong style={{ color: 'oklch(18% 0.01 260)' }}>
+                                          {activeSite.domain || activeSite.name}
+                                        </strong>
+                                      </>
+                                    }
+                                    action={
+                                      <AppActionButton
+                                        variant="primary"
+                                        size="sm"
+                                        disabled={bindBingProperty.isPending}
+                                        onClick={() => {
+                                          if (
+                                            activeBingConn?.status === 'active' &&
+                                            resolvedBingPropertyUid &&
+                                            activeEntry.canBindSelectedGrant
+                                          ) {
+                                            bindBingProperty.mutate({
+                                              targetSiteId: activeSite.id,
+                                              connectionUid: activeBingConn.connection_uid,
+                                              propertyUid: resolvedBingPropertyUid,
+                                            });
+                                            return;
+                                          }
+                                          if (bingAuthMode === 'api_token') {
+                                            document
+                                              .getElementById('arcops-bing-api-key-input')
+                                              ?.focus();
+                                            return;
+                                          }
+                                          triggerPrimaryConnect(selectedItem, activeSite.id);
+                                        }}
+                                      >
+                                        {activeEntry.actionText}
+                                      </AppActionButton>
+                                    }
+                                  >
+                                    {bingPropertiesQuery.isLoading && (
+                                      <div style={{ fontSize: 12.5, color: 'oklch(50% 0.01 260)' }}>
+                                        Loading verified Bing properties...
+                                      </div>
+                                    )}
+                                    {bingProperties.length > 0 && (
+                                      <div
+                                        style={{
+                                          display: 'flex',
+                                          alignItems: 'center',
+                                          justifyContent: 'space-between',
+                                          gap: 10,
+                                          flexWrap: 'wrap',
+                                        }}
+                                      >
+                                        <span
+                                          style={{ fontSize: 12.5, color: 'oklch(44% 0.01 260)' }}
+                                        >
+                                          Verified property
+                                        </span>
+                                        <GrokSelect
+                                          ariaLabel={`Bing property for ${activeSite.domain || activeSite.name}`}
+                                          align="right"
+                                          value={resolvedBingPropertyUid}
+                                          options={bingProperties.map((prop) => ({
+                                            value: prop.property_uid,
+                                            label: prop.label || prop.property_uid,
+                                          }))}
+                                          onChange={(nextUid) =>
+                                            setSelectedBingPropertyUid(nextUid)
+                                          }
+                                        />
+                                      </div>
+                                    )}
+                                  </AppSection>
+
+                                  <AppSection
+                                    ariaLabel="Bing Webmaster API Key"
+                                    description={
+                                      <>
+                                        Connect with a non-expiring{' '}
+                                        <strong style={{ color: 'oklch(18% 0.01 260)' }}>
+                                          Bing Webmaster API Key
+                                        </strong>{' '}
+                                        (auto-binds all verified workspace domains)
+                                      </>
+                                    }
+                                    action={
+                                      <AppActionButton
+                                        variant="secondary"
+                                        size="sm"
+                                        onClick={() =>
+                                          openConnectorPopup(
+                                            'https://www.bing.com/webmasters/home',
+                                            'arcops-bing-key',
+                                          )
+                                        }
+                                      >
+                                        <span>Open Bing Webmaster Tools</span>
+                                        <ArrowSquareOutIcon size={12} aria-hidden="true" />
+                                      </AppActionButton>
+                                    }
+                                  >
+                                    {activeBingConnections.length > 1 && (
+                                      <div
+                                        style={{
+                                          display: 'flex',
+                                          alignItems: 'center',
+                                          justifyContent: 'space-between',
+                                          gap: 10,
+                                        }}
+                                      >
+                                        <span
+                                          style={{ fontSize: 12.5, color: 'oklch(44% 0.01 260)' }}
+                                        >
+                                          Active Bing credential
+                                        </span>
+                                        <GrokSelect
+                                          ariaLabel="Select Bing credential"
+                                          align="right"
+                                          value={activeBingConn?.connection_uid ?? ''}
+                                          options={activeBingConnections.map((conn, i) => ({
+                                            value: conn.connection_uid,
+                                            label: `${conn.auth_mode === 'api_token' ? 'API Key' : 'OAuth'} #${i + 1}`,
+                                            meta: conn.connection_uid.slice(0, 12),
+                                          }))}
+                                          onChange={(nextUid) => {
+                                            setSelectedBingConnectionUid(nextUid);
+                                            setSelectedBingPropertyUid('');
+                                          }}
+                                        />
+                                      </div>
+                                    )}
                                     <div
                                       style={{
                                         display: 'flex',
                                         alignItems: 'center',
                                         gap: 8,
-                                        flex: 'none',
-                                      }}
-                                    >
-                                      {confirmDeleteEndpointId === ep.id ? (
-                                        <>
-                                          <button
-                                            type="button"
-                                            disabled={deleteNotificationDestination.isPending}
-                                            onClick={() => setConfirmDeleteEndpointId(null)}
-                                            style={{
-                                              height: 28,
-                                              padding: '0 10px',
-                                              borderRadius: 999,
-                                              border: '1px solid oklch(89% 0.004 260)',
-                                              background: '#fff',
-                                              color: 'oklch(24% 0.01 260)',
-                                              font: 'inherit',
-                                              fontSize: 12,
-                                              fontWeight: 560,
-                                              cursor: 'pointer',
-                                            }}
-                                          >
-                                            Cancel
-                                          </button>
-                                          <button
-                                            type="button"
-                                            disabled={deleteNotificationDestination.isPending}
-                                            onClick={() =>
-                                              deleteNotificationDestination.mutate(ep.id)
-                                            }
-                                            style={{
-                                              height: 28,
-                                              padding: '0 12px',
-                                              borderRadius: 999,
-                                              border: 0,
-                                              background: 'oklch(52% 0.19 25)',
-                                              color: '#fff',
-                                              font: 'inherit',
-                                              fontSize: 12,
-                                              fontWeight: 580,
-                                              cursor: 'pointer',
-                                            }}
-                                          >
-                                            {deleteNotificationDestination.isPending
-                                              ? 'Removing…'
-                                              : 'Confirm remove'}
-                                          </button>
-                                        </>
-                                      ) : (
-                                        <>
-                                          <button
-                                            type="button"
-                                            disabled={isTesting}
-                                            onClick={() =>
-                                              testNotificationDestination.mutate(ep.id)
-                                            }
-                                            style={{
-                                              height: 28,
-                                              padding: '0 12px',
-                                              borderRadius: 999,
-                                              border: '1px solid oklch(89% 0.004 260)',
-                                              background: '#fff',
-                                              color: isTested
-                                                ? 'oklch(48% 0.15 150)'
-                                                : 'oklch(20% 0.01 260)',
-                                              font: 'inherit',
-                                              fontSize: 12,
-                                              fontWeight: 560,
-                                              cursor: 'pointer',
-                                            }}
-                                          >
-                                            {isTested
-                                              ? 'Sent ✓'
-                                              : isTesting
-                                                ? 'Sending…'
-                                                : 'Send test'}
-                                          </button>
-                                          <button
-                                            type="button"
-                                            disabled={deleteNotificationDestination.isPending}
-                                            onClick={() => setConfirmDeleteEndpointId(ep.id)}
-                                            aria-label={`Remove ${ep.name}`}
-                                            title="Remove channel"
-                                            style={{
-                                              height: 28,
-                                              width: 28,
-                                              display: 'inline-flex',
-                                              alignItems: 'center',
-                                              justifyContent: 'center',
-                                              borderRadius: 999,
-                                              border: 0,
-                                              background: 'oklch(93% 0.003 260)',
-                                              color: 'oklch(42% 0.01 260)',
-                                              cursor: 'pointer',
-                                            }}
-                                          >
-                                            <TrashIcon size={13.5} />
-                                          </button>
-                                        </>
-                                      )}
-                                    </div>
-                                  </div>
-                                );
-                              })}
-                            </div>
-                          </div>
-                        )}
-
-                        <div>
-                          <div
-                            style={{
-                              fontSize: 12.5,
-                              fontWeight: 560,
-                              color: 'oklch(50% 0.01 260)',
-                              marginBottom: 8,
-                              paddingLeft: 4,
-                            }}
-                          >
-                            {existingEndpoints.length > 0
-                              ? `Add Another ${selectedItem.label} Channel`
-                              : `Connect ${selectedItem.label}`}
-                          </div>
-                          <div
-                            style={{
-                              borderRadius: 16,
-                              background: 'oklch(97.4% 0.001 260)',
-                              border: '1px solid oklch(95.5% 0.001 260)',
-                              padding: '14px 16px',
-                              display: 'flex',
-                              flexDirection: 'column',
-                              gap: 12,
-                            }}
-                          >
-                            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-                              <input
-                                type="text"
-                                value={notifNameInput}
-                                onChange={(e) => setNotifNameInput(e.target.value)}
-                                placeholder={`Channel name (e.g. ${defaultChannelName})`}
-                                className="arcops-omb-inline-input"
-                                style={{ flex: '1 1 180px' }}
-                              />
-                              <GrokSelect
-                                ariaLabel="Notification product scope"
-                                align="right"
-                                value={notifScope}
-                                options={[
-                                  {
-                                    value: 'all',
-                                    label: 'All products in workspace',
-                                  },
-                                  ...(site
-                                    ? [
-                                        {
-                                          value: 'product',
-                                          label: `Only ${site.domain || site.name}`,
-                                        },
-                                      ]
-                                    : []),
-                                ]}
-                                onChange={(val) =>
-                                  setNotifScope((val as 'all' | 'product') || 'all')
-                                }
-                              />
-                            </div>
-
-                            <input
-                              type="url"
-                              value={notifUrlInput}
-                              onChange={(e) => setNotifUrlInput(e.target.value)}
-                              placeholder={urlPlaceholder}
-                              className="arcops-omb-inline-input"
-                            />
-
-                            {transport === 'lark' && (
-                              <input
-                                type="password"
-                                value={notifSecretInput}
-                                onChange={(e) => setNotifSecretInput(e.target.value)}
-                                placeholder="Optional: Feishu custom bot signing secret"
-                                className="arcops-omb-inline-input"
-                              />
-                            )}
-
-                            <div
-                              style={{
-                                display: 'flex',
-                                flexDirection: 'column',
-                                gap: 6,
-                                paddingTop: 4,
-                              }}
-                            >
-                              <div
-                                style={{
-                                  fontSize: 12,
-                                  fontWeight: 560,
-                                  color: 'oklch(44% 0.01 260)',
-                                }}
-                              >
-                                Signals to receive
-                              </div>
-                              <div
-                                style={{
-                                  display: 'grid',
-                                  gridTemplateColumns: 'repeat(2, minmax(0, 1fr))',
-                                  gap: 8,
-                                }}
-                              >
-                                {NOTIFICATION_SIGNAL_GROUPS.map((group) => {
-                                  const checked = notifGroups.includes(group.key);
-                                  return (
-                                    <label
-                                      key={group.key}
-                                      style={{
-                                        display: 'flex',
-                                        alignItems: 'flex-start',
-                                        gap: 8,
-                                        padding: '9px 11px',
-                                        borderRadius: 11,
-                                        background: checked ? '#fff' : 'oklch(95.2% 0.002 260)',
-                                        border: checked
-                                          ? '1px solid oklch(86% 0.004 260)'
-                                          : '1px solid transparent',
-                                        cursor: 'pointer',
+                                        flexWrap: 'wrap',
                                       }}
                                     >
                                       <input
-                                        type="checkbox"
-                                        checked={checked}
-                                        onChange={() => {
-                                          setNotifGroups((prev) =>
-                                            prev.includes(group.key)
-                                              ? prev.filter((k) => k !== group.key)
-                                              : [...prev, group.key],
-                                          );
-                                        }}
-                                        style={{ marginTop: 3 }}
+                                        id="arcops-bing-api-key-input"
+                                        type="password"
+                                        aria-label="Bing Webmaster API Key"
+                                        value={bingApiKeyInput}
+                                        onChange={(e) => setBingApiKeyInput(e.target.value)}
+                                        placeholder="Paste Bing Webmaster API Key (Settings -> API Access -> API Key)"
+                                        className="arcops-omb-inline-input"
+                                        style={{ flex: '1 1 240px' }}
                                       />
-                                      <div style={{ minWidth: 0 }}>
-                                        <div
-                                          style={{
-                                            fontSize: 12.5,
-                                            fontWeight: 590,
-                                            color: 'oklch(18% 0.01 260)',
-                                          }}
-                                        >
-                                          {group.label}
-                                        </div>
-                                        <div
-                                          style={{
-                                            fontSize: 11.5,
-                                            color: 'oklch(50% 0.01 260)',
-                                            lineHeight: 1.35,
-                                            marginTop: 2,
-                                          }}
-                                        >
-                                          {group.description}
-                                        </div>
-                                      </div>
-                                    </label>
-                                  );
-                                })}
-                              </div>
-                            </div>
-
-                            <div
-                              style={{
-                                display: 'flex',
-                                justifyContent: 'flex-end',
-                                paddingTop: 4,
-                              }}
-                            >
-                              <button
-                                type="button"
-                                className="arcops-omb-tile-btn is-dark"
-                                disabled={
-                                  createNotificationDestination.isPending ||
-                                  !notifUrlInput.trim() ||
-                                  notifGroups.length === 0
-                                }
-                                onClick={() => {
-                                  const enabledEvents = Array.from(
-                                    new Set(
-                                      NOTIFICATION_SIGNAL_GROUPS.filter((g) =>
-                                        notifGroups.includes(g.key),
-                                      ).flatMap((g) => g.events),
-                                    ),
-                                  );
-                                  createNotificationDestination.mutate({
-                                    transport,
-                                    name: notifNameInput.trim() || defaultChannelName,
-                                    url: notifUrlInput.trim(),
-                                    secret: notifSecretInput.trim() || undefined,
-                                    enabledEvents,
-                                    siteFilter:
-                                      notifScope === 'product' && resolvedSiteId > 0
-                                        ? [resolvedSiteId]
-                                        : null,
-                                  });
-                                }}
-                              >
-                                {createNotificationDestination.isPending
-                                  ? 'Connecting…'
-                                  : `Connect ${selectedItem.label}`}
-                              </button>
-                            </div>
-
-                            {mintedWebhookSecret && (
-                              <div
-                                style={{
-                                  display: 'flex',
-                                  alignItems: 'center',
-                                  justifyContent: 'space-between',
-                                  gap: 8,
-                                  padding: '8px 12px',
-                                  borderRadius: 10,
-                                  background: 'oklch(95% 0.03 150)',
-                                  fontSize: 12,
-                                  color: 'oklch(28% 0.08 150)',
-                                }}
-                              >
-                                <span
-                                  style={{
-                                    overflow: 'hidden',
-                                    textOverflow: 'ellipsis',
-                                    whiteSpace: 'nowrap',
-                                  }}
-                                >
-                                  Signing secret (shown once): <code>{mintedWebhookSecret}</code>
-                                </span>
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    void navigator.clipboard?.writeText(mintedWebhookSecret);
-                                    setCopiedWebhookSecret(true);
-                                    window.setTimeout(() => setCopiedWebhookSecret(false), 1500);
-                                  }}
-                                  style={{
-                                    height: 24,
-                                    padding: '0 10px',
-                                    borderRadius: 999,
-                                    border: 0,
-                                    background: '#fff',
-                                    color: 'oklch(20% 0.01 260)',
-                                    font: 'inherit',
-                                    fontSize: 11.5,
-                                    fontWeight: 560,
-                                    cursor: 'pointer',
-                                    flex: 'none',
-                                  }}
-                                >
-                                  {copiedWebhookSecret ? 'Copied' : 'Copy secret'}
-                                </button>
-                              </div>
-                            )}
-                          </div>
-                        </div>
-                      </>
-                    );
-                  })()}
-                </div>
-              )}
-
-              {/* Section 1: Accounts & Product Bindings (hidden for builtIn tools and notifications) */}
-              {!selectedItem.builtIn && selectedItem.category !== 'notifications' && (
-                <div>
-                  <div
-                    style={{
-                      fontSize: 12.5,
-                      fontWeight: 560,
-                      color: 'oklch(50% 0.01 260)',
-                      marginBottom: 8,
-                      paddingLeft: 4,
-                    }}
-                  >
-                    Accounts
-                  </div>
-                  <div
-                    style={{
-                      borderRadius: 16,
-                      background: 'oklch(97.4% 0.001 260)',
-                      border: '1px solid oklch(95.5% 0.001 260)',
-                      padding: '6px 16px',
-                      display: 'flex',
-                      flexDirection: 'column',
-                    }}
-                  >
-                    {(() => {
-                      const isGoogleSlug =
-                        selectedItem.slug === 'ga4' || selectedItem.slug === 'gsc';
-                      const isEmailSlug =
-                        selectedItem.slug === 'cloudflare_email' || selectedItem.slug === 'resend';
-                      const googleGrants = isGoogleSlug ? workspaceGoogleConns : [];
-                      const emailGrants = isEmailSlug
-                        ? selectedItem.slug === 'cloudflare_email'
-                          ? cloudflareEmailConns
-                          : resendConns
-                        : [];
-                      const grants = isGoogleSlug ? googleGrants : emailGrants;
-                      if (grants.length === 0 || (!isGoogleSlug && !isEmailSlug)) return null;
-
-                      const isPendingDisconnect =
-                        disconnectGoogleGrant.isPending || disconnectEmailGrant.isPending;
-
-                      return grants.map((grant, grantIdx) => {
-                        const uid = grant.connection_uid;
-                        const grantStatus = grant.status;
-                        const isConfirming = confirmDisconnectUid === uid;
-                        const finishRequired =
-                          grantStatus === 'disconnecting' || grantStatus === 'revocation_failed';
-                        const isGoogleGrant = grant.provider === 'google_gsc';
-                        const boundCount = isGoogleGrant
-                          ? grant.bound_site_count
-                          : (grant.bound_site_count ??
-                            grant.channels.send + grant.channels.receive);
-                        const grantLabel = isGoogleGrant
-                          ? `Workspace Google · ${grant.google_email || grant.connection_uid}`
-                          : selectedItem.slug === 'cloudflare_email'
-                            ? `Workspace Cloudflare · ${emailConnectionAccountLabel(grant)}`
-                            : `Workspace Resend · ${emailConnectionAccountLabel(grant)}`;
-
-                        return (
-                          <div
-                            key={uid}
-                            style={{
-                              display: 'flex',
-                              alignItems: 'center',
-                              justifyContent: 'space-between',
-                              gap: 12,
-                              padding: '10px 0',
-                              borderTop: grantIdx > 0 ? '1px solid oklch(93.5% 0.002 260)' : 'none',
-                              borderBottom:
-                                grantIdx === grants.length - 1 && allSites.length > 0
-                                  ? '1px solid oklch(93.5% 0.002 260)'
-                                  : 'none',
-                              flexWrap: 'wrap',
-                            }}
-                          >
-                            <div
-                              style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0 }}
-                            >
-                              <span
-                                style={{
-                                  fontSize: 12.5,
-                                  fontWeight: 560,
-                                  color: 'oklch(24% 0.01 260)',
-                                  overflow: 'hidden',
-                                  textOverflow: 'ellipsis',
-                                  whiteSpace: 'nowrap',
-                                }}
-                                title={grantLabel}
-                              >
-                                {grantLabel}
-                              </span>
-                              {grantStatus === 'active' ? (
-                                <span
-                                  style={{
-                                    fontSize: 11.5,
-                                    fontWeight: 560,
-                                    color: 'oklch(46% 0.14 150)',
-                                    flex: 'none',
-                                  }}
-                                >
-                                  {workspaceGrantStatusLabel(grantStatus)}
-                                </span>
-                              ) : (
-                                <span
-                                  style={{
-                                    fontSize: 11.5,
-                                    fontWeight: 560,
-                                    color: 'oklch(55% 0.16 30)',
-                                    flex: 'none',
-                                  }}
-                                >
-                                  {workspaceGrantStatusLabel(grantStatus)}
-                                </span>
-                              )}
-                              {typeof boundCount === 'number' && boundCount > 0 && (
-                                <span
-                                  style={{
-                                    fontSize: 11.5,
-                                    color: 'oklch(54% 0.01 260)',
-                                    flex: 'none',
-                                  }}
-                                >
-                                  · {boundCount} {boundCount === 1 ? 'site' : 'sites'}
-                                </span>
-                              )}
-                            </div>
-
-                            <div
-                              style={{
-                                display: 'flex',
-                                alignItems: 'center',
-                                gap: 6,
-                                flex: 'none',
-                              }}
-                            >
-                              {isConfirming ? (
-                                <>
-                                  <button
-                                    type="button"
-                                    disabled={isPendingDisconnect}
-                                    onClick={() => setConfirmDisconnectUid(null)}
-                                    style={{
-                                      height: 26,
-                                      padding: '0 10px',
-                                      borderRadius: 999,
-                                      border: '1px solid oklch(88% 0.004 260)',
-                                      background: '#fff',
-                                      color: 'oklch(24% 0.01 260)',
-                                      font: 'inherit',
-                                      fontSize: 12,
-                                      fontWeight: 540,
-                                      cursor: isPendingDisconnect ? 'wait' : 'pointer',
-                                    }}
-                                  >
-                                    Cancel
-                                  </button>
-                                  <button
-                                    type="button"
-                                    disabled={isPendingDisconnect}
-                                    onClick={() => {
-                                      setActionError(null);
-                                      if (isGoogleGrant) {
-                                        disconnectGoogleGrant.mutate(uid);
-                                      } else {
-                                        disconnectEmailGrant.mutate(uid);
-                                      }
-                                    }}
-                                    style={{
-                                      height: 26,
-                                      padding: '0 10px',
-                                      borderRadius: 999,
-                                      border: 0,
-                                      background: 'oklch(55% 0.2 25)',
-                                      color: '#fff',
-                                      font: 'inherit',
-                                      fontSize: 12,
-                                      fontWeight: 560,
-                                      cursor: isPendingDisconnect ? 'wait' : 'pointer',
-                                    }}
-                                  >
-                                    {isPendingDisconnect ? 'Disconnecting…' : 'Confirm disconnect'}
-                                  </button>
-                                </>
-                              ) : (
-                                <>
-                                  {grantStatus === 'reconnect_required' && (
-                                    <button
-                                      type="button"
-                                      disabled={
-                                        isPendingDisconnect ||
-                                        connectGoogleOAuth.isPending ||
-                                        connectEmailProvider.isPending
-                                      }
-                                      onClick={() => {
-                                        setActionError(null);
-                                        if (isGoogleGrant) {
-                                          connectGoogleOAuth.mutate({
-                                            targetSiteId: resolvedSiteId,
-                                            connectionUid: uid,
-                                          });
-                                        } else {
-                                          connectEmailProvider.mutate({
-                                            provider: grant.provider,
-                                            connectionUid: uid,
-                                          });
+                                      <AppActionButton
+                                        variant="primary"
+                                        size="sm"
+                                        disabled={
+                                          saveBingApiKey.isPending || !bingApiKeyInput.trim()
                                         }
-                                      }}
+                                        onClick={() =>
+                                          saveBingApiKey.mutate(bingApiKeyInput.trim())
+                                        }
+                                      >
+                                        {bingApiKeySaved
+                                          ? 'Connected'
+                                          : saveBingApiKey.isPending
+                                            ? 'Connecting...'
+                                            : 'Save API Key'}
+                                      </AppActionButton>
+                                    </div>
+                                  </AppSection>
+                                  {renderWorkspaceGrants()}
+                                </>
+                              );
+                            })()}
+
+                          {selectedItem.slug === 'yandex' &&
+                            (() => {
+                              const yandexProperties = yandexPropertiesQuery.data?.properties ?? [];
+                              const resolvedYandexPropertyUid = yandexProperties.some(
+                                (p) => p.property_uid === selectedYandexPropertyUid,
+                              )
+                                ? selectedYandexPropertyUid
+                                : (yandexProperties[0]?.property_uid ?? '');
+                              return (
+                                <>
+                                  <AppSection
+                                    ariaLabel={`Yandex host binding for ${activeSite.domain || activeSite.name}`}
+                                    description={
+                                      <>
+                                        Host binding for{' '}
+                                        <strong style={{ color: 'oklch(18% 0.01 260)' }}>
+                                          {activeSite.domain || activeSite.name}
+                                        </strong>
+                                      </>
+                                    }
+                                    action={
+                                      <AppActionButton
+                                        variant="primary"
+                                        size="sm"
+                                        disabled={bindYandexProperty.isPending}
+                                        onClick={() => {
+                                          if (
+                                            activeYandexConn?.status === 'active' &&
+                                            resolvedYandexPropertyUid &&
+                                            activeEntry.canBindSelectedGrant
+                                          ) {
+                                            bindYandexProperty.mutate({
+                                              targetSiteId: activeSite.id,
+                                              connectionUid: activeYandexConn.connection_uid,
+                                              propertyUid: resolvedYandexPropertyUid,
+                                            });
+                                            return;
+                                          }
+                                          triggerPrimaryConnect(selectedItem, activeSite.id);
+                                        }}
+                                      >
+                                        {activeEntry.actionText}
+                                      </AppActionButton>
+                                    }
+                                  >
+                                    {yandexPropertiesQuery.isLoading && (
+                                      <div style={{ fontSize: 12.5, color: 'oklch(50% 0.01 260)' }}>
+                                        Loading verified Yandex hosts...
+                                      </div>
+                                    )}
+                                    {yandexProperties.length > 0 && (
+                                      <div
+                                        style={{
+                                          display: 'flex',
+                                          alignItems: 'center',
+                                          justifyContent: 'space-between',
+                                          gap: 10,
+                                          flexWrap: 'wrap',
+                                        }}
+                                      >
+                                        <span
+                                          style={{ fontSize: 12.5, color: 'oklch(44% 0.01 260)' }}
+                                        >
+                                          Verified host
+                                        </span>
+                                        <GrokSelect
+                                          ariaLabel={`Yandex host for ${activeSite.domain || activeSite.name}`}
+                                          align="right"
+                                          value={resolvedYandexPropertyUid}
+                                          options={yandexProperties.map((prop) => ({
+                                            value: prop.property_uid,
+                                            label: prop.label || prop.property_uid,
+                                          }))}
+                                          onChange={(nextUid) =>
+                                            setSelectedYandexPropertyUid(nextUid)
+                                          }
+                                        />
+                                      </div>
+                                    )}
+                                  </AppSection>
+
+                                  <AppSection
+                                    ariaLabel="Yandex OAuth Token"
+                                    description={
+                                      <>
+                                        Connect with a{' '}
+                                        <strong style={{ color: 'oklch(18% 0.01 260)' }}>
+                                          Yandex OAuth Token
+                                        </strong>{' '}
+                                        (scopes: <code>webmaster:hostinfo</code> +{' '}
+                                        <code>webmaster:verify</code>; auto-binds verified domains)
+                                      </>
+                                    }
+                                    action={
+                                      <AppActionButton
+                                        variant="secondary"
+                                        size="sm"
+                                        onClick={() =>
+                                          openConnectorPopup(
+                                            'https://oauth.yandex.com/',
+                                            'arcops-yandex-oauth',
+                                          )
+                                        }
+                                      >
+                                        <span>Open Yandex OAuth</span>
+                                        <ArrowSquareOutIcon size={12} aria-hidden="true" />
+                                      </AppActionButton>
+                                    }
+                                  >
+                                    {activeYandexConnections.length > 1 && (
+                                      <div
+                                        style={{
+                                          display: 'flex',
+                                          alignItems: 'center',
+                                          justifyContent: 'space-between',
+                                          gap: 10,
+                                        }}
+                                      >
+                                        <span
+                                          style={{ fontSize: 12.5, color: 'oklch(44% 0.01 260)' }}
+                                        >
+                                          Active Yandex credential
+                                        </span>
+                                        <GrokSelect
+                                          ariaLabel="Select Yandex token"
+                                          align="right"
+                                          value={activeYandexConn?.connection_uid ?? ''}
+                                          options={activeYandexConnections.map((conn, i) => ({
+                                            value: conn.connection_uid,
+                                            label: `OAuth Token #${i + 1}`,
+                                            meta: conn.connection_uid.slice(0, 12),
+                                          }))}
+                                          onChange={(nextUid) => {
+                                            setSelectedYandexConnectionUid(nextUid);
+                                            setSelectedYandexPropertyUid('');
+                                          }}
+                                        />
+                                      </div>
+                                    )}
+                                    <div
                                       style={{
-                                        height: 26,
-                                        padding: '0 10px',
-                                        borderRadius: 999,
-                                        border: '1px solid oklch(88% 0.004 260)',
-                                        background: '#fff',
-                                        color: 'oklch(24% 0.01 260)',
-                                        font: 'inherit',
-                                        fontSize: 12,
-                                        fontWeight: 540,
-                                        cursor: 'pointer',
+                                        display: 'flex',
+                                        alignItems: 'center',
+                                        gap: 8,
+                                        flexWrap: 'wrap',
                                       }}
                                     >
-                                      Reconnect
-                                    </button>
-                                  )}
-                                  <button
-                                    type="button"
-                                    disabled={isPendingDisconnect}
-                                    onClick={() => {
-                                      setActionError(null);
-                                      setConfirmDisconnectUid(uid);
-                                    }}
-                                    style={{
-                                      height: 26,
-                                      padding: '0 10px',
-                                      borderRadius: 999,
-                                      border: '1px solid oklch(88% 0.004 260)',
-                                      background: '#fff',
-                                      color: 'oklch(48% 0.16 25)',
-                                      font: 'inherit',
-                                      fontSize: 12,
-                                      fontWeight: 560,
-                                      cursor: 'pointer',
-                                    }}
-                                  >
-                                    {finishRequired ? 'Finish disconnect' : 'Disconnect'}
-                                  </button>
+                                      <input
+                                        id="arcops-yandex-token-input"
+                                        type="password"
+                                        aria-label="Yandex Webmaster OAuth Token"
+                                        value={yandexTokenInput}
+                                        onChange={(e) => setYandexTokenInput(e.target.value)}
+                                        placeholder="Paste Yandex Webmaster OAuth Token"
+                                        className="arcops-omb-inline-input"
+                                        style={{ flex: '1 1 240px' }}
+                                      />
+                                      <AppActionButton
+                                        variant="primary"
+                                        size="sm"
+                                        disabled={
+                                          saveYandexToken.isPending || !yandexTokenInput.trim()
+                                        }
+                                        onClick={() =>
+                                          saveYandexToken.mutate(yandexTokenInput.trim())
+                                        }
+                                      >
+                                        {yandexTokenSaved
+                                          ? 'Connected'
+                                          : saveYandexToken.isPending
+                                            ? 'Connecting...'
+                                            : 'Save Token'}
+                                      </AppActionButton>
+                                    </div>
+                                  </AppSection>
+                                  {renderWorkspaceGrants()}
                                 </>
-                              )}
-                            </div>
-                          </div>
-                        );
-                      });
-                    })()}
-                    {allSites.map((prod, idx) => {
-                      const isActiveProd = prod.id === resolvedSiteId;
-                      const prodReadback = perSiteReadbackQueries[idx]?.data?.items ?? [];
-                      const prodGithubBinding =
-                        perSiteGithubBindingQueries[idx]?.data?.binding ?? null;
-                      const prodSocial = perSiteSocialQueries[idx]?.data;
-                      const prodTelegramBots = perSiteTelegramQueries[idx]?.data?.bots ?? [];
-                      const prodGithubItem = prodReadback.find((i) => i.provider === 'github');
-                      const prodGscItem = prodReadback.find((i) => i.provider === 'google_gsc');
-                      const prodBingItem = prodReadback.find(
-                        (i) => i.provider === 'bing_webmaster',
-                      );
-                      const prodYandexItem = prodReadback.find(
-                        (i) => i.provider === 'yandex_webmaster',
-                      );
-                      const prodEmailItems = prodReadback.filter((i) => i.provider === 'email');
-                      const gscGrantReconnectRequired =
-                        prodGscItem?.grant_status === 'reconnect_required' ||
-                        (isActiveProd && gscDoctor.data?.grant_status === 'reconnect_required');
-                      const bingGrantReconnectRequired =
-                        prodBingItem?.grant_status === 'reconnect_required' ||
-                        (isActiveProd && bingDoctor.data?.grant.status === 'reconnect_required');
-                      const yandexGrantReconnectRequired =
-                        prodYandexItem?.grant_status === 'reconnect_required' ||
-                        (isActiveProd && yandexDoctor.data?.grant.status === 'reconnect_required');
+                              );
+                            })()}
 
-                      let prodConnected = false;
-                      let prodStatusText = 'Needs auth';
-                      let prodActionText = 'Authenticate';
-
-                      if (selectedItem.slug === 'github') {
-                        const boundRepo = prodGithubBinding?.repository;
-                        prodConnected =
-                          Boolean(boundRepo?.full_name) ||
-                          Boolean(
-                            prodGithubItem && prodGithubItem.binding_status !== 'unconfigured',
-                          );
-                        prodStatusText = boundRepo?.full_name
-                          ? `${boundRepo.full_name} · ${boundRepo.default_branch}`
-                          : prodConnected
-                            ? 'Connected'
-                            : 'Not bound';
-                        prodActionText = 'Install App';
-                      } else if (selectedItem.slug === 'gsc') {
-                        const hasGscBinding =
-                          Boolean((prod as { has_gsc?: boolean }).has_gsc) ||
-                          Boolean(prodGscItem && prodGscItem.binding_status === 'active');
-                        prodConnected = hasGscBinding && !gscGrantReconnectRequired;
-                        prodStatusText = gscGrantReconnectRequired
-                          ? 'Token expired · Reconnect'
-                          : prodConnected
-                            ? 'Connected'
-                            : 'Needs property';
-                        prodActionText = gscGrantReconnectRequired
-                          ? 'Reconnect'
-                          : prodConnected
-                            ? isActiveProd
-                              ? 'Manage'
-                              : 'Select'
-                            : gscConnected
-                              ? isActiveProd
-                                ? 'Manage'
-                                : 'Select'
-                              : 'Connect';
-                      } else if (selectedItem.slug === 'bing') {
-                        const hasBingBinding =
-                          Boolean(prodBingItem && prodBingItem.binding_status === 'active') ||
-                          (isActiveProd && bingDoctor.data?.binding.status === 'active');
-                        const hasMatchingBingProperty =
-                          isActiveProd && (bingPropertiesQuery.data?.properties?.length ?? 0) > 0;
-                        const canBindSelectedGrant =
-                          isActiveProd &&
-                          activeBingConn?.status === 'active' &&
-                          hasMatchingBingProperty &&
-                          (!hasBingBinding ||
-                            bingGrantReconnectRequired ||
-                            Boolean(
-                              bingDoctor.data?.grant_uid &&
-                              activeBingConn.connection_uid !== bingDoctor.data.grant_uid,
-                            ));
-                        prodConnected = hasBingBinding && !bingGrantReconnectRequired;
-                        prodStatusText = canBindSelectedGrant
-                          ? prodConnected || bingGrantReconnectRequired
-                            ? 'Switch grant ready'
-                            : 'Verified property ready'
-                          : bingGrantReconnectRequired
-                            ? 'Token expired · Reconnect'
-                            : prodConnected
-                              ? 'Connected'
-                              : activeBingConn?.status === 'active'
-                                ? isActiveProd
-                                  ? 'Needs property'
-                                  : 'Select to inspect'
-                                : 'Needs auth';
-                        prodActionText = canBindSelectedGrant
-                          ? bindBingProperty.isPending
-                            ? 'Binding…'
-                            : prodConnected || bingGrantReconnectRequired
-                              ? 'Switch Grant'
-                              : 'Bind Property'
-                          : bingGrantReconnectRequired
-                            ? 'Reconnect'
-                            : prodConnected
-                              ? isActiveProd
-                                ? 'Reconnect'
-                                : 'Select'
-                              : activeBingConn?.status === 'active'
-                                ? isActiveProd
-                                  ? 'Connect'
-                                  : 'Select'
-                                : 'Connect';
-                      } else if (selectedItem.slug === 'yandex') {
-                        const hasYandexBinding =
-                          Boolean(prodYandexItem && prodYandexItem.binding_status === 'active') ||
-                          (isActiveProd && yandexDoctor.data?.binding.status === 'active');
-                        const hasMatchingYandexHost =
-                          isActiveProd && (yandexPropertiesQuery.data?.properties?.length ?? 0) > 0;
-                        const canBindSelectedGrant =
-                          isActiveProd &&
-                          activeYandexConn?.status === 'active' &&
-                          hasMatchingYandexHost &&
-                          (!hasYandexBinding ||
-                            yandexGrantReconnectRequired ||
-                            Boolean(
-                              yandexDoctor.data?.grant_uid &&
-                              activeYandexConn.connection_uid !== yandexDoctor.data.grant_uid,
-                            ));
-                        prodConnected = hasYandexBinding && !yandexGrantReconnectRequired;
-                        prodStatusText = canBindSelectedGrant
-                          ? prodConnected || yandexGrantReconnectRequired
-                            ? 'Switch grant ready'
-                            : 'Verified host ready'
-                          : yandexGrantReconnectRequired
-                            ? 'Token expired · Reconnect'
-                            : prodConnected
-                              ? 'Connected'
-                              : activeYandexConn?.status === 'active'
-                                ? isActiveProd
-                                  ? 'Needs host'
-                                  : 'Select to inspect'
-                                : 'Needs token';
-                        prodActionText = canBindSelectedGrant
-                          ? bindYandexProperty.isPending
-                            ? 'Binding…'
-                            : prodConnected || yandexGrantReconnectRequired
-                              ? 'Switch Grant'
-                              : 'Bind Host'
-                          : yandexGrantReconnectRequired
-                            ? 'Reconnect'
-                            : prodConnected
-                              ? isActiveProd
-                                ? 'Reconnect'
-                                : 'Select'
-                              : activeYandexConn?.status === 'active'
-                                ? isActiveProd
-                                  ? 'Connect'
-                                  : 'Select'
-                                : 'Connect';
-                      } else if (selectedItem.slug === 'ga4') {
-                        if (isActiveProd) {
-                          prodConnected =
-                            !gscReconnectRequired &&
-                            Boolean(ga4Query.data?.boundProperty?.propertyId);
-                          if (gscReconnectRequired) {
-                            prodConnected = false;
-                            prodStatusText = 'Token expired · Reconnect';
-                            prodActionText = 'Reconnect';
-                          } else if (ga4Query.data?.boundProperty) {
-                            prodStatusText = ga4Query.data.boundProperty.displayName;
-                            prodActionText = 'Manage';
-                          } else if (ga4Query.data?.connected || gscGrantActive) {
-                            if (ga4Query.isLoading) {
-                              prodStatusText = 'Loading properties…';
-                              prodActionText = 'Refresh';
-                            } else if (ga4Query.data?.ga4Error) {
-                              prodStatusText = 'GA4 lookup failed';
-                              prodActionText = 'Retry';
-                            } else {
-                              prodStatusText = ga4Query.data?.googleEmail
-                                ? `No GA4 properties on ${ga4Query.data.googleEmail}`
-                                : 'No GA4 properties found';
-                              prodActionText = 'Manage';
-                            }
-                          } else {
-                            prodStatusText = 'Needs auth';
-                            prodActionText = 'Connect';
-                          }
-                        } else {
-                          prodConnected = false;
-                          prodStatusText = 'Inspect';
-                          prodActionText = 'Select';
-                        }
-                      } else if (selectedItem.slug === 'stripe') {
-                        prodConnected = Boolean((prod as { has_stripe?: boolean }).has_stripe);
-                        prodStatusText = prodConnected ? 'Connected' : 'Needs keys';
-                        prodActionText = isActiveProd
-                          ? 'Editing below'
-                          : prodConnected
-                            ? 'Update keys'
-                            : 'Add keys';
-                      } else if (selectedItem.slug === 'custom_payments') {
-                        const activePaymentData = isActiveProd
-                          ? sitePaymentsQuery.data?.payments
-                          : null;
-                        prodConnected = isActiveProd
-                          ? Boolean(activePaymentData?.connected)
-                          : Boolean((prod as { has_stripe?: boolean }).has_stripe);
-                        prodStatusText =
-                          isActiveProd && activePaymentData?.connected
-                            ? `${activePaymentData.stats.external_charges} top-ups · ${activePaymentData.secret_hint ?? 'Active'}`
-                            : prodConnected
-                              ? 'Active'
-                              : 'Ready to connect';
-                        prodActionText = isActiveProd ? 'Configuring below' : 'Select';
-                      } else if (selectedItem.slug === 'x') {
-                        const xConn = isActiveProd ? socialQuery.data?.x : prodSocial?.x;
-                        prodConnected = Boolean(xConn?.connected);
-                        prodStatusText =
-                          xConn?.connected && xConn.handle ? `@${xConn.handle}` : 'Not connected';
-                        prodActionText = prodConnected ? 'Disconnect' : 'Connect';
-                      } else if (
-                        selectedItem.slug === 'cloudflare_email' ||
-                        selectedItem.slug === 'resend'
-                      ) {
-                        const activeChannel = isActiveProd
-                          ? (siteEmailChannelsQuery.data?.channels.find(
-                              (c) => c.status === 'active' && c.provider === selectedItem.slug,
-                            ) ??
-                            siteEmailChannelsQuery.data?.channels.find(
-                              (c) => c.status === 'active',
-                            ))
-                          : null;
-                        const activeChannelConn = activeChannel
-                          ? (emailConnections.data?.connections.find(
-                              (c) => c.connection_uid === activeChannel.connection_uid,
-                            ) ?? null)
-                          : null;
-                        const hasEmailRoute = prodEmailItems.some(
-                          (i) => i.binding_status === 'active',
-                        );
-                        prodConnected =
-                          selectedItem.connected && (Boolean(activeChannel) || hasEmailRoute);
-                        prodStatusText = activeChannel
-                          ? `${activeChannel.address}${activeChannelConn ? ` · ${emailConnectionAccountLabel(activeChannelConn)}` : ''}`
-                          : `Built-in · ${defaultArcopsMailbox(prod.domain, prod.id)}`;
-                        prodActionText = selectedItem.connected
-                          ? prodConnected
-                            ? 'Manage domain'
-                            : 'Set up domain'
-                          : 'Custom domain';
-                      } else if (selectedItem.slug === 'telegram') {
-                        const activeBot =
-                          prodTelegramBots.find((b) => b.status === 'active') ?? null;
-                        prodConnected = Boolean(activeBot);
-                        prodStatusText = activeBot
-                          ? activeBot.bot_username
-                            ? `@${activeBot.bot_username} · ${activeBot.ingest_mode}`
-                            : `Bot #${activeBot.id} active`
-                          : prodTelegramBots.length > 0
-                            ? `${prodTelegramBots.length} paused/draft`
-                            : 'Not connected';
-                        prodActionText = isActiveProd ? 'Configuring below' : 'Select';
-                      }
-
-                      const boundRepoId = prodGithubBinding?.repository?.id ?? '';
-                      const githubOptions = [
-                        {
-                          value: '',
-                          label: boundRepoId ? 'Select repository…' : 'Choose repository…',
-                        },
-                        ...(githubReposQuery.data?.repositories ?? []).map((repo) => ({
-                          value: repo.id,
-                          label: repo.full_name,
-                          meta: repo.default_branch,
-                        })),
-                        ...(boundRepoId
-                          ? [
-                              {
-                                value: '__unlink__',
-                                label: 'Unlink repository',
-                                tone: 'danger' as const,
-                              },
-                            ]
-                          : []),
-                      ];
-
-                      const boundGscProp = isActiveProd
-                        ? resolveBoundGscOptionValue(gscPropertiesQuery.data)
-                        : '';
-                      const gscBaseOptions = (gscPropertiesQuery.data?.properties ?? []).map(
-                        (prop) => ({
-                          value: encodeGooglePropertyOptionValue(prop.siteUrl, prop.connection_uid),
-                          label: prop.siteUrl,
-                          meta: [prop.google_email, prop.permissionLevel]
-                            .filter(Boolean)
-                            .join(' · '),
-                        }),
-                      );
-                      if (
-                        boundGscProp &&
-                        gscPropertiesQuery.data?.boundProperty &&
-                        !gscBaseOptions.some((opt) => opt.value === boundGscProp)
-                      ) {
-                        const boundConn = workspaceGoogleConns.find(
-                          (c) => c.connection_uid === gscPropertiesQuery.data?.boundConnectionUid,
-                        );
-                        gscBaseOptions.push({
-                          value: boundGscProp,
-                          label: gscPropertiesQuery.data.boundProperty,
-                          meta: boundConn?.google_email ?? 'Current',
-                        });
-                      }
-                      const gscOptions = [
-                        {
-                          value: '',
-                          label: boundGscProp ? 'Select property…' : 'Choose property…',
-                        },
-                        ...gscBaseOptions,
-                      ];
-
-                      const boundGa4PropId = isActiveProd
-                        ? resolveBoundGa4OptionValue(ga4Query.data)
-                        : '';
-                      const ga4BaseOptions = (ga4Query.data?.ga4Properties ?? []).map((prop) => ({
-                        value: encodeGooglePropertyOptionValue(
-                          prop.propertyId,
-                          prop.connection_uid,
-                        ),
-                        label: prop.displayName,
-                        meta: [prop.google_email, prop.propertyId].filter(Boolean).join(' · '),
-                      }));
-                      if (
-                        boundGa4PropId &&
-                        ga4Query.data?.boundProperty &&
-                        !ga4BaseOptions.some((opt) => opt.value === boundGa4PropId)
-                      ) {
-                        ga4BaseOptions.push({
-                          value: boundGa4PropId,
-                          label: ga4Query.data.boundProperty.displayName,
-                          meta: [
-                            ga4Query.data.boundProperty.googleEmail,
-                            ga4Query.data.boundProperty.propertyId,
-                          ]
-                            .filter(Boolean)
-                            .join(' · '),
-                        });
-                      }
-                      const ga4Options = [
-                        {
-                          value: '',
-                          label: boundGa4PropId ? 'Select GA4 property…' : 'Choose GA4 property…',
-                        },
-                        ...ga4BaseOptions,
-                      ];
-
-                      return (
-                        <div
-                          key={prod.id}
-                          style={{
-                            display: 'flex',
-                            alignItems: 'center',
-                            justifyContent: 'space-between',
-                            gap: 12,
-                            padding: '11px 0',
-                            borderTop: idx > 0 ? '1px solid oklch(93.5% 0.002 260)' : 'none',
-                          }}
-                        >
-                          <button
-                            type="button"
-                            onClick={() => setSelectedProductId(prod.id)}
-                            style={{
-                              display: 'flex',
-                              alignItems: 'center',
-                              gap: 8,
-                              minWidth: 0,
-                              border: 0,
-                              background: 'transparent',
-                              padding: 0,
-                              cursor: 'pointer',
-                              font: 'inherit',
-                              textAlign: 'left',
-                            }}
-                          >
-                            <SiteMark
-                              domain={prod.domain}
-                              name={prod.name}
-                              logoUrl={prod.logo_url}
-                              size="small"
-                            />
-                            <span
-                              style={{
-                                fontSize: 13.5,
-                                fontWeight: isActiveProd ? 600 : 540,
-                                color: 'oklch(18% 0.01 260)',
-                              }}
+                          {selectedItem.slug === 'x' && (
+                            <AppSection
+                              ariaLabel={`X account for ${activeSite.domain || activeSite.name}`}
+                              description={
+                                activeEntry.prodConnected ? (
+                                  <>
+                                    Connected as{' '}
+                                    <strong style={{ color: 'oklch(18% 0.01 260)' }}>
+                                      {activeEntry.statusLabel}
+                                    </strong>{' '}
+                                    for {activeSite.domain || activeSite.name}.
+                                  </>
+                                ) : (
+                                  <>
+                                    Connect an X account for{' '}
+                                    <strong style={{ color: 'oklch(18% 0.01 260)' }}>
+                                      {activeSite.domain || activeSite.name}
+                                    </strong>{' '}
+                                    to draft and publish posts.
+                                  </>
+                                )
+                              }
+                              action={
+                                <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                                  {activeEntry.prodConnected && !confirmDisconnectX && (
+                                    <AppActionButton
+                                      variant="secondary"
+                                      size="sm"
+                                      disabled={startXOAuth.isPending || disconnectX.isPending}
+                                      onClick={() => {
+                                        setActionError(null);
+                                        startXOAuth.mutate(activeSite.id);
+                                      }}
+                                    >
+                                      {startXOAuth.isPending ? 'Opening...' : 'Reconnect'}
+                                    </AppActionButton>
+                                  )}
+                                  {activeEntry.prodConnected ? (
+                                    confirmDisconnectX ? (
+                                      <>
+                                        <AppActionButton
+                                          variant="secondary"
+                                          size="sm"
+                                          disabled={disconnectX.isPending}
+                                          onClick={() => setConfirmDisconnectX(false)}
+                                        >
+                                          Cancel
+                                        </AppActionButton>
+                                        <AppActionButton
+                                          variant="danger"
+                                          size="sm"
+                                          disabled={disconnectX.isPending}
+                                          onClick={() => {
+                                            setActionError(null);
+                                            disconnectX.mutate(activeSite.id);
+                                          }}
+                                        >
+                                          {disconnectX.isPending
+                                            ? 'Disconnecting...'
+                                            : 'Confirm disconnect'}
+                                        </AppActionButton>
+                                      </>
+                                    ) : (
+                                      <AppActionButton
+                                        variant="secondary"
+                                        size="sm"
+                                        disabled={startXOAuth.isPending || disconnectX.isPending}
+                                        onClick={() => setConfirmDisconnectX(true)}
+                                      >
+                                        Disconnect
+                                      </AppActionButton>
+                                    )
+                                  ) : (
+                                    <AppActionButton
+                                      variant="primary"
+                                      size="sm"
+                                      disabled={startXOAuth.isPending || disconnectX.isPending}
+                                      onClick={() => {
+                                        setActionError(null);
+                                        startXOAuth.mutate(activeSite.id);
+                                      }}
+                                    >
+                                      {startXOAuth.isPending ? 'Opening...' : 'Connect'}
+                                    </AppActionButton>
+                                  )}
+                                </div>
+                              }
                             >
-                              {prod.domain || prod.name}
-                            </span>
-                          </button>
+                              {null}
+                            </AppSection>
+                          )}
 
-                          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                            {selectedItem.slug === 'github' && activeGithubConn ? (
-                              <GrokSelect
-                                ariaLabel={`GitHub repository for ${prod.domain || prod.name}`}
-                                align="right"
-                                value={boundRepoId}
-                                options={githubOptions}
-                                onChange={(nextValue) => {
-                                  setSelectedProductId(prod.id);
-                                  if (nextValue === '__unlink__') {
-                                    unbindGithubRepo.mutate(prod.id);
-                                    return;
-                                  }
-                                  if (!nextValue || !activeGithubConn) return;
-                                  bindGithubRepo.mutate({
-                                    targetSiteId: prod.id,
-                                    connectionUid: activeGithubConn.connection_uid,
-                                    repositoryId: nextValue,
-                                  });
-                                }}
-                              />
-                            ) : selectedItem.slug === 'gsc' &&
-                              isActiveProd &&
-                              (gscPropertiesQuery.data?.properties?.length ?? 0) > 0 ? (
-                              <GrokSelect
-                                ariaLabel={`Search Console property for ${prod.domain || prod.name}`}
-                                align="right"
-                                value={boundGscProp}
-                                options={gscOptions}
-                                onChange={(nextValue) => {
-                                  if (!nextValue) return;
-                                  const matched = gscPropertiesQuery.data?.properties.find(
-                                    (p) =>
-                                      encodeGooglePropertyOptionValue(
-                                        p.siteUrl,
-                                        p.connection_uid,
-                                      ) === nextValue,
-                                  );
-                                  bindGscProperty.mutate({
-                                    targetSiteId: prod.id,
-                                    property: matched?.siteUrl ?? nextValue,
-                                    connectionId: matched?.connection_id ?? null,
-                                    connectionUid: matched?.connection_uid ?? null,
-                                  });
-                                }}
-                              />
-                            ) : selectedItem.slug === 'ga4' &&
-                              isActiveProd &&
-                              ga4Query.data?.connected &&
-                              (ga4Query.data.ga4Properties.length > 0 ||
-                                ga4Query.data.boundProperty?.propertyId) ? (
-                              <GrokSelect
-                                ariaLabel={`GA4 property for ${prod.domain || prod.name}`}
-                                align="right"
-                                value={boundGa4PropId}
-                                options={ga4Options}
-                                onChange={(nextValue) => {
-                                  if (!nextValue) return;
-                                  const matched = ga4Query.data?.ga4Properties.find(
-                                    (p) =>
-                                      encodeGooglePropertyOptionValue(
-                                        p.propertyId,
-                                        p.connection_uid,
-                                      ) === nextValue,
-                                  );
-                                  bindGa4Property.mutate({
-                                    targetSiteId: prod.id,
-                                    propertyId: matched?.propertyId ?? nextValue,
-                                    displayName: matched?.displayName ?? nextValue,
-                                    connectionId: matched?.connection_id ?? null,
-                                    connectionUid: matched?.connection_uid ?? null,
-                                  });
-                                }}
-                              />
-                            ) : (
-                              <>
-                                <span
-                                  style={{
-                                    fontSize: 12.5,
-                                    fontWeight: 560,
-                                    color: prodConnected
-                                      ? 'oklch(52% 0.15 150)'
-                                      : 'oklch(58% 0.14 65)',
-                                    maxWidth: 210,
-                                    overflow: 'hidden',
-                                    textOverflow: 'ellipsis',
-                                    whiteSpace: 'nowrap',
-                                  }}
-                                  title={prodStatusText}
-                                >
-                                  {prodStatusText}
-                                </span>
-                                {selectedItem.slug === 'x' && prodConnected && (
-                                  <button
-                                    type="button"
-                                    onClick={() => {
-                                      setSelectedProductId(prod.id);
-                                      setActionError(null);
-                                      startXOAuth.mutate(prod.id);
-                                    }}
-                                    style={{
-                                      height: 28,
-                                      padding: '0 12px',
-                                      borderRadius: 999,
-                                      border: '1px solid oklch(89% 0.004 260)',
-                                      background: 'var(--surface)',
-                                      color: 'oklch(24% 0.01 260)',
-                                      font: 'inherit',
-                                      fontSize: 12.5,
-                                      fontWeight: 560,
-                                      cursor: 'pointer',
-                                    }}
-                                  >
-                                    Reconnect
-                                  </button>
-                                )}
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    setSelectedProductId(prod.id);
-                                    setActionError(null);
-                                    if (selectedItem.slug === 'stripe') {
-                                      if (!prodConnected) {
-                                        openConnectorPopup(
-                                          STRIPE_PREFILLED_KEY_URL,
-                                          'arcops-stripe-key',
-                                        );
-                                      }
-                                      return;
+                          {isEmailSlug &&
+                            (() => {
+                              const providerConns =
+                                selectedItem.slug === 'cloudflare_email'
+                                  ? cloudflareEmailConns
+                                  : resendConns;
+                              const reconnectGrant = !selectedItem.connected
+                                ? providerConns.find((c) => c.status === 'reconnect_required')
+                                : null;
+                              return (
+                                <>
+                                  <AppSection
+                                    ariaLabel={`Email routing for ${activeSite.domain || activeSite.name}`}
+                                    description={
+                                      <>
+                                        Active routing for{' '}
+                                        <strong style={{ color: 'oklch(18% 0.01 260)' }}>
+                                          {activeSite.domain || activeSite.name}
+                                        </strong>
+                                        : {activeEntry.statusLabel}
+                                      </>
                                     }
-                                    if (selectedItem.slug === 'custom_payments') {
-                                      setMintedPaymentSecret(null);
-                                      return;
-                                    }
-                                    if (selectedItem.slug === 'telegram') {
-                                      return;
-                                    }
-                                    if (selectedItem.slug === 'x') {
-                                      if (prodConnected) {
-                                        disconnectX.mutate(prod.id);
-                                      } else {
-                                        startXOAuth.mutate(prod.id);
-                                      }
-                                      return;
-                                    }
-                                    if (selectedItem.slug === 'gsc') {
-                                      if (!gscGrantReconnectRequired && gscConnected) {
-                                        if (!isActiveProd) return;
-                                        openWorkspaceRoute(
-                                          `/sites/${prod.id}/integrations/google-search-console`,
-                                        );
-                                        return;
-                                      }
-                                      if (gscGrantReconnectRequired && gscDoctor.data?.grant_uid) {
-                                        triggerPrimaryConnect(
-                                          selectedItem,
-                                          prod.id,
-                                          gscDoctor.data.grant_uid,
-                                        );
-                                        return;
-                                      }
-                                    }
-                                    if (selectedItem.slug === 'ga4') {
-                                      if (!isActiveProd) return;
-                                      if (gscReconnectRequired && gscDoctor.data?.grant_uid) {
-                                        triggerPrimaryConnect(
-                                          selectedItem,
-                                          prod.id,
-                                          gscDoctor.data.grant_uid,
-                                        );
-                                        return;
-                                      }
-                                      if (
-                                        !gscReconnectRequired &&
-                                        (ga4Query.data?.connected || gscGrantActive)
-                                      ) {
-                                        if (ga4Query.data?.ga4Error || ga4Query.isLoading) {
-                                          void ga4Query.refetch();
-                                        } else {
-                                          openWorkspaceRoute(
-                                            '/settings/integrations/google-search-console',
+                                    action={
+                                      <AppActionButton
+                                        variant="primary"
+                                        size="sm"
+                                        disabled={connectEmailProvider.isPending}
+                                        onClick={() => {
+                                          if (selectedItem.connected) {
+                                            openWorkspaceRoute(
+                                              `/sites/${activeSite.id}/integrations/email`,
+                                            );
+                                            return;
+                                          }
+                                          triggerPrimaryConnect(
+                                            selectedItem,
+                                            activeSite.id,
+                                            reconnectGrant?.connection_uid,
                                           );
-                                        }
-                                        return;
-                                      }
+                                        }}
+                                      >
+                                        {reconnectGrant ? 'Reconnect' : activeEntry.actionText}
+                                      </AppActionButton>
                                     }
-                                    if (
-                                      (selectedItem.slug === 'cloudflare_email' ||
-                                        selectedItem.slug === 'resend') &&
-                                      selectedItem.connected
-                                    ) {
-                                      openWorkspaceRoute(`/sites/${prod.id}/integrations/email`);
-                                      return;
-                                    }
-                                    if (selectedItem.slug === 'bing') {
-                                      if (!isActiveProd) {
-                                        if (prodConnected || activeBingConn?.status === 'active') {
-                                          return;
-                                        }
-                                      } else if (activeBingConn?.status === 'active') {
-                                        const firstProp =
-                                          bingPropertiesQuery.data?.properties?.[0]?.property_uid;
-                                        const shouldBindSelectedGrant =
-                                          firstProp &&
-                                          (!prodConnected ||
-                                            (bingDoctor.data?.grant_uid &&
-                                              activeBingConn.connection_uid !==
-                                                bingDoctor.data.grant_uid));
-                                        if (shouldBindSelectedGrant) {
-                                          bindBingProperty.mutate({
-                                            targetSiteId: prod.id,
-                                            connectionUid: activeBingConn.connection_uid,
-                                            propertyUid: firstProp,
-                                          });
-                                          return;
-                                        }
-                                      }
-                                    }
-                                    if (selectedItem.slug === 'yandex') {
-                                      if (!isActiveProd) {
-                                        if (
-                                          prodConnected ||
-                                          activeYandexConn?.status === 'active'
-                                        ) {
-                                          return;
-                                        }
-                                      } else if (activeYandexConn?.status === 'active') {
-                                        const firstProp =
-                                          yandexPropertiesQuery.data?.properties?.[0]?.property_uid;
-                                        const shouldBindSelectedGrant =
-                                          firstProp &&
-                                          (!prodConnected ||
-                                            (yandexDoctor.data?.grant_uid &&
-                                              activeYandexConn.connection_uid !==
-                                                yandexDoctor.data.grant_uid));
-                                        if (shouldBindSelectedGrant) {
-                                          bindYandexProperty.mutate({
-                                            targetSiteId: prod.id,
-                                            connectionUid: activeYandexConn.connection_uid,
-                                            propertyUid: firstProp,
-                                          });
-                                          return;
-                                        }
-                                      }
-                                    }
-                                    triggerPrimaryConnect(selectedItem, prod.id);
-                                  }}
-                                  style={{
-                                    height: 28,
-                                    padding: '0 12px',
-                                    borderRadius: 999,
-                                    border: 0,
-                                    background: 'oklch(92% 0.003 260)',
-                                    color: 'oklch(18% 0.01 260)',
-                                    font: 'inherit',
-                                    fontSize: 12.5,
-                                    fontWeight: 560,
-                                    cursor: 'pointer',
-                                  }}
+                                  >
+                                    {null}
+                                  </AppSection>
+                                  {renderWorkspaceGrants()}
+                                </>
+                              );
+                            })()}
+
+                          {selectedItem.slug === 'arcops_tracker' &&
+                            (() => {
+                              const snippet = `<script defer src="${runtimeOrigin}/t.js" data-site="${activeSite.id}"></script>`;
+                              return (
+                                <AppSection
+                                  ariaLabel={`Arcops Tracker snippet for ${activeSite.domain || activeSite.name}`}
+                                  description={
+                                    <>
+                                      Add this script inside <code>&lt;head&gt;</code> on{' '}
+                                      <strong style={{ color: 'oklch(18% 0.01 260)' }}>
+                                        {activeSite.domain || activeSite.name}
+                                      </strong>
+                                      .
+                                    </>
+                                  }
+                                  action={
+                                    <AppCopyButton
+                                      text={snippet}
+                                      label={copiedTrackerSnippet ? 'Copied' : 'Copy snippet'}
+                                      copiedLabel="Copied"
+                                      size="sm"
+                                      ariaLabel="Copy tracker snippet"
+                                      onCopySuccess={() => {
+                                        setCopiedTrackerSnippet(true);
+                                        scheduleTimeout(() => setCopiedTrackerSnippet(false), 1500);
+                                      }}
+                                    />
+                                  }
                                 >
-                                  {prodActionText}
-                                </button>
-                              </>
-                            )}
-                          </div>
+                                  <pre className="ww-code-block" style={{ margin: 0 }}>
+                                    <code>{snippet}</code>
+                                  </pre>
+                                </AppSection>
+                              );
+                            })()}
+                        </>
+                      ) : sitesQuery.isPending ? (
+                        <div style={{ fontSize: 13, color: 'oklch(48% 0.01 260)' }}>
+                          Loading products...
                         </div>
-                      );
-                    })}
-
-                    {selectedItem.slug === 'bing' && (
-                      <div
-                        style={{
-                          display: 'flex',
-                          flexDirection: 'column',
-                          gap: 10,
-                          padding: '12px 0 8px',
-                          borderTop: '1px solid oklch(93.5% 0.002 260)',
-                        }}
-                      >
-                        {activeBingConnections.length > 1 && (
-                          <div
-                            style={{
-                              display: 'flex',
-                              alignItems: 'center',
-                              justifyContent: 'space-between',
-                              gap: 10,
-                            }}
-                          >
-                            <span style={{ fontSize: 12, color: 'oklch(48% 0.01 260)' }}>
-                              Active Bing credential for{' '}
-                              <strong style={{ color: 'oklch(18% 0.01 260)' }}>
-                                {site?.domain || site?.name}
-                              </strong>
-                            </span>
-                            <GrokSelect
-                              ariaLabel="Select Bing credential"
-                              align="right"
-                              value={activeBingConn?.connection_uid ?? ''}
-                              options={activeBingConnections.map((conn, i) => ({
-                                value: conn.connection_uid,
-                                label: `${conn.auth_mode === 'api_token' ? 'API Key' : 'OAuth'} #${i + 1}`,
-                                meta: conn.connection_uid.slice(0, 12),
-                              }))}
-                              onChange={(nextUid) => setSelectedBingConnectionUid(nextUid)}
-                            />
-                          </div>
-                        )}
-                        <div
-                          style={{
-                            display: 'flex',
-                            alignItems: 'center',
-                            justifyContent: 'space-between',
-                            gap: 10,
-                            flexWrap: 'wrap',
-                          }}
-                        >
-                          <div style={{ fontSize: 12, color: 'oklch(48% 0.01 260)' }}>
-                            Or connect with a non-expiring{' '}
-                            <strong style={{ color: 'oklch(18% 0.01 260)' }}>
-                              Bing Webmaster API Key
-                            </strong>{' '}
-                            (auto-binds all verified workspace domains)
-                          </div>
-                          <button
-                            type="button"
-                            onClick={() =>
-                              openConnectorPopup(
-                                'https://www.bing.com/webmasters/home',
-                                'arcops-bing-key',
-                              )
-                            }
-                            style={{
-                              display: 'inline-flex',
-                              alignItems: 'center',
-                              gap: 5,
-                              height: 26,
-                              padding: '0 10px',
-                              borderRadius: 999,
-                              border: '1px solid oklch(88% 0.004 260)',
-                              background: '#fff',
-                              color: 'oklch(20% 0.01 260)',
-                              font: 'inherit',
-                              fontSize: 11.5,
-                              fontWeight: 560,
-                              cursor: 'pointer',
-                            }}
-                          >
-                            <span>Open Bing Webmaster Tools</span>
-                            <ArrowSquareOutIcon size={12} />
-                          </button>
+                      ) : (
+                        <div style={{ fontSize: 13, color: 'oklch(48% 0.01 260)' }}>
+                          Create a product first in Products to configure {selectedItem.label}.
                         </div>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                          <input
-                            type="password"
-                            value={bingApiKeyInput}
-                            onChange={(e) => setBingApiKeyInput(e.target.value)}
-                            placeholder="Paste Bing Webmaster API Key (Settings -> API Access -> API Key)"
-                            className="arcops-omb-inline-input"
-                            style={{ flex: 1 }}
-                          />
-                          <button
-                            type="button"
-                            className="arcops-omb-tile-btn is-dark"
-                            disabled={saveBingApiKey.isPending || !bingApiKeyInput.trim()}
-                            onClick={() => saveBingApiKey.mutate(bingApiKeyInput.trim())}
-                          >
-                            {bingApiKeySaved
-                              ? 'Connected'
-                              : saveBingApiKey.isPending
-                                ? 'Connecting…'
-                                : 'Save API Key'}
-                          </button>
-                        </div>
-                      </div>
-                    )}
-
-                    {selectedItem.slug === 'yandex' && (
-                      <div
-                        style={{
-                          display: 'flex',
-                          flexDirection: 'column',
-                          gap: 10,
-                          padding: '12px 0 8px',
-                          borderTop: '1px solid oklch(93.5% 0.002 260)',
-                        }}
-                      >
-                        {activeYandexConnections.length > 1 && (
-                          <div
-                            style={{
-                              display: 'flex',
-                              alignItems: 'center',
-                              justifyContent: 'space-between',
-                              gap: 10,
-                            }}
-                          >
-                            <span style={{ fontSize: 12, color: 'oklch(48% 0.01 260)' }}>
-                              Active Yandex credential for{' '}
-                              <strong style={{ color: 'oklch(18% 0.01 260)' }}>
-                                {site?.domain || site?.name}
-                              </strong>
-                            </span>
-                            <GrokSelect
-                              ariaLabel="Select Yandex token"
-                              align="right"
-                              value={activeYandexConn?.connection_uid ?? ''}
-                              options={activeYandexConnections.map((conn, i) => ({
-                                value: conn.connection_uid,
-                                label: `OAuth Token #${i + 1}`,
-                                meta: conn.connection_uid.slice(0, 12),
-                              }))}
-                              onChange={(nextUid) => setSelectedYandexConnectionUid(nextUid)}
-                            />
-                          </div>
-                        )}
-                        <div
-                          style={{
-                            display: 'flex',
-                            alignItems: 'center',
-                            justifyContent: 'space-between',
-                            gap: 10,
-                            flexWrap: 'wrap',
-                          }}
-                        >
-                          <div style={{ fontSize: 12, color: 'oklch(48% 0.01 260)' }}>
-                            Connect with a{' '}
-                            <strong style={{ color: 'oklch(18% 0.01 260)' }}>
-                              Yandex OAuth Token
-                            </strong>{' '}
-                            (scopes: <code>webmaster:hostinfo</code> + <code>webmaster:verify</code>{' '}
-                            — auto-binds verified domains)
-                          </div>
-                          <button
-                            type="button"
-                            onClick={() =>
-                              openConnectorPopup('https://oauth.yandex.com/', 'arcops-yandex-oauth')
-                            }
-                            style={{
-                              display: 'inline-flex',
-                              alignItems: 'center',
-                              gap: 5,
-                              height: 26,
-                              padding: '0 10px',
-                              borderRadius: 999,
-                              border: '1px solid oklch(88% 0.004 260)',
-                              background: '#fff',
-                              color: 'oklch(20% 0.01 260)',
-                              font: 'inherit',
-                              fontSize: 11.5,
-                              fontWeight: 560,
-                              cursor: 'pointer',
-                            }}
-                          >
-                            <span>Open Yandex OAuth</span>
-                            <ArrowSquareOutIcon size={12} />
-                          </button>
-                        </div>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                          <input
-                            id="arcops-yandex-token-input"
-                            type="password"
-                            value={yandexTokenInput}
-                            onChange={(e) => setYandexTokenInput(e.target.value)}
-                            placeholder="Paste Yandex Webmaster OAuth Token"
-                            className="arcops-omb-inline-input"
-                            style={{ flex: 1 }}
-                          />
-                          <button
-                            type="button"
-                            className="arcops-omb-tile-btn is-dark"
-                            disabled={saveYandexToken.isPending || !yandexTokenInput.trim()}
-                            onClick={() => saveYandexToken.mutate(yandexTokenInput.trim())}
-                          >
-                            {yandexTokenSaved
-                              ? 'Connected'
-                              : saveYandexToken.isPending
-                                ? 'Connecting…'
-                                : 'Save Token'}
-                          </button>
-                        </div>
-                      </div>
-                    )}
-
-                    {selectedItem.slug === 'stripe' && (
-                      <div
-                        style={{
-                          display: 'flex',
-                          flexDirection: 'column',
-                          gap: 10,
-                          padding: '12px 0 8px',
-                          borderTop: '1px solid oklch(93.5% 0.002 260)',
-                        }}
-                      >
-                        <div
-                          style={{
-                            display: 'flex',
-                            alignItems: 'center',
-                            justifyContent: 'space-between',
-                            gap: 10,
-                            flexWrap: 'wrap',
-                          }}
-                        >
-                          <div style={{ fontSize: 12, color: 'oklch(48% 0.01 260)' }}>
-                            Restricted API key for{' '}
-                            <strong style={{ color: 'oklch(18% 0.01 260)' }}>
-                              {site?.domain || site?.name}
-                            </strong>{' '}
-                            (webhooks are configured automatically)
-                          </div>
-                          <button
-                            type="button"
-                            onClick={() =>
-                              openConnectorPopup(STRIPE_PREFILLED_KEY_URL, 'arcops-stripe-key')
-                            }
-                            style={{
-                              display: 'inline-flex',
-                              alignItems: 'center',
-                              gap: 5,
-                              height: 26,
-                              padding: '0 10px',
-                              borderRadius: 999,
-                              border: '1px solid oklch(88% 0.004 260)',
-                              background: '#fff',
-                              color: 'oklch(20% 0.01 260)',
-                              font: 'inherit',
-                              fontSize: 11.5,
-                              fontWeight: 560,
-                              cursor: 'pointer',
-                            }}
-                          >
-                            <span>Create prefilled key in Stripe</span>
-                            <ArrowSquareOutIcon size={12} />
-                          </button>
-                        </div>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                          <input
-                            type="password"
-                            value={stripeSecretInput}
-                            onChange={(e) => setStripeSecretInput(e.target.value)}
-                            placeholder={`Paste Restricted Key for ${site?.domain ?? 'product'} (rk_live_…)`}
-                            className="arcops-omb-inline-input"
-                            style={{ flex: 1 }}
-                          />
-                          <button
-                            type="button"
-                            className="arcops-omb-tile-btn is-dark"
-                            disabled={saveStripeKeys.isPending || !stripeSecretInput.trim()}
-                            onClick={() => saveStripeKeys.mutate(resolvedSiteId)}
-                          >
-                            {stripeSaved
-                              ? 'Connected'
-                              : saveStripeKeys.isPending
-                                ? 'Connecting…'
-                                : 'Connect Stripe'}
-                          </button>
-                        </div>
-                      </div>
-                    )}
-
-                    {selectedItem.slug === 'custom_payments' && (
-                      <div
-                        style={{
-                          display: 'flex',
-                          flexDirection: 'column',
-                          gap: 10,
-                          padding: '12px 0 8px',
-                          borderTop: '1px solid oklch(93.5% 0.002 260)',
-                        }}
-                      >
-                        <div style={{ fontSize: 12, color: 'oklch(48% 0.01 260)' }}>
-                          Webhook &amp; server-side payment ingestion for{' '}
-                          <strong style={{ color: 'oklch(18% 0.01 260)' }}>
-                            {site?.domain || site?.name}
-                          </strong>{' '}
-                          (OxaPay, Waffo, MoR, or custom backend)
-                        </div>
-                        <div
-                          style={{
-                            display: 'flex',
-                            alignItems: 'center',
-                            justifyContent: 'space-between',
-                            gap: 8,
-                            padding: '8px 12px',
-                            borderRadius: 10,
-                            background: 'oklch(94.8% 0.002 260)',
-                          }}
-                        >
-                          <code
-                            style={{
-                              fontSize: 11.5,
-                              color: 'oklch(24% 0.01 260)',
-                              overflow: 'hidden',
-                              textOverflow: 'ellipsis',
-                              whiteSpace: 'nowrap',
-                            }}
-                          >
-                            {sitePaymentsQuery.data?.payments?.webhook_url ??
-                              `${typeof window !== 'undefined' ? window.location.origin : 'https://arcops.cc'}/api/payments/webhook/${resolvedSiteId}`}
-                          </code>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              const url =
-                                sitePaymentsQuery.data?.payments?.webhook_url ??
-                                `${typeof window !== 'undefined' ? window.location.origin : 'https://arcops.cc'}/api/payments/webhook/${resolvedSiteId}`;
-                              void navigator.clipboard?.writeText(url);
-                              setCopiedPaymentWebhook(true);
-                              window.setTimeout(() => setCopiedPaymentWebhook(false), 1500);
-                            }}
-                            style={{
-                              height: 24,
-                              padding: '0 10px',
-                              borderRadius: 999,
-                              border: 0,
-                              background: '#fff',
-                              color: 'oklch(18% 0.01 260)',
-                              font: 'inherit',
-                              fontSize: 11.5,
-                              fontWeight: 560,
-                              cursor: 'pointer',
-                              flex: 'none',
-                            }}
-                          >
-                            {copiedPaymentWebhook ? 'Copied' : 'Copy URL'}
-                          </button>
-                        </div>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                          <input
-                            type="password"
-                            value={customPaymentSecretInput}
-                            onChange={(e) => setCustomPaymentSecretInput(e.target.value)}
-                            placeholder="Optional: paste OxaPay Merchant Key, or leave blank to mint secret"
-                            className="arcops-omb-inline-input"
-                            style={{ flex: 1 }}
-                          />
-                          <button
-                            type="button"
-                            className="arcops-omb-tile-btn is-dark"
-                            disabled={provisionPaymentSecret.isPending}
-                            onClick={() =>
-                              provisionPaymentSecret.mutate({
-                                targetSiteId: resolvedSiteId,
-                                customSecret: customPaymentSecretInput.trim() || undefined,
-                              })
-                            }
-                          >
-                            {provisionPaymentSecret.isPending
-                              ? 'Saving…'
-                              : sitePaymentsQuery.data?.payments?.connected
-                                ? 'Rotate Secret'
-                                : 'Enable Webhook'}
-                          </button>
-                        </div>
-                        {mintedPaymentSecret && (
-                          <div
-                            style={{
-                              display: 'flex',
-                              alignItems: 'center',
-                              justifyContent: 'space-between',
-                              gap: 8,
-                              padding: '8px 12px',
-                              borderRadius: 10,
-                              background: 'oklch(95% 0.03 150)',
-                              fontSize: 12,
-                              color: 'oklch(28% 0.08 150)',
-                            }}
-                          >
-                            <span
-                              style={{
-                                overflow: 'hidden',
-                                textOverflow: 'ellipsis',
-                                whiteSpace: 'nowrap',
-                              }}
-                            >
-                              Secret: <code>{mintedPaymentSecret}</code>
-                            </span>
-                            <button
-                              type="button"
-                              onClick={() => {
-                                const origin =
-                                  typeof window !== 'undefined'
-                                    ? window.location.origin
-                                    : 'https://arcops.cc';
-                                const snippet = `await fetch("${sitePaymentsQuery.data?.payments?.webhook_url ?? `${origin}/api/payments/webhook/${resolvedSiteId}`}", {\n  method: "POST",\n  headers: { "Content-Type": "application/json", "Authorization": "Bearer ${mintedPaymentSecret}" },\n  body: JSON.stringify({ provider: "oxapay", kind: "charge", external_charge_id: orderId, amount_cents: amountUsdCents, currency: "USD", product_type: "topup", occurred_at: new Date().toISOString(), customer: { user_id: userId, email: userEmail } })\n});`;
-                                void navigator.clipboard?.writeText(snippet);
-                                setCopiedPaymentSnippet(true);
-                                window.setTimeout(() => setCopiedPaymentSnippet(false), 1500);
-                              }}
-                              style={{
-                                height: 24,
-                                padding: '0 10px',
-                                borderRadius: 999,
-                                border: 0,
-                                background: '#fff',
-                                color: 'oklch(20% 0.01 260)',
-                                font: 'inherit',
-                                fontSize: 11.5,
-                                fontWeight: 560,
-                                cursor: 'pointer',
-                                flex: 'none',
-                              }}
-                            >
-                              {copiedPaymentSnippet ? 'Copied snippet' : 'Copy ingest snippet'}
-                            </button>
-                          </div>
-                        )}
-                      </div>
-                    )}
-
-                    {selectedItem.slug === 'telegram' && (
-                      <div
-                        style={{
-                          display: 'flex',
-                          flexDirection: 'column',
-                          gap: 10,
-                          padding: '12px 0 8px',
-                          borderTop:
-                            allSites.length > 0 ? '1px solid oklch(93.5% 0.002 260)' : 'none',
-                        }}
-                      >
-                        {resolvedSiteId > 0 ? (
-                          <>
-                            <div style={{ fontSize: 12, color: 'oklch(48% 0.01 260)' }}>
-                              Telegram Support Bot configuration for{' '}
-                              <strong style={{ color: 'oklch(18% 0.01 260)' }}>
-                                {site?.domain || site?.name}
-                              </strong>
-                            </div>
-                            <TelegramSettings
-                              key={resolvedSiteId}
-                              workspaceId={workspaceId}
-                              siteId={resolvedSiteId}
-                              siteDomain={site?.domain}
-                            />
-                          </>
-                        ) : (
-                          <div style={{ fontSize: 13, color: 'oklch(48% 0.01 260)' }}>
-                            Create a product first in Products to attach a Telegram Support Bot.
-                          </div>
-                        )}
-                      </div>
-                    )}
-
-                    {selectedItem.slug !== 'stripe' &&
-                      selectedItem.slug !== 'custom_payments' &&
-                      selectedItem.slug !== 'telegram' &&
-                      selectedItem.slug !== 'x' && (
-                        <button
-                          type="button"
-                          onClick={() => triggerPrimaryConnect(selectedItem)}
-                          style={{
-                            display: 'flex',
-                            alignItems: 'center',
-                            gap: 6,
-                            padding: '11px 0',
-                            border: 0,
-                            borderTop: '1px solid oklch(93.5% 0.002 260)',
-                            background: 'transparent',
-                            color: 'oklch(46% 0.01 260)',
-                            font: 'inherit',
-                            fontSize: 13,
-                            fontWeight: 520,
-                            cursor: 'pointer',
-                            textAlign: 'left',
-                          }}
-                        >
-                          <PlusIcon size={14} />
-                          <span>
-                            {selectedItem.slug === 'github'
-                              ? 'Install or authorize repositories on GitHub'
-                              : 'Add Another Account'}
-                          </span>
-                        </button>
                       )}
-                  </div>
-                </div>
-              )}
-
-              {/* Section 2: Apps 1 (1:1 with Screenshots 3 & 4) */}
-              <div>
-                <div
-                  style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: 6,
-                    fontSize: 12.5,
-                    fontWeight: 580,
-                    color: 'oklch(24% 0.01 260)',
-                    marginBottom: 8,
-                    paddingLeft: 4,
-                  }}
-                >
-                  <span>Apps</span>
-                  <span style={{ color: 'oklch(56% 0.01 260)', fontWeight: 500 }}>1</span>
-                </div>
-                <div
-                  style={{
-                    borderRadius: 16,
-                    background: 'oklch(96.8% 0.002 260)',
-                    padding: '12px 16px',
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: 12,
-                  }}
-                >
-                  <PlugsIcon size={17} style={{ color: 'oklch(48% 0.01 260)', flex: 'none' }} />
-                  <div>
-                    <div
-                      style={{
-                        fontSize: 13.5,
-                        fontWeight: 580,
-                        color: 'oklch(18% 0.01 260)',
-                        lineHeight: 1.3,
-                      }}
-                    >
-                      {selectedItem.connectorName}
                     </div>
-                    <div style={{ fontSize: 12, color: 'oklch(52% 0.01 260)' }}>Connector</div>
                   </div>
                 </div>
+              );
+            })()
+          ) : (
+            /* ─── View 2: Workspace-level & Built-in Single-App Detail Page ─── */
+            <div
+              style={{
+                display: 'flex',
+                flexDirection: 'column',
+                height: '100%',
+                minHeight: 0,
+                overflow: 'hidden',
+              }}
+            >
+              {/* Top Navigation Bar: [ < ] on left, [ ✕ ] on right */}
+              <div
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  padding: '14px 20px 10px',
+                  flex: 'none',
+                }}
+              >
+                <button
+                  type="button"
+                  className="arcops-omb-icon-btn"
+                  onClick={() => selectConnectorSlug(null)}
+                  aria-label="Back to Connect Apps"
+                  title="Back"
+                >
+                  <CaretLeftIcon size={18} />
+                </button>
+                <button
+                  type="button"
+                  className="arcops-omb-icon-btn"
+                  onClick={onClose}
+                  aria-label="Close Connect Apps"
+                  title="Close"
+                >
+                  <XIcon size={18} />
+                </button>
               </div>
 
-              {/* Section 3: Skills (1:1 with Screenshots 3 & 4) */}
-              <div>
+              {/* Scrollable Detail Content */}
+              <div
+                style={{
+                  flex: 1,
+                  overflowY: 'auto',
+                  padding: '8px 24px 32px',
+                }}
+              >
                 <div
+                  className="omb-app-single-col"
                   style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: 6,
-                    fontSize: 12.5,
-                    fontWeight: 580,
-                    color: 'oklch(24% 0.01 260)',
-                    marginBottom: 8,
-                    paddingLeft: 4,
-                  }}
-                >
-                  <span>Skills</span>
-                  <span style={{ color: 'oklch(56% 0.01 260)', fontWeight: 500 }}>
-                    {selectedItem.skills.length}
-                  </span>
-                </div>
-                <div
-                  style={{
-                    borderRadius: 16,
-                    background: 'oklch(96.8% 0.002 260)',
-                    padding: '4px 16px',
                     display: 'flex',
                     flexDirection: 'column',
+                    gap: 22,
                   }}
                 >
-                  {selectedItem.skills.map((skill, idx) => (
-                    <div
-                      key={skill.slug}
-                      style={{
-                        display: 'flex',
-                        alignItems: 'flex-start',
-                        gap: 12,
-                        padding: '12px 0',
-                        borderTop: idx > 0 ? '1px solid oklch(92.5% 0.002 260)' : 'none',
-                      }}
-                    >
-                      <CubeIcon
-                        size={16}
-                        style={{ color: 'oklch(48% 0.01 260)', marginTop: 2, flex: 'none' }}
+                  {/* App Hero Header */}
+                  <div
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      gap: 16,
+                      flexWrap: 'wrap',
+                    }}
+                  >
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 14, minWidth: 0 }}>
+                      <img
+                        src={appCatalogIconSrc(selectedItem)}
+                        alt=""
+                        style={{ width: 34, height: 34, objectFit: 'contain', flex: 'none' }}
                       />
-                      <div style={{ minWidth: 0, flex: 1 }}>
+                      <div style={{ minWidth: 0 }}>
+                        <h2
+                          id="omb-plugins-title"
+                          style={{
+                            margin: 0,
+                            fontSize: 20,
+                            fontWeight: 620,
+                            color: 'oklch(15% 0.01 260)',
+                            letterSpacing: '-0.01em',
+                          }}
+                        >
+                          {selectedItem.label}
+                        </h2>
+                        <a
+                          href={selectedItem.sourceUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          style={{
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            gap: 4,
+                            marginTop: 2,
+                            fontSize: 13,
+                            color: 'oklch(52% 0.01 260)',
+                            textDecoration: 'none',
+                          }}
+                        >
+                          <span>View Source</span>
+                          <ArrowSquareOutIcon size={13} />
+                        </a>
+                      </div>
+                    </div>
+
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 10, flex: 'none' }}>
+                      <AppActionButton
+                        variant="ghost"
+                        size="md"
+                        onClick={() => {
+                          const shareUrl =
+                            typeof window !== 'undefined'
+                              ? `${window.location.origin}${window.location.pathname}${window.location.search}#connect=${selectedItem.slug}`
+                              : selectedItem.sourceUrl;
+                          void navigator.clipboard
+                            ?.writeText(shareUrl)
+                            .then(() => {
+                              setCopiedShare(true);
+                              scheduleTimeout(() => setCopiedShare(false), 1500);
+                            })
+                            .catch(() => {
+                              setCopiedShare(false);
+                            });
+                        }}
+                      >
+                        <LinkSimpleIcon size={15} aria-hidden="true" />
+                        <span>{copiedShare ? 'Copied' : 'Share'}</span>
+                      </AppActionButton>
+                    </div>
+                  </div>
+
+                  {/* Full Description */}
+                  <p
+                    style={{
+                      margin: 0,
+                      fontSize: 14,
+                      lineHeight: 1.55,
+                      color: 'oklch(44% 0.01 260)',
+                    }}
+                  >
+                    {selectedItem.longDescription}
+                  </p>
+
+                  {actionError && <AppBanner tone="error">{actionError}</AppBanner>}
+
+                  {/* Notification Channels & Signal Preferences (Lark / Slack / Webhook) */}
+                  {selectedItem.category === 'notifications' && (
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
+                      {(() => {
+                        const transport = selectedItem.slug as EventDestinationTransport;
+                        const existingEndpoints = allNotificationEndpoints.filter(
+                          (e) => e.transport === transport,
+                        );
+                        const defaultChannelName =
+                          transport === 'lark'
+                            ? 'Founder Feishu'
+                            : transport === 'slack'
+                              ? '#cha-ching Slack'
+                              : 'Operations Webhook';
+                        const urlPlaceholder =
+                          transport === 'lark'
+                            ? 'https://open.feishu.cn/open-apis/bot/v2/hook/...'
+                            : transport === 'slack'
+                              ? 'https://hooks.slack.com/services/...'
+                              : 'https://example.com/webhooks/arcops';
+
+                        return (
+                          <>
+                            {existingEndpoints.length > 0 && (
+                              <AppSection title="Connected Channels">
+                                <div style={{ display: 'flex', flexDirection: 'column' }}>
+                                  {existingEndpoints.map((ep, idx) => {
+                                    const scopeLabel =
+                                      ep.site_filter == null
+                                        ? 'All products'
+                                        : ep.site_filter
+                                            .map(
+                                              (sid) =>
+                                                allSites.find((s) => s.id === sid)?.domain ||
+                                                `#${sid}`,
+                                            )
+                                            .join(', ');
+                                    const activeGroupSummaries = NOTIFICATION_SIGNAL_GROUPS.map(
+                                      (g) => {
+                                        if (ep.enabled_events.includes('*')) {
+                                          return g.label;
+                                        }
+                                        const matchedCount = g.events.filter((ev) =>
+                                          ep.enabled_events.includes(ev),
+                                        ).length;
+                                        if (matchedCount === 0) return null;
+                                        if (matchedCount < g.events.length) {
+                                          return `${g.label} (${matchedCount}/${g.events.length})`;
+                                        }
+                                        return g.label;
+                                      },
+                                    ).filter((v): v is string => v !== null);
+                                    const isTesting =
+                                      testNotificationDestination.isPending &&
+                                      testNotificationDestination.variables === ep.id;
+                                    const isTogglingStatus =
+                                      toggleNotificationDestinationStatus.isPending &&
+                                      toggleNotificationDestinationStatus.variables?.endpointId ===
+                                        ep.id;
+                                    const isTested = testedEndpointId === ep.id;
+                                    const isActive = ep.status === 'active';
+                                    const statusText =
+                                      ep.status === 'auto_disabled'
+                                        ? 'Auto-disabled'
+                                        : ep.status === 'disabled'
+                                          ? 'Disabled'
+                                          : 'Active';
+
+                                    return (
+                                      <div
+                                        key={ep.id}
+                                        style={{
+                                          display: 'flex',
+                                          alignItems: 'center',
+                                          justifyContent: 'space-between',
+                                          gap: 12,
+                                          padding: '12px 0',
+                                          borderTop:
+                                            idx > 0 ? '1px solid oklch(93.5% 0.002 260)' : 'none',
+                                          flexWrap: 'wrap',
+                                        }}
+                                      >
+                                        <div style={{ minWidth: 0, flex: '1 1 220px' }}>
+                                          <div
+                                            style={{
+                                              display: 'flex',
+                                              alignItems: 'center',
+                                              gap: 8,
+                                              fontSize: 13.5,
+                                              fontWeight: 600,
+                                              color: 'oklch(18% 0.01 260)',
+                                              flexWrap: 'wrap',
+                                            }}
+                                          >
+                                            <span>{ep.name}</span>
+                                            <span
+                                              className={`omb-support-status-pill${
+                                                isActive
+                                                  ? ' is-active'
+                                                  : ep.status === 'auto_disabled'
+                                                    ? ' is-error'
+                                                    : ''
+                                              }`}
+                                              style={{ fontSize: 11, padding: '2px 8px' }}
+                                            >
+                                              {statusText}
+                                            </span>
+                                            {ep.consecutive_failures > 0 && (
+                                              <span
+                                                style={{
+                                                  fontSize: 11.5,
+                                                  fontWeight: 560,
+                                                  color: 'oklch(50% 0.18 25)',
+                                                }}
+                                              >
+                                                {ep.consecutive_failures} failed
+                                              </span>
+                                            )}
+                                            {ep.url_host && (
+                                              <span
+                                                style={{
+                                                  fontSize: 12,
+                                                  fontWeight: 500,
+                                                  color: 'oklch(54% 0.01 260)',
+                                                }}
+                                              >
+                                                {ep.url_host}
+                                              </span>
+                                            )}
+                                          </div>
+                                          <div
+                                            style={{
+                                              fontSize: 12,
+                                              color: 'oklch(50% 0.01 260)',
+                                              marginTop: 2,
+                                            }}
+                                          >
+                                            {scopeLabel} ·{' '}
+                                            {activeGroupSummaries.length > 0
+                                              ? activeGroupSummaries.join(', ')
+                                              : `${ep.enabled_events.length} events`}
+                                          </div>
+                                        </div>
+                                        <div
+                                          style={{
+                                            display: 'flex',
+                                            alignItems: 'center',
+                                            gap: 8,
+                                            flex: 'none',
+                                            flexWrap: 'wrap',
+                                          }}
+                                        >
+                                          {confirmDeleteEndpointId === ep.id ? (
+                                            <>
+                                              <AppActionButton
+                                                variant="secondary"
+                                                size="sm"
+                                                disabled={deleteNotificationDestination.isPending}
+                                                onClick={() => setConfirmDeleteEndpointId(null)}
+                                              >
+                                                Cancel
+                                              </AppActionButton>
+                                              <AppActionButton
+                                                variant="danger"
+                                                size="sm"
+                                                disabled={deleteNotificationDestination.isPending}
+                                                onClick={() =>
+                                                  deleteNotificationDestination.mutate(ep.id)
+                                                }
+                                              >
+                                                {deleteNotificationDestination.isPending
+                                                  ? 'Removing...'
+                                                  : 'Confirm remove'}
+                                              </AppActionButton>
+                                            </>
+                                          ) : (
+                                            <>
+                                              <AppActionButton
+                                                variant="secondary"
+                                                size="sm"
+                                                disabled={isTogglingStatus}
+                                                onClick={() =>
+                                                  toggleNotificationDestinationStatus.mutate({
+                                                    endpointId: ep.id,
+                                                    status: isActive ? 'disabled' : 'active',
+                                                  })
+                                                }
+                                              >
+                                                {isTogglingStatus
+                                                  ? 'Saving...'
+                                                  : isActive
+                                                    ? 'Disable'
+                                                    : 'Re-enable'}
+                                              </AppActionButton>
+                                              <AppActionButton
+                                                variant="secondary"
+                                                size="sm"
+                                                disabled={!isActive || isTesting}
+                                                title={
+                                                  !isActive
+                                                    ? 'Re-enable this channel before sending a test.'
+                                                    : undefined
+                                                }
+                                                onClick={() =>
+                                                  testNotificationDestination.mutate(ep.id)
+                                                }
+                                              >
+                                                {isTested
+                                                  ? 'Sent'
+                                                  : isTesting
+                                                    ? 'Sending...'
+                                                    : 'Send test'}
+                                              </AppActionButton>
+                                              <AppActionButton
+                                                variant="ghost"
+                                                size="sm"
+                                                disabled={deleteNotificationDestination.isPending}
+                                                onClick={() => setConfirmDeleteEndpointId(ep.id)}
+                                                aria-label={`Remove ${ep.name}`}
+                                                title="Remove channel"
+                                              >
+                                                <TrashIcon size={13.5} aria-hidden="true" />
+                                              </AppActionButton>
+                                            </>
+                                          )}
+                                        </div>
+                                      </div>
+                                    );
+                                  })}
+                                </div>
+                              </AppSection>
+                            )}
+
+                            <AppSection
+                              title={
+                                existingEndpoints.length > 0
+                                  ? `Add Another ${selectedItem.label} Channel`
+                                  : `Connect ${selectedItem.label}`
+                              }
+                            >
+                              <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+                                <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                                  <input
+                                    type="text"
+                                    aria-label={`${selectedItem.label} channel name`}
+                                    value={notifNameInput}
+                                    onChange={(e) => setNotifNameInput(e.target.value)}
+                                    placeholder={`Channel name (e.g. ${defaultChannelName})`}
+                                    className="arcops-omb-inline-input"
+                                    style={{ flex: '1 1 200px' }}
+                                  />
+                                  <GrokSelect
+                                    ariaLabel="Notification product scope"
+                                    align="right"
+                                    value={notifScope}
+                                    options={[
+                                      {
+                                        value: 'all',
+                                        label: 'All products in workspace',
+                                      },
+                                      ...allSites.map((s) => ({
+                                        value: String(s.id),
+                                        label: `Only ${s.domain || s.name}`,
+                                      })),
+                                    ]}
+                                    onChange={(val) => setNotifScope(val || 'all')}
+                                  />
+                                </div>
+
+                                <input
+                                  type="url"
+                                  aria-label={`${selectedItem.label} webhook URL`}
+                                  value={notifUrlInput}
+                                  onChange={(e) => setNotifUrlInput(e.target.value)}
+                                  placeholder={urlPlaceholder}
+                                  className="arcops-omb-inline-input"
+                                />
+
+                                {transport === 'lark' && (
+                                  <input
+                                    type="password"
+                                    aria-label="Lark custom bot signing secret"
+                                    value={notifSecretInput}
+                                    onChange={(e) => setNotifSecretInput(e.target.value)}
+                                    placeholder="Optional: Feishu custom bot signing secret"
+                                    className="arcops-omb-inline-input"
+                                  />
+                                )}
+
+                                <div
+                                  style={{
+                                    display: 'flex',
+                                    flexDirection: 'column',
+                                    gap: 8,
+                                    paddingTop: 4,
+                                  }}
+                                >
+                                  <div
+                                    style={{
+                                      fontSize: 12,
+                                      fontWeight: 560,
+                                      color: 'oklch(44% 0.01 260)',
+                                    }}
+                                  >
+                                    Signals to receive
+                                  </div>
+                                  <div
+                                    style={{
+                                      display: 'grid',
+                                      gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))',
+                                      gap: 8,
+                                    }}
+                                  >
+                                    {NOTIFICATION_SIGNAL_GROUPS.map((group) => {
+                                      const checked = notifGroups.includes(group.key);
+                                      return (
+                                        <div
+                                          key={group.key}
+                                          style={{
+                                            borderRadius: 8,
+                                            background: checked
+                                              ? 'var(--surface)'
+                                              : 'oklch(95.2% 0.002 260)',
+                                            border: checked
+                                              ? '1px solid oklch(86% 0.004 260)'
+                                              : '1px solid transparent',
+                                            padding: '2px 10px',
+                                          }}
+                                        >
+                                          <AppSwitchRow
+                                            label={
+                                              <span
+                                                style={{
+                                                  display: 'inline-flex',
+                                                  alignItems: 'center',
+                                                  gap: 6,
+                                                }}
+                                              >
+                                                {renderNotificationGroupIcon(group.key)}
+                                                <span>{group.label}</span>
+                                              </span>
+                                            }
+                                            description={group.description}
+                                            checked={checked}
+                                            onChange={(nextChecked) => {
+                                              setNotifGroups((prev) => {
+                                                if (nextChecked) {
+                                                  return prev.includes(group.key)
+                                                    ? prev
+                                                    : [...prev, group.key];
+                                                }
+                                                return prev.filter((k) => k !== group.key);
+                                              });
+                                            }}
+                                          />
+                                        </div>
+                                      );
+                                    })}
+                                  </div>
+                                </div>
+
+                                <div
+                                  style={{
+                                    display: 'flex',
+                                    justifyContent: 'flex-end',
+                                    paddingTop: 4,
+                                  }}
+                                >
+                                  <AppActionButton
+                                    variant="primary"
+                                    size="md"
+                                    disabled={
+                                      createNotificationDestination.isPending ||
+                                      !notifUrlInput.trim() ||
+                                      notifGroups.length === 0
+                                    }
+                                    onClick={() => {
+                                      const enabledEvents = Array.from(
+                                        new Set(
+                                          NOTIFICATION_SIGNAL_GROUPS.filter((g) =>
+                                            notifGroups.includes(g.key),
+                                          ).flatMap((g) => g.events),
+                                        ),
+                                      );
+                                      const scopedSiteId =
+                                        notifScope !== 'all' ? Number(notifScope) : NaN;
+                                      createNotificationDestination.mutate({
+                                        transport,
+                                        name: notifNameInput.trim() || defaultChannelName,
+                                        url: notifUrlInput.trim(),
+                                        secret: notifSecretInput.trim() || undefined,
+                                        enabledEvents,
+                                        siteFilter:
+                                          Number.isInteger(scopedSiteId) && scopedSiteId > 0
+                                            ? [scopedSiteId]
+                                            : null,
+                                      });
+                                    }}
+                                  >
+                                    {createNotificationDestination.isPending
+                                      ? 'Connecting...'
+                                      : `Connect ${selectedItem.label}`}
+                                  </AppActionButton>
+                                </div>
+
+                                {mintedWebhookSecret && (
+                                  <AppBanner tone="success">
+                                    <div
+                                      style={{
+                                        display: 'flex',
+                                        alignItems: 'center',
+                                        justifyContent: 'space-between',
+                                        gap: 8,
+                                        flexWrap: 'wrap',
+                                      }}
+                                    >
+                                      <span
+                                        style={{
+                                          overflow: 'hidden',
+                                          textOverflow: 'ellipsis',
+                                          whiteSpace: 'nowrap',
+                                        }}
+                                      >
+                                        Signing secret (shown once):{' '}
+                                        <code>{mintedWebhookSecret}</code>
+                                      </span>
+                                      <AppCopyButton
+                                        text={mintedWebhookSecret}
+                                        label="Copy secret"
+                                        copiedLabel="Copied"
+                                        size="sm"
+                                        ariaLabel="Copy webhook signing secret"
+                                      />
+                                    </div>
+                                  </AppBanner>
+                                )}
+                              </div>
+                            </AppSection>
+                          </>
+                        );
+                      })()}
+                    </div>
+                  )}
+
+                  {/* Section 2: Apps 1 */}
+                  <AppSection title="Apps (1)">
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+                      <PlugsIcon
+                        size={17}
+                        style={{ color: 'oklch(48% 0.01 260)', flex: 'none' }}
+                        aria-hidden="true"
+                      />
+                      <div>
                         <div
                           style={{
                             fontSize: 13.5,
                             fontWeight: 580,
                             color: 'oklch(18% 0.01 260)',
-                            lineHeight: 1.35,
+                            lineHeight: 1.3,
                           }}
                         >
-                          {skill.slug}
+                          {selectedItem.connectorName}
                         </div>
-                        <div
-                          style={{
-                            fontSize: 12.5,
-                            color: 'oklch(50% 0.01 260)',
-                            overflow: 'hidden',
-                            textOverflow: 'ellipsis',
-                            whiteSpace: 'nowrap',
-                            marginTop: 2,
-                          }}
-                        >
-                          {skill.description}
-                        </div>
+                        <div style={{ fontSize: 12, color: 'oklch(52% 0.01 260)' }}>Connector</div>
                       </div>
                     </div>
-                  ))}
-                </div>
-              </div>
+                  </AppSection>
 
-              {/* Section 4: Information (1:1 with Information screenshots) */}
-              <div>
-                <div
-                  style={{
-                    fontSize: 12.5,
-                    fontWeight: 540,
-                    color: 'oklch(52% 0.01 260)',
-                    marginBottom: 8,
-                    paddingLeft: 4,
-                  }}
-                >
-                  Information
-                </div>
-                <div
-                  style={{
-                    borderRadius: 16,
-                    background: 'oklch(96.8% 0.002 260)',
-                    padding: '4px 16px',
-                    display: 'flex',
-                    flexDirection: 'column',
-                  }}
-                >
-                  {(selectedItem.builtIn
-                    ? [
-                        {
-                          label: 'Capabilities',
-                          value: `1 app${selectedItem.skills.length > 0 ? `, ${selectedItem.skills.length} skill${selectedItem.skills.length > 1 ? 's' : ''}` : ''}`,
-                        },
-                        { label: 'Availability', value: 'Built-in' },
-                      ]
-                    : [
-                        {
-                          label: 'Capabilities',
-                          value: `1 app${selectedItem.skills.length > 0 ? `, ${selectedItem.skills.length} skill${selectedItem.skills.length > 1 ? 's' : ''}` : ''}`,
-                        },
-                        { label: 'Developer', value: 'Arcops' },
-                        { label: 'Category', value: selectedItem.categoryTitle },
-                        { label: 'Website', value: selectedItem.domain },
-                        { label: 'Availability', value: 'Public' },
-                      ]
-                  ).map((row, idx) => (
-                    <div
-                      key={row.label}
-                      style={{
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'space-between',
-                        gap: 12,
-                        padding: '12px 0',
-                        borderTop: idx > 0 ? '1px solid oklch(92.5% 0.002 260)' : 'none',
-                        fontSize: 13.5,
-                      }}
-                    >
-                      <span style={{ color: 'oklch(18% 0.01 260)', fontWeight: 520 }}>
-                        {row.label}
-                      </span>
-                      <span style={{ color: 'oklch(52% 0.01 260)' }}>{row.value}</span>
+                  {/* Section 3: Skills */}
+                  <AppSection title={`Skills (${selectedItem.skills.length})`}>
+                    <div style={{ display: 'flex', flexDirection: 'column' }}>
+                      {selectedItem.skills.map((skill, idx) => (
+                        <div
+                          key={skill.slug}
+                          style={{
+                            display: 'flex',
+                            alignItems: 'flex-start',
+                            gap: 12,
+                            padding: '10px 0',
+                            borderTop: idx > 0 ? '1px solid oklch(92.5% 0.002 260)' : 'none',
+                          }}
+                        >
+                          <CubeIcon
+                            size={16}
+                            style={{ color: 'oklch(48% 0.01 260)', marginTop: 2, flex: 'none' }}
+                            aria-hidden="true"
+                          />
+                          <div style={{ minWidth: 0, flex: 1 }}>
+                            <div
+                              style={{
+                                fontSize: 13.5,
+                                fontWeight: 580,
+                                color: 'oklch(18% 0.01 260)',
+                                lineHeight: 1.35,
+                              }}
+                            >
+                              {skill.slug}
+                            </div>
+                            <div
+                              title={skill.description}
+                              style={{
+                                fontSize: 12.5,
+                                color: 'oklch(50% 0.01 260)',
+                                lineHeight: 1.45,
+                                marginTop: 2,
+                              }}
+                            >
+                              {skill.description}
+                            </div>
+                          </div>
+                        </div>
+                      ))}
                     </div>
-                  ))}
+                  </AppSection>
+
+                  {/* Section 4: Information */}
+                  <AppSection title="Information">
+                    <div style={{ display: 'flex', flexDirection: 'column' }}>
+                      {(selectedItem.builtIn
+                        ? [
+                            {
+                              label: 'Capabilities',
+                              value: `1 app${selectedItem.skills.length > 0 ? `, ${selectedItem.skills.length} skill${selectedItem.skills.length > 1 ? 's' : ''}` : ''}`,
+                            },
+                            { label: 'Availability', value: 'Built-in' },
+                          ]
+                        : [
+                            {
+                              label: 'Capabilities',
+                              value: `1 app${selectedItem.skills.length > 0 ? `, ${selectedItem.skills.length} skill${selectedItem.skills.length > 1 ? 's' : ''}` : ''}`,
+                            },
+                            { label: 'Developer', value: 'Arcops' },
+                            { label: 'Category', value: selectedItem.categoryTitle },
+                            { label: 'Website', value: selectedItem.domain },
+                            { label: 'Availability', value: 'Public' },
+                          ]
+                      ).map((row, idx) => (
+                        <div
+                          key={row.label}
+                          style={{
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'space-between',
+                            gap: 12,
+                            padding: '10px 0',
+                            borderTop: idx > 0 ? '1px solid oklch(92.5% 0.002 260)' : 'none',
+                            fontSize: 13.5,
+                          }}
+                        >
+                          <span style={{ color: 'oklch(18% 0.01 260)', fontWeight: 520 }}>
+                            {row.label}
+                          </span>
+                          <span style={{ color: 'oklch(52% 0.01 260)' }}>{row.value}</span>
+                        </div>
+                      ))}
+                    </div>
+                  </AppSection>
                 </div>
               </div>
             </div>
-          </div>
+          )
         ) : filter === 'connected' ? (
           /* ─── View 3: "Manage plugins and skills" Connected Screen ──────── */
           <div
@@ -5803,11 +6616,11 @@ export function GrokConnectAppsModal({
                           key={item.slug}
                           role="button"
                           tabIndex={0}
-                          onClick={() => setSelectedSlug(item.slug)}
+                          onClick={() => selectConnectorSlug(item.slug)}
                           onKeyDown={(e) => {
                             if (e.key === 'Enter' || e.key === ' ') {
                               e.preventDefault();
-                              setSelectedSlug(item.slug);
+                              selectConnectorSlug(item.slug);
                             }
                           }}
                           style={{
@@ -5853,28 +6666,16 @@ export function GrokConnectAppsModal({
                           </div>
 
                           {needsGa4Prop ? (
-                            <button
-                              type="button"
+                            <AppActionButton
+                              variant="ghost"
+                              size="sm"
                               onClick={(e) => {
                                 e.stopPropagation();
-                                setSelectedSlug(item.slug);
-                              }}
-                              style={{
-                                height: 32,
-                                padding: '0 14px',
-                                borderRadius: 999,
-                                border: 0,
-                                background: 'oklch(94.8% 0.002 260)',
-                                color: 'oklch(18% 0.01 260)',
-                                font: 'inherit',
-                                fontSize: 13,
-                                fontWeight: 550,
-                                cursor: 'pointer',
-                                flex: 'none',
+                                selectConnectorSlug(item.slug);
                               }}
                             >
                               Authenticate
-                            </button>
+                            </AppActionButton>
                           ) : (
                             <span
                               style={{

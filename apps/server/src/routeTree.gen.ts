@@ -29,6 +29,7 @@ import { Route as AcceptInvitationRouteImport } from './routes/accept-invitation
 import { Route as AppRouteImport } from './routes/_app'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as DocsIndexRouteImport } from './routes/docs.index'
+import { Route as WidgetFrameRouteImport } from './routes/widget/frame'
 import { Route as SitemapsCoreDotxmlRouteImport } from './routes/sitemaps/core[.]xml'
 import { Route as STokenRouteImport } from './routes/s.$token'
 import { Route as OauthUserinfoRouteImport } from './routes/oauth/userinfo'
@@ -66,6 +67,10 @@ import { Route as AppSitesIndexRouteImport } from './routes/_app/sites/index'
 import { Route as AppSettingsIndexRouteImport } from './routes/_app/settings/index'
 import { Route as DotwellKnownOauthProtectedResourceIndexRouteImport } from './routes/[.]well-known/oauth-protected-resource/index'
 import { Route as ApiWorkspacePortfolioOverviewRouteImport } from './routes/api/workspace/portfolio-overview'
+import { Route as ApiWidgetSessionRouteImport } from './routes/api/widget/session'
+import { Route as ApiWidgetLogoRouteImport } from './routes/api/widget/logo'
+import { Route as ApiWidgetGuestSessionRouteImport } from './routes/api/widget/guest-session'
+import { Route as ApiWidgetEventsRouteImport } from './routes/api/widget/events'
 import { Route as ApiWebhookEndpointsIdRouteImport } from './routes/api/webhook-endpoints/$id'
 import { Route as ApiSitesIdRouteImport } from './routes/api/sites/$id'
 import { Route as ApiOverviewInboxRouteImport } from './routes/api/overview/inbox'
@@ -95,6 +100,7 @@ import { Route as AppSettingsSplatRouteImport } from './routes/_app/settings/$'
 import { Route as DotwellKnownOauthProtectedResourceSplatRouteImport } from './routes/[.]well-known/oauth-protected-resource/$'
 import { Route as ApiYandexConnectionsIndexRouteImport } from './routes/api/yandex/connections/index'
 import { Route as ApiWorkspaceIssuesIndexRouteImport } from './routes/api/workspace/issues/index'
+import { Route as ApiWidgetThreadsIndexRouteImport } from './routes/api/widget/threads/index'
 import { Route as ApiStripeConnectionsIndexRouteImport } from './routes/api/stripe/connections/index'
 import { Route as ApiGscConnectionsIndexRouteImport } from './routes/api/gsc/connections/index'
 import { Route as ApiGithubConnectionsIndexRouteImport } from './routes/api/github/connections/index'
@@ -180,6 +186,8 @@ import { Route as AppWWorkspaceSlugInboxRouteImport } from './routes/_app/w/$wor
 import { Route as AppWWorkspaceSlugAnalyticsRouteImport } from './routes/_app/w/$workspaceSlug/analytics'
 import { Route as AppWWorkspaceSlugAgentsRouteImport } from './routes/_app/w/$workspaceSlug/agents'
 import { Route as ApiWorkspaceIssuesIssueIdIndexRouteImport } from './routes/api/workspace/issues/$issueId/index'
+import { Route as ApiWidgetThreadsThreadIdIndexRouteImport } from './routes/api/widget/threads/$threadId/index'
+import { Route as ApiSitesIdWidgetIndexRouteImport } from './routes/api/sites/$id/widget/index'
 import { Route as ApiSitesIdSubmissionsIndexRouteImport } from './routes/api/sites/$id/submissions/index'
 import { Route as ApiSitesIdProfileIndexRouteImport } from './routes/api/sites/$id/profile/index'
 import { Route as ApiSitesIdGscIndexRouteImport } from './routes/api/sites/$id/gsc/index'
@@ -198,12 +206,14 @@ import { Route as ApiWorkspaceIssuesIssueIdDispatchRouteImport } from './routes/
 import { Route as ApiWorkspaceIssuesIssueIdDismissRouteImport } from './routes/api/workspace/issues/$issueId/dismiss'
 import { Route as ApiWorkspaceIssuesIssueIdClaimRouteImport } from './routes/api/workspace/issues/$issueId/claim'
 import { Route as ApiWorkspaceAgentRuntimesRuntimeIdPolicyRouteImport } from './routes/api/workspace/agent-runtimes/$runtimeId/policy'
+import { Route as ApiWidgetThreadsThreadIdMessagesRouteImport } from './routes/api/widget/threads/$threadId/messages'
 import { Route as ApiSitesIdYandexRecrawlRouteImport } from './routes/api/sites/$id/yandex/recrawl'
 import { Route as ApiSitesIdYandexQuotaRouteImport } from './routes/api/sites/$id/yandex/quota'
 import { Route as ApiSitesIdYandexPropertiesRouteImport } from './routes/api/sites/$id/yandex/properties'
 import { Route as ApiSitesIdYandexLinkRouteImport } from './routes/api/sites/$id/yandex/link'
 import { Route as ApiSitesIdYandexDoctorRouteImport } from './routes/api/sites/$id/yandex/doctor'
 import { Route as ApiSitesIdYandexDataRouteImport } from './routes/api/sites/$id/yandex/data'
+import { Route as ApiSitesIdWidgetRotateSecretRouteImport } from './routes/api/sites/$id/widget/rotate-secret'
 import { Route as ApiSitesIdTelegramLinkTokenRouteImport } from './routes/api/sites/$id/telegram/link-token'
 import { Route as ApiSitesIdSubmissionsSubmissionIdRouteImport } from './routes/api/sites/$id/submissions/$submissionId'
 import { Route as ApiSitesIdSourceMappingReleaseContractRouteImport } from './routes/api/sites/$id/source-mapping/release-contract'
@@ -288,16 +298,20 @@ import { Route as ApiSitesIdInboxThreadsIndexRouteImport } from './routes/api/si
 import { Route as ApiSitesIdGeoPromptsIndexRouteImport } from './routes/api/sites/$id/geo/prompts/index'
 import { Route as ApiSitesIdGeoCitationGapsIndexRouteImport } from './routes/api/sites/$id/geo/citation-gaps/index'
 import { Route as ApiSitesIdEmailChannelsIndexRouteImport } from './routes/api/sites/$id/email/channels/index'
+import { Route as ApiSitesIdDiscordBotsIndexRouteImport } from './routes/api/sites/$id/discord/bots/index'
 import { Route as ApiSitesIdContextNodesIndexRouteImport } from './routes/api/sites/$id/context/nodes/index'
 import { Route as ApiSitesIdToolsSeoSerpRouteImport } from './routes/api/sites/$id/tools/seo/serp'
 import { Route as ApiSitesIdToolsSeoKeywordsRouteImport } from './routes/api/sites/$id/tools/seo/keywords'
 import { Route as ApiSitesIdToolsAuthorityRefreshRouteImport } from './routes/api/sites/$id/tools/authority/refresh'
+import { Route as ApiSitesIdTelegramModerationActionsRouteImport } from './routes/api/sites/$id/telegram/moderation/actions'
 import { Route as ApiSitesIdIntegrationsProviderDoctorRouteImport } from './routes/api/sites/$id/integrations/$provider/doctor'
+import { Route as ApiSitesIdInboxThreadsMarkAllReadRouteImport } from './routes/api/sites/$id/inbox/threads/mark-all-read'
 import { Route as ApiSitesIdInboxDeliveriesDeliveryUidRouteImport } from './routes/api/sites/$id/inbox/deliveries/$deliveryUid'
 import { Route as ApiSitesIdGeoRunsImportRouteImport } from './routes/api/sites/$id/geo/runs/import'
 import { Route as ApiSitesIdGeoPromptsRunRouteImport } from './routes/api/sites/$id/geo/prompts/run'
 import { Route as ApiSitesIdGeoPromptsPromptIdRouteImport } from './routes/api/sites/$id/geo/prompts/$promptId'
 import { Route as ApiSitesIdFactsPoliciesSlugRouteImport } from './routes/api/sites/$id/facts/policies/$slug'
+import { Route as ApiSitesIdDiscordModerationActionsRouteImport } from './routes/api/sites/$id/discord/moderation/actions'
 import { Route as ApiSitesIdContextNodesNodeIdRouteImport } from './routes/api/sites/$id/context/nodes/$nodeId'
 import { Route as ApiSitesIdAgentRuntimesBindRouteImport } from './routes/api/sites/$id/agent/runtimes/bind'
 import { Route as ApiAgentJobsJobUidAttachmentsAttachmentIdRouteImport } from './routes/api/agent/jobs/$jobUid/attachments/$attachmentId'
@@ -307,7 +321,9 @@ import { Route as ApiSitesIdTelegramBotsBotIdIndexRouteImport } from './routes/a
 import { Route as ApiSitesIdInboxThreadsThreadIdIndexRouteImport } from './routes/api/sites/$id/inbox/threads/$threadId/index'
 import { Route as ApiSitesIdGeoCitationGapsGapIdIndexRouteImport } from './routes/api/sites/$id/geo/citation-gaps/$gapId/index'
 import { Route as ApiSitesIdEmailChannelsDirectionIndexRouteImport } from './routes/api/sites/$id/email/channels/$direction/index'
+import { Route as ApiSitesIdDiscordBotsBotIdIndexRouteImport } from './routes/api/sites/$id/discord/bots/$botId/index'
 import { Route as AppWWorkspaceSlugSitesIdIntegrationsIndexRouteImport } from './routes/_app/w/$workspaceSlug/sites/$id/integrations/index'
+import { Route as ApiSitesIdTelegramBotsBotIdPermissionsRouteImport } from './routes/api/sites/$id/telegram/bots/$botId/permissions'
 import { Route as ApiSitesIdTelegramBotsBotIdActivateRouteImport } from './routes/api/sites/$id/telegram/bots/$botId/activate'
 import { Route as ApiSitesIdInboxThreadsThreadIdSpamRouteImport } from './routes/api/sites/$id/inbox/threads/$threadId/spam'
 import { Route as ApiSitesIdInboxThreadsThreadIdSnoozeRouteImport } from './routes/api/sites/$id/inbox/threads/$threadId/snooze'
@@ -328,8 +344,13 @@ import { Route as ApiSitesIdEmailChannelsDirectionProvisionRouteImport } from '.
 import { Route as ApiSitesIdEmailChannelsDirectionPlanRouteImport } from './routes/api/sites/$id/email/channels/$direction/plan'
 import { Route as ApiSitesIdEmailChannelsDirectionHealthRouteImport } from './routes/api/sites/$id/email/channels/$direction/health'
 import { Route as ApiSitesIdEmailChannelsDirectionDisableRouteImport } from './routes/api/sites/$id/email/channels/$direction/disable'
+import { Route as ApiSitesIdDiscordBotsBotIdTicketPanelRouteImport } from './routes/api/sites/$id/discord/bots/$botId/ticket-panel'
+import { Route as ApiSitesIdDiscordBotsBotIdPermissionsRouteImport } from './routes/api/sites/$id/discord/bots/$botId/permissions'
+import { Route as ApiSitesIdDiscordBotsBotIdChannelsRouteImport } from './routes/api/sites/$id/discord/bots/$botId/channels'
+import { Route as ApiSitesIdDiscordBotsBotIdActivateRouteImport } from './routes/api/sites/$id/discord/bots/$botId/activate'
 import { Route as AppWWorkspaceSlugSitesIdIntegrationsIntegrationRouteImport } from './routes/_app/w/$workspaceSlug/sites/$id/integrations/$integration'
 import { Route as ApiSitesIdEmailChannelsReceiveAddressesIndexRouteImport } from './routes/api/sites/$id/email/channels/receive/addresses/index'
+import { Route as ApiWidgetThreadsThreadIdMessagesMessageIdAttachmentsIdxRouteImport } from './routes/api/widget/threads/$threadId/messages/$messageId/attachments/$idx'
 import { Route as ApiSitesIdInboxThreadsThreadIdDraftsDraftIdRouteImport } from './routes/api/sites/$id/inbox/threads/$threadId/drafts/$draftId'
 import { Route as ApiSitesIdInboxMessagesMessageIdAttachmentsIdxRouteImport } from './routes/api/sites/$id/inbox/messages/$messageId/attachments/$idx'
 import { Route as ApiSitesIdEmailChannelsReceiveAddressesAddressUidRouteImport } from './routes/api/sites/$id/email/channels/receive/addresses/$addressUid'
@@ -435,6 +456,11 @@ const DocsIndexRoute = DocsIndexRouteImport.update({
   id: '/',
   path: '/',
   getParentRoute: () => DocsRoute,
+} as any)
+const WidgetFrameRoute = WidgetFrameRouteImport.update({
+  id: '/widget/frame',
+  path: '/widget/frame',
+  getParentRoute: () => rootRouteImport,
 } as any)
 const SitemapsCoreDotxmlRoute = SitemapsCoreDotxmlRouteImport.update({
   id: '/sitemaps/core.xml',
@@ -627,6 +653,26 @@ const ApiWorkspacePortfolioOverviewRoute =
     path: '/api/workspace/portfolio-overview',
     getParentRoute: () => rootRouteImport,
   } as any)
+const ApiWidgetSessionRoute = ApiWidgetSessionRouteImport.update({
+  id: '/api/widget/session',
+  path: '/api/widget/session',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiWidgetLogoRoute = ApiWidgetLogoRouteImport.update({
+  id: '/api/widget/logo',
+  path: '/api/widget/logo',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiWidgetGuestSessionRoute = ApiWidgetGuestSessionRouteImport.update({
+  id: '/api/widget/guest-session',
+  path: '/api/widget/guest-session',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiWidgetEventsRoute = ApiWidgetEventsRouteImport.update({
+  id: '/api/widget/events',
+  path: '/api/widget/events',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiWebhookEndpointsIdRoute = ApiWebhookEndpointsIdRouteImport.update({
   id: '/api/webhook-endpoints/$id',
   path: '/api/webhook-endpoints/$id',
@@ -772,6 +818,11 @@ const ApiYandexConnectionsIndexRoute =
 const ApiWorkspaceIssuesIndexRoute = ApiWorkspaceIssuesIndexRouteImport.update({
   id: '/api/workspace/issues/',
   path: '/api/workspace/issues/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiWidgetThreadsIndexRoute = ApiWidgetThreadsIndexRouteImport.update({
+  id: '/api/widget/threads/',
+  path: '/api/widget/threads/',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiStripeConnectionsIndexRoute =
@@ -1239,6 +1290,17 @@ const ApiWorkspaceIssuesIssueIdIndexRoute =
     path: '/api/workspace/issues/$issueId/',
     getParentRoute: () => rootRouteImport,
   } as any)
+const ApiWidgetThreadsThreadIdIndexRoute =
+  ApiWidgetThreadsThreadIdIndexRouteImport.update({
+    id: '/api/widget/threads/$threadId/',
+    path: '/api/widget/threads/$threadId/',
+    getParentRoute: () => rootRouteImport,
+  } as any)
+const ApiSitesIdWidgetIndexRoute = ApiSitesIdWidgetIndexRouteImport.update({
+  id: '/widget/',
+  path: '/widget/',
+  getParentRoute: () => ApiSitesIdRoute,
+} as any)
 const ApiSitesIdSubmissionsIndexRoute =
   ApiSitesIdSubmissionsIndexRouteImport.update({
     id: '/submissions/',
@@ -1341,6 +1403,12 @@ const ApiWorkspaceAgentRuntimesRuntimeIdPolicyRoute =
     path: '/api/workspace/agent-runtimes/$runtimeId/policy',
     getParentRoute: () => rootRouteImport,
   } as any)
+const ApiWidgetThreadsThreadIdMessagesRoute =
+  ApiWidgetThreadsThreadIdMessagesRouteImport.update({
+    id: '/api/widget/threads/$threadId/messages',
+    path: '/api/widget/threads/$threadId/messages',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 const ApiSitesIdYandexRecrawlRoute = ApiSitesIdYandexRecrawlRouteImport.update({
   id: '/yandex/recrawl',
   path: '/yandex/recrawl',
@@ -1372,6 +1440,12 @@ const ApiSitesIdYandexDataRoute = ApiSitesIdYandexDataRouteImport.update({
   path: '/yandex/data',
   getParentRoute: () => ApiSitesIdRoute,
 } as any)
+const ApiSitesIdWidgetRotateSecretRoute =
+  ApiSitesIdWidgetRotateSecretRouteImport.update({
+    id: '/widget/rotate-secret',
+    path: '/widget/rotate-secret',
+    getParentRoute: () => ApiSitesIdRoute,
+  } as any)
 const ApiSitesIdTelegramLinkTokenRoute =
   ApiSitesIdTelegramLinkTokenRouteImport.update({
     id: '/telegram/link-token',
@@ -1851,6 +1925,12 @@ const ApiSitesIdEmailChannelsIndexRoute =
     path: '/email/channels/',
     getParentRoute: () => ApiSitesIdRoute,
   } as any)
+const ApiSitesIdDiscordBotsIndexRoute =
+  ApiSitesIdDiscordBotsIndexRouteImport.update({
+    id: '/discord/bots/',
+    path: '/discord/bots/',
+    getParentRoute: () => ApiSitesIdRoute,
+  } as any)
 const ApiSitesIdContextNodesIndexRoute =
   ApiSitesIdContextNodesIndexRouteImport.update({
     id: '/context/nodes/',
@@ -1874,10 +1954,22 @@ const ApiSitesIdToolsAuthorityRefreshRoute =
     path: '/tools/authority/refresh',
     getParentRoute: () => ApiSitesIdRoute,
   } as any)
+const ApiSitesIdTelegramModerationActionsRoute =
+  ApiSitesIdTelegramModerationActionsRouteImport.update({
+    id: '/telegram/moderation/actions',
+    path: '/telegram/moderation/actions',
+    getParentRoute: () => ApiSitesIdRoute,
+  } as any)
 const ApiSitesIdIntegrationsProviderDoctorRoute =
   ApiSitesIdIntegrationsProviderDoctorRouteImport.update({
     id: '/integrations/$provider/doctor',
     path: '/integrations/$provider/doctor',
+    getParentRoute: () => ApiSitesIdRoute,
+  } as any)
+const ApiSitesIdInboxThreadsMarkAllReadRoute =
+  ApiSitesIdInboxThreadsMarkAllReadRouteImport.update({
+    id: '/inbox/threads/mark-all-read',
+    path: '/inbox/threads/mark-all-read',
     getParentRoute: () => ApiSitesIdRoute,
   } as any)
 const ApiSitesIdInboxDeliveriesDeliveryUidRoute =
@@ -1906,6 +1998,12 @@ const ApiSitesIdFactsPoliciesSlugRoute =
   ApiSitesIdFactsPoliciesSlugRouteImport.update({
     id: '/facts/policies/$slug',
     path: '/facts/policies/$slug',
+    getParentRoute: () => ApiSitesIdRoute,
+  } as any)
+const ApiSitesIdDiscordModerationActionsRoute =
+  ApiSitesIdDiscordModerationActionsRouteImport.update({
+    id: '/discord/moderation/actions',
+    path: '/discord/moderation/actions',
     getParentRoute: () => ApiSitesIdRoute,
   } as any)
 const ApiSitesIdContextNodesNodeIdRoute =
@@ -1962,11 +2060,23 @@ const ApiSitesIdEmailChannelsDirectionIndexRoute =
     path: '/email/channels/$direction/',
     getParentRoute: () => ApiSitesIdRoute,
   } as any)
+const ApiSitesIdDiscordBotsBotIdIndexRoute =
+  ApiSitesIdDiscordBotsBotIdIndexRouteImport.update({
+    id: '/discord/bots/$botId/',
+    path: '/discord/bots/$botId/',
+    getParentRoute: () => ApiSitesIdRoute,
+  } as any)
 const AppWWorkspaceSlugSitesIdIntegrationsIndexRoute =
   AppWWorkspaceSlugSitesIdIntegrationsIndexRouteImport.update({
     id: '/integrations/',
     path: '/integrations/',
     getParentRoute: () => AppWWorkspaceSlugSitesIdRoute,
+  } as any)
+const ApiSitesIdTelegramBotsBotIdPermissionsRoute =
+  ApiSitesIdTelegramBotsBotIdPermissionsRouteImport.update({
+    id: '/telegram/bots/$botId/permissions',
+    path: '/telegram/bots/$botId/permissions',
+    getParentRoute: () => ApiSitesIdRoute,
   } as any)
 const ApiSitesIdTelegramBotsBotIdActivateRoute =
   ApiSitesIdTelegramBotsBotIdActivateRouteImport.update({
@@ -2088,6 +2198,30 @@ const ApiSitesIdEmailChannelsDirectionDisableRoute =
     path: '/email/channels/$direction/disable',
     getParentRoute: () => ApiSitesIdRoute,
   } as any)
+const ApiSitesIdDiscordBotsBotIdTicketPanelRoute =
+  ApiSitesIdDiscordBotsBotIdTicketPanelRouteImport.update({
+    id: '/discord/bots/$botId/ticket-panel',
+    path: '/discord/bots/$botId/ticket-panel',
+    getParentRoute: () => ApiSitesIdRoute,
+  } as any)
+const ApiSitesIdDiscordBotsBotIdPermissionsRoute =
+  ApiSitesIdDiscordBotsBotIdPermissionsRouteImport.update({
+    id: '/discord/bots/$botId/permissions',
+    path: '/discord/bots/$botId/permissions',
+    getParentRoute: () => ApiSitesIdRoute,
+  } as any)
+const ApiSitesIdDiscordBotsBotIdChannelsRoute =
+  ApiSitesIdDiscordBotsBotIdChannelsRouteImport.update({
+    id: '/discord/bots/$botId/channels',
+    path: '/discord/bots/$botId/channels',
+    getParentRoute: () => ApiSitesIdRoute,
+  } as any)
+const ApiSitesIdDiscordBotsBotIdActivateRoute =
+  ApiSitesIdDiscordBotsBotIdActivateRouteImport.update({
+    id: '/discord/bots/$botId/activate',
+    path: '/discord/bots/$botId/activate',
+    getParentRoute: () => ApiSitesIdRoute,
+  } as any)
 const AppWWorkspaceSlugSitesIdIntegrationsIntegrationRoute =
   AppWWorkspaceSlugSitesIdIntegrationsIntegrationRouteImport.update({
     id: '/integrations/$integration',
@@ -2099,6 +2233,12 @@ const ApiSitesIdEmailChannelsReceiveAddressesIndexRoute =
     id: '/email/channels/receive/addresses/',
     path: '/email/channels/receive/addresses/',
     getParentRoute: () => ApiSitesIdRoute,
+  } as any)
+const ApiWidgetThreadsThreadIdMessagesMessageIdAttachmentsIdxRoute =
+  ApiWidgetThreadsThreadIdMessagesMessageIdAttachmentsIdxRouteImport.update({
+    id: '/$messageId/attachments/$idx',
+    path: '/$messageId/attachments/$idx',
+    getParentRoute: () => ApiWidgetThreadsThreadIdMessagesRoute,
   } as any)
 const ApiSitesIdInboxThreadsThreadIdDraftsDraftIdRoute =
   ApiSitesIdInboxThreadsThreadIdDraftsDraftIdRouteImport.update({
@@ -2180,6 +2320,7 @@ export interface FileRoutesByFullPath {
   '/oauth/userinfo': typeof OauthUserinfoRoute
   '/s/$token': typeof STokenRoute
   '/sitemaps/core.xml': typeof SitemapsCoreDotxmlRoute
+  '/widget/frame': typeof WidgetFrameRoute
   '/docs/': typeof DocsIndexRoute
   '/.well-known/oauth-protected-resource/$': typeof DotwellKnownOauthProtectedResourceSplatRoute
   '/settings/$': typeof AppSettingsSplatRoute
@@ -2208,6 +2349,10 @@ export interface FileRoutesByFullPath {
   '/api/overview/inbox': typeof ApiOverviewInboxRoute
   '/api/sites/$id': typeof ApiSitesIdRouteWithChildren
   '/api/webhook-endpoints/$id': typeof ApiWebhookEndpointsIdRouteWithChildren
+  '/api/widget/events': typeof ApiWidgetEventsRoute
+  '/api/widget/guest-session': typeof ApiWidgetGuestSessionRoute
+  '/api/widget/logo': typeof ApiWidgetLogoRoute
+  '/api/widget/session': typeof ApiWidgetSessionRoute
   '/api/workspace/portfolio-overview': typeof ApiWorkspacePortfolioOverviewRoute
   '/.well-known/oauth-protected-resource/': typeof DotwellKnownOauthProtectedResourceIndexRoute
   '/settings/': typeof AppSettingsIndexRoute
@@ -2305,6 +2450,7 @@ export interface FileRoutesByFullPath {
   '/api/github/connections/': typeof ApiGithubConnectionsIndexRoute
   '/api/gsc/connections/': typeof ApiGscConnectionsIndexRoute
   '/api/stripe/connections/': typeof ApiStripeConnectionsIndexRoute
+  '/api/widget/threads/': typeof ApiWidgetThreadsIndexRoute
   '/api/workspace/issues/': typeof ApiWorkspaceIssuesIndexRoute
   '/api/yandex/connections/': typeof ApiYandexConnectionsIndexRoute
   '/w/$workspaceSlug/settings/$section': typeof AppWWorkspaceSlugSettingsSectionRoute
@@ -2385,12 +2531,14 @@ export interface FileRoutesByFullPath {
   '/api/sites/$id/source-mapping/release-contract': typeof ApiSitesIdSourceMappingReleaseContractRoute
   '/api/sites/$id/submissions/$submissionId': typeof ApiSitesIdSubmissionsSubmissionIdRoute
   '/api/sites/$id/telegram/link-token': typeof ApiSitesIdTelegramLinkTokenRoute
+  '/api/sites/$id/widget/rotate-secret': typeof ApiSitesIdWidgetRotateSecretRoute
   '/api/sites/$id/yandex/data': typeof ApiSitesIdYandexDataRoute
   '/api/sites/$id/yandex/doctor': typeof ApiSitesIdYandexDoctorRoute
   '/api/sites/$id/yandex/link': typeof ApiSitesIdYandexLinkRoute
   '/api/sites/$id/yandex/properties': typeof ApiSitesIdYandexPropertiesRoute
   '/api/sites/$id/yandex/quota': typeof ApiSitesIdYandexQuotaRoute
   '/api/sites/$id/yandex/recrawl': typeof ApiSitesIdYandexRecrawlRoute
+  '/api/widget/threads/$threadId/messages': typeof ApiWidgetThreadsThreadIdMessagesRouteWithChildren
   '/api/workspace/agent-runtimes/$runtimeId/policy': typeof ApiWorkspaceAgentRuntimesRuntimeIdPolicyRoute
   '/api/workspace/issues/$issueId/claim': typeof ApiWorkspaceIssuesIssueIdClaimRoute
   '/api/workspace/issues/$issueId/dismiss': typeof ApiWorkspaceIssuesIssueIdDismissRoute
@@ -2409,22 +2557,28 @@ export interface FileRoutesByFullPath {
   '/api/sites/$id/gsc/': typeof ApiSitesIdGscIndexRoute
   '/api/sites/$id/profile/': typeof ApiSitesIdProfileIndexRoute
   '/api/sites/$id/submissions/': typeof ApiSitesIdSubmissionsIndexRoute
+  '/api/sites/$id/widget/': typeof ApiSitesIdWidgetIndexRoute
+  '/api/widget/threads/$threadId/': typeof ApiWidgetThreadsThreadIdIndexRoute
   '/api/workspace/issues/$issueId/': typeof ApiWorkspaceIssuesIssueIdIndexRoute
   '/w/$workspaceSlug/settings/integrations/$provider': typeof AppWWorkspaceSlugSettingsIntegrationsProviderRoute
   '/w/$workspaceSlug/sites/$id/$view': typeof AppWWorkspaceSlugSitesIdViewRoute
   '/api/agent/jobs/$jobUid/attachments/$attachmentId': typeof ApiAgentJobsJobUidAttachmentsAttachmentIdRoute
   '/api/sites/$id/agent/runtimes/bind': typeof ApiSitesIdAgentRuntimesBindRoute
   '/api/sites/$id/context/nodes/$nodeId': typeof ApiSitesIdContextNodesNodeIdRoute
+  '/api/sites/$id/discord/moderation/actions': typeof ApiSitesIdDiscordModerationActionsRoute
   '/api/sites/$id/facts/policies/$slug': typeof ApiSitesIdFactsPoliciesSlugRoute
   '/api/sites/$id/geo/prompts/$promptId': typeof ApiSitesIdGeoPromptsPromptIdRoute
   '/api/sites/$id/geo/prompts/run': typeof ApiSitesIdGeoPromptsRunRoute
   '/api/sites/$id/geo/runs/import': typeof ApiSitesIdGeoRunsImportRoute
   '/api/sites/$id/inbox/deliveries/$deliveryUid': typeof ApiSitesIdInboxDeliveriesDeliveryUidRouteWithChildren
+  '/api/sites/$id/inbox/threads/mark-all-read': typeof ApiSitesIdInboxThreadsMarkAllReadRoute
   '/api/sites/$id/integrations/$provider/doctor': typeof ApiSitesIdIntegrationsProviderDoctorRoute
+  '/api/sites/$id/telegram/moderation/actions': typeof ApiSitesIdTelegramModerationActionsRoute
   '/api/sites/$id/tools/authority/refresh': typeof ApiSitesIdToolsAuthorityRefreshRoute
   '/api/sites/$id/tools/seo/keywords': typeof ApiSitesIdToolsSeoKeywordsRoute
   '/api/sites/$id/tools/seo/serp': typeof ApiSitesIdToolsSeoSerpRoute
   '/api/sites/$id/context/nodes/': typeof ApiSitesIdContextNodesIndexRoute
+  '/api/sites/$id/discord/bots/': typeof ApiSitesIdDiscordBotsIndexRoute
   '/api/sites/$id/email/channels/': typeof ApiSitesIdEmailChannelsIndexRoute
   '/api/sites/$id/geo/citation-gaps/': typeof ApiSitesIdGeoCitationGapsIndexRoute
   '/api/sites/$id/geo/prompts/': typeof ApiSitesIdGeoPromptsIndexRoute
@@ -2432,6 +2586,10 @@ export interface FileRoutesByFullPath {
   '/api/sites/$id/telegram/bots/': typeof ApiSitesIdTelegramBotsIndexRoute
   '/api/sites/$id/tools/authority/': typeof ApiSitesIdToolsAuthorityIndexRoute
   '/w/$workspaceSlug/sites/$id/integrations/$integration': typeof AppWWorkspaceSlugSitesIdIntegrationsIntegrationRoute
+  '/api/sites/$id/discord/bots/$botId/activate': typeof ApiSitesIdDiscordBotsBotIdActivateRoute
+  '/api/sites/$id/discord/bots/$botId/channels': typeof ApiSitesIdDiscordBotsBotIdChannelsRoute
+  '/api/sites/$id/discord/bots/$botId/permissions': typeof ApiSitesIdDiscordBotsBotIdPermissionsRoute
+  '/api/sites/$id/discord/bots/$botId/ticket-panel': typeof ApiSitesIdDiscordBotsBotIdTicketPanelRoute
   '/api/sites/$id/email/channels/$direction/disable': typeof ApiSitesIdEmailChannelsDirectionDisableRoute
   '/api/sites/$id/email/channels/$direction/health': typeof ApiSitesIdEmailChannelsDirectionHealthRoute
   '/api/sites/$id/email/channels/$direction/plan': typeof ApiSitesIdEmailChannelsDirectionPlanRoute
@@ -2452,7 +2610,9 @@ export interface FileRoutesByFullPath {
   '/api/sites/$id/inbox/threads/$threadId/snooze': typeof ApiSitesIdInboxThreadsThreadIdSnoozeRoute
   '/api/sites/$id/inbox/threads/$threadId/spam': typeof ApiSitesIdInboxThreadsThreadIdSpamRoute
   '/api/sites/$id/telegram/bots/$botId/activate': typeof ApiSitesIdTelegramBotsBotIdActivateRoute
+  '/api/sites/$id/telegram/bots/$botId/permissions': typeof ApiSitesIdTelegramBotsBotIdPermissionsRoute
   '/w/$workspaceSlug/sites/$id/integrations/': typeof AppWWorkspaceSlugSitesIdIntegrationsIndexRoute
+  '/api/sites/$id/discord/bots/$botId/': typeof ApiSitesIdDiscordBotsBotIdIndexRoute
   '/api/sites/$id/email/channels/$direction/': typeof ApiSitesIdEmailChannelsDirectionIndexRoute
   '/api/sites/$id/geo/citation-gaps/$gapId/': typeof ApiSitesIdGeoCitationGapsGapIdIndexRoute
   '/api/sites/$id/inbox/threads/$threadId/': typeof ApiSitesIdInboxThreadsThreadIdIndexRoute
@@ -2460,6 +2620,7 @@ export interface FileRoutesByFullPath {
   '/api/sites/$id/email/channels/receive/addresses/$addressUid': typeof ApiSitesIdEmailChannelsReceiveAddressesAddressUidRoute
   '/api/sites/$id/inbox/messages/$messageId/attachments/$idx': typeof ApiSitesIdInboxMessagesMessageIdAttachmentsIdxRoute
   '/api/sites/$id/inbox/threads/$threadId/drafts/$draftId': typeof ApiSitesIdInboxThreadsThreadIdDraftsDraftIdRouteWithChildren
+  '/api/widget/threads/$threadId/messages/$messageId/attachments/$idx': typeof ApiWidgetThreadsThreadIdMessagesMessageIdAttachmentsIdxRoute
   '/api/sites/$id/email/channels/receive/addresses/': typeof ApiSitesIdEmailChannelsReceiveAddressesIndexRoute
   '/api/sites/$id/inbox/threads/$threadId/drafts/$draftId/approve': typeof ApiSitesIdInboxThreadsThreadIdDraftsDraftIdApproveRoute
   '/api/sites/$id/inbox/threads/$threadId/drafts/$draftId/reject': typeof ApiSitesIdInboxThreadsThreadIdDraftsDraftIdRejectRoute
@@ -2505,6 +2666,7 @@ export interface FileRoutesByTo {
   '/oauth/userinfo': typeof OauthUserinfoRoute
   '/s/$token': typeof STokenRoute
   '/sitemaps/core.xml': typeof SitemapsCoreDotxmlRoute
+  '/widget/frame': typeof WidgetFrameRoute
   '/docs': typeof DocsIndexRoute
   '/.well-known/oauth-protected-resource/$': typeof DotwellKnownOauthProtectedResourceSplatRoute
   '/settings/$': typeof AppSettingsSplatRoute
@@ -2533,6 +2695,10 @@ export interface FileRoutesByTo {
   '/api/overview/inbox': typeof ApiOverviewInboxRoute
   '/api/sites/$id': typeof ApiSitesIdRouteWithChildren
   '/api/webhook-endpoints/$id': typeof ApiWebhookEndpointsIdRouteWithChildren
+  '/api/widget/events': typeof ApiWidgetEventsRoute
+  '/api/widget/guest-session': typeof ApiWidgetGuestSessionRoute
+  '/api/widget/logo': typeof ApiWidgetLogoRoute
+  '/api/widget/session': typeof ApiWidgetSessionRoute
   '/api/workspace/portfolio-overview': typeof ApiWorkspacePortfolioOverviewRoute
   '/.well-known/oauth-protected-resource': typeof DotwellKnownOauthProtectedResourceIndexRoute
   '/settings': typeof AppSettingsIndexRoute
@@ -2628,6 +2794,7 @@ export interface FileRoutesByTo {
   '/api/github/connections': typeof ApiGithubConnectionsIndexRoute
   '/api/gsc/connections': typeof ApiGscConnectionsIndexRoute
   '/api/stripe/connections': typeof ApiStripeConnectionsIndexRoute
+  '/api/widget/threads': typeof ApiWidgetThreadsIndexRoute
   '/api/workspace/issues': typeof ApiWorkspaceIssuesIndexRoute
   '/api/yandex/connections': typeof ApiYandexConnectionsIndexRoute
   '/w/$workspaceSlug/settings/$section': typeof AppWWorkspaceSlugSettingsSectionRoute
@@ -2708,12 +2875,14 @@ export interface FileRoutesByTo {
   '/api/sites/$id/source-mapping/release-contract': typeof ApiSitesIdSourceMappingReleaseContractRoute
   '/api/sites/$id/submissions/$submissionId': typeof ApiSitesIdSubmissionsSubmissionIdRoute
   '/api/sites/$id/telegram/link-token': typeof ApiSitesIdTelegramLinkTokenRoute
+  '/api/sites/$id/widget/rotate-secret': typeof ApiSitesIdWidgetRotateSecretRoute
   '/api/sites/$id/yandex/data': typeof ApiSitesIdYandexDataRoute
   '/api/sites/$id/yandex/doctor': typeof ApiSitesIdYandexDoctorRoute
   '/api/sites/$id/yandex/link': typeof ApiSitesIdYandexLinkRoute
   '/api/sites/$id/yandex/properties': typeof ApiSitesIdYandexPropertiesRoute
   '/api/sites/$id/yandex/quota': typeof ApiSitesIdYandexQuotaRoute
   '/api/sites/$id/yandex/recrawl': typeof ApiSitesIdYandexRecrawlRoute
+  '/api/widget/threads/$threadId/messages': typeof ApiWidgetThreadsThreadIdMessagesRouteWithChildren
   '/api/workspace/agent-runtimes/$runtimeId/policy': typeof ApiWorkspaceAgentRuntimesRuntimeIdPolicyRoute
   '/api/workspace/issues/$issueId/claim': typeof ApiWorkspaceIssuesIssueIdClaimRoute
   '/api/workspace/issues/$issueId/dismiss': typeof ApiWorkspaceIssuesIssueIdDismissRoute
@@ -2732,22 +2901,28 @@ export interface FileRoutesByTo {
   '/api/sites/$id/gsc': typeof ApiSitesIdGscIndexRoute
   '/api/sites/$id/profile': typeof ApiSitesIdProfileIndexRoute
   '/api/sites/$id/submissions': typeof ApiSitesIdSubmissionsIndexRoute
+  '/api/sites/$id/widget': typeof ApiSitesIdWidgetIndexRoute
+  '/api/widget/threads/$threadId': typeof ApiWidgetThreadsThreadIdIndexRoute
   '/api/workspace/issues/$issueId': typeof ApiWorkspaceIssuesIssueIdIndexRoute
   '/w/$workspaceSlug/settings/integrations/$provider': typeof AppWWorkspaceSlugSettingsIntegrationsProviderRoute
   '/w/$workspaceSlug/sites/$id/$view': typeof AppWWorkspaceSlugSitesIdViewRoute
   '/api/agent/jobs/$jobUid/attachments/$attachmentId': typeof ApiAgentJobsJobUidAttachmentsAttachmentIdRoute
   '/api/sites/$id/agent/runtimes/bind': typeof ApiSitesIdAgentRuntimesBindRoute
   '/api/sites/$id/context/nodes/$nodeId': typeof ApiSitesIdContextNodesNodeIdRoute
+  '/api/sites/$id/discord/moderation/actions': typeof ApiSitesIdDiscordModerationActionsRoute
   '/api/sites/$id/facts/policies/$slug': typeof ApiSitesIdFactsPoliciesSlugRoute
   '/api/sites/$id/geo/prompts/$promptId': typeof ApiSitesIdGeoPromptsPromptIdRoute
   '/api/sites/$id/geo/prompts/run': typeof ApiSitesIdGeoPromptsRunRoute
   '/api/sites/$id/geo/runs/import': typeof ApiSitesIdGeoRunsImportRoute
   '/api/sites/$id/inbox/deliveries/$deliveryUid': typeof ApiSitesIdInboxDeliveriesDeliveryUidRouteWithChildren
+  '/api/sites/$id/inbox/threads/mark-all-read': typeof ApiSitesIdInboxThreadsMarkAllReadRoute
   '/api/sites/$id/integrations/$provider/doctor': typeof ApiSitesIdIntegrationsProviderDoctorRoute
+  '/api/sites/$id/telegram/moderation/actions': typeof ApiSitesIdTelegramModerationActionsRoute
   '/api/sites/$id/tools/authority/refresh': typeof ApiSitesIdToolsAuthorityRefreshRoute
   '/api/sites/$id/tools/seo/keywords': typeof ApiSitesIdToolsSeoKeywordsRoute
   '/api/sites/$id/tools/seo/serp': typeof ApiSitesIdToolsSeoSerpRoute
   '/api/sites/$id/context/nodes': typeof ApiSitesIdContextNodesIndexRoute
+  '/api/sites/$id/discord/bots': typeof ApiSitesIdDiscordBotsIndexRoute
   '/api/sites/$id/email/channels': typeof ApiSitesIdEmailChannelsIndexRoute
   '/api/sites/$id/geo/citation-gaps': typeof ApiSitesIdGeoCitationGapsIndexRoute
   '/api/sites/$id/geo/prompts': typeof ApiSitesIdGeoPromptsIndexRoute
@@ -2755,6 +2930,10 @@ export interface FileRoutesByTo {
   '/api/sites/$id/telegram/bots': typeof ApiSitesIdTelegramBotsIndexRoute
   '/api/sites/$id/tools/authority': typeof ApiSitesIdToolsAuthorityIndexRoute
   '/w/$workspaceSlug/sites/$id/integrations/$integration': typeof AppWWorkspaceSlugSitesIdIntegrationsIntegrationRoute
+  '/api/sites/$id/discord/bots/$botId/activate': typeof ApiSitesIdDiscordBotsBotIdActivateRoute
+  '/api/sites/$id/discord/bots/$botId/channels': typeof ApiSitesIdDiscordBotsBotIdChannelsRoute
+  '/api/sites/$id/discord/bots/$botId/permissions': typeof ApiSitesIdDiscordBotsBotIdPermissionsRoute
+  '/api/sites/$id/discord/bots/$botId/ticket-panel': typeof ApiSitesIdDiscordBotsBotIdTicketPanelRoute
   '/api/sites/$id/email/channels/$direction/disable': typeof ApiSitesIdEmailChannelsDirectionDisableRoute
   '/api/sites/$id/email/channels/$direction/health': typeof ApiSitesIdEmailChannelsDirectionHealthRoute
   '/api/sites/$id/email/channels/$direction/plan': typeof ApiSitesIdEmailChannelsDirectionPlanRoute
@@ -2775,7 +2954,9 @@ export interface FileRoutesByTo {
   '/api/sites/$id/inbox/threads/$threadId/snooze': typeof ApiSitesIdInboxThreadsThreadIdSnoozeRoute
   '/api/sites/$id/inbox/threads/$threadId/spam': typeof ApiSitesIdInboxThreadsThreadIdSpamRoute
   '/api/sites/$id/telegram/bots/$botId/activate': typeof ApiSitesIdTelegramBotsBotIdActivateRoute
+  '/api/sites/$id/telegram/bots/$botId/permissions': typeof ApiSitesIdTelegramBotsBotIdPermissionsRoute
   '/w/$workspaceSlug/sites/$id/integrations': typeof AppWWorkspaceSlugSitesIdIntegrationsIndexRoute
+  '/api/sites/$id/discord/bots/$botId': typeof ApiSitesIdDiscordBotsBotIdIndexRoute
   '/api/sites/$id/email/channels/$direction': typeof ApiSitesIdEmailChannelsDirectionIndexRoute
   '/api/sites/$id/geo/citation-gaps/$gapId': typeof ApiSitesIdGeoCitationGapsGapIdIndexRoute
   '/api/sites/$id/inbox/threads/$threadId': typeof ApiSitesIdInboxThreadsThreadIdIndexRoute
@@ -2783,6 +2964,7 @@ export interface FileRoutesByTo {
   '/api/sites/$id/email/channels/receive/addresses/$addressUid': typeof ApiSitesIdEmailChannelsReceiveAddressesAddressUidRoute
   '/api/sites/$id/inbox/messages/$messageId/attachments/$idx': typeof ApiSitesIdInboxMessagesMessageIdAttachmentsIdxRoute
   '/api/sites/$id/inbox/threads/$threadId/drafts/$draftId': typeof ApiSitesIdInboxThreadsThreadIdDraftsDraftIdRouteWithChildren
+  '/api/widget/threads/$threadId/messages/$messageId/attachments/$idx': typeof ApiWidgetThreadsThreadIdMessagesMessageIdAttachmentsIdxRoute
   '/api/sites/$id/email/channels/receive/addresses': typeof ApiSitesIdEmailChannelsReceiveAddressesIndexRoute
   '/api/sites/$id/inbox/threads/$threadId/drafts/$draftId/approve': typeof ApiSitesIdInboxThreadsThreadIdDraftsDraftIdApproveRoute
   '/api/sites/$id/inbox/threads/$threadId/drafts/$draftId/reject': typeof ApiSitesIdInboxThreadsThreadIdDraftsDraftIdRejectRoute
@@ -2833,6 +3015,7 @@ export interface FileRoutesById {
   '/oauth/userinfo': typeof OauthUserinfoRoute
   '/s/$token': typeof STokenRoute
   '/sitemaps/core.xml': typeof SitemapsCoreDotxmlRoute
+  '/widget/frame': typeof WidgetFrameRoute
   '/docs/': typeof DocsIndexRoute
   '/.well-known/oauth-protected-resource/$': typeof DotwellKnownOauthProtectedResourceSplatRoute
   '/_app/settings/$': typeof AppSettingsSplatRoute
@@ -2861,6 +3044,10 @@ export interface FileRoutesById {
   '/api/overview/inbox': typeof ApiOverviewInboxRoute
   '/api/sites/$id': typeof ApiSitesIdRouteWithChildren
   '/api/webhook-endpoints/$id': typeof ApiWebhookEndpointsIdRouteWithChildren
+  '/api/widget/events': typeof ApiWidgetEventsRoute
+  '/api/widget/guest-session': typeof ApiWidgetGuestSessionRoute
+  '/api/widget/logo': typeof ApiWidgetLogoRoute
+  '/api/widget/session': typeof ApiWidgetSessionRoute
   '/api/workspace/portfolio-overview': typeof ApiWorkspacePortfolioOverviewRoute
   '/.well-known/oauth-protected-resource/': typeof DotwellKnownOauthProtectedResourceIndexRoute
   '/_app/settings/': typeof AppSettingsIndexRoute
@@ -2958,6 +3145,7 @@ export interface FileRoutesById {
   '/api/github/connections/': typeof ApiGithubConnectionsIndexRoute
   '/api/gsc/connections/': typeof ApiGscConnectionsIndexRoute
   '/api/stripe/connections/': typeof ApiStripeConnectionsIndexRoute
+  '/api/widget/threads/': typeof ApiWidgetThreadsIndexRoute
   '/api/workspace/issues/': typeof ApiWorkspaceIssuesIndexRoute
   '/api/yandex/connections/': typeof ApiYandexConnectionsIndexRoute
   '/_app/w/$workspaceSlug/settings/$section': typeof AppWWorkspaceSlugSettingsSectionRoute
@@ -3038,12 +3226,14 @@ export interface FileRoutesById {
   '/api/sites/$id/source-mapping/release-contract': typeof ApiSitesIdSourceMappingReleaseContractRoute
   '/api/sites/$id/submissions/$submissionId': typeof ApiSitesIdSubmissionsSubmissionIdRoute
   '/api/sites/$id/telegram/link-token': typeof ApiSitesIdTelegramLinkTokenRoute
+  '/api/sites/$id/widget/rotate-secret': typeof ApiSitesIdWidgetRotateSecretRoute
   '/api/sites/$id/yandex/data': typeof ApiSitesIdYandexDataRoute
   '/api/sites/$id/yandex/doctor': typeof ApiSitesIdYandexDoctorRoute
   '/api/sites/$id/yandex/link': typeof ApiSitesIdYandexLinkRoute
   '/api/sites/$id/yandex/properties': typeof ApiSitesIdYandexPropertiesRoute
   '/api/sites/$id/yandex/quota': typeof ApiSitesIdYandexQuotaRoute
   '/api/sites/$id/yandex/recrawl': typeof ApiSitesIdYandexRecrawlRoute
+  '/api/widget/threads/$threadId/messages': typeof ApiWidgetThreadsThreadIdMessagesRouteWithChildren
   '/api/workspace/agent-runtimes/$runtimeId/policy': typeof ApiWorkspaceAgentRuntimesRuntimeIdPolicyRoute
   '/api/workspace/issues/$issueId/claim': typeof ApiWorkspaceIssuesIssueIdClaimRoute
   '/api/workspace/issues/$issueId/dismiss': typeof ApiWorkspaceIssuesIssueIdDismissRoute
@@ -3062,22 +3252,28 @@ export interface FileRoutesById {
   '/api/sites/$id/gsc/': typeof ApiSitesIdGscIndexRoute
   '/api/sites/$id/profile/': typeof ApiSitesIdProfileIndexRoute
   '/api/sites/$id/submissions/': typeof ApiSitesIdSubmissionsIndexRoute
+  '/api/sites/$id/widget/': typeof ApiSitesIdWidgetIndexRoute
+  '/api/widget/threads/$threadId/': typeof ApiWidgetThreadsThreadIdIndexRoute
   '/api/workspace/issues/$issueId/': typeof ApiWorkspaceIssuesIssueIdIndexRoute
   '/_app/w/$workspaceSlug/settings/integrations/$provider': typeof AppWWorkspaceSlugSettingsIntegrationsProviderRoute
   '/_app/w/$workspaceSlug/sites/$id/$view': typeof AppWWorkspaceSlugSitesIdViewRoute
   '/api/agent/jobs/$jobUid/attachments/$attachmentId': typeof ApiAgentJobsJobUidAttachmentsAttachmentIdRoute
   '/api/sites/$id/agent/runtimes/bind': typeof ApiSitesIdAgentRuntimesBindRoute
   '/api/sites/$id/context/nodes/$nodeId': typeof ApiSitesIdContextNodesNodeIdRoute
+  '/api/sites/$id/discord/moderation/actions': typeof ApiSitesIdDiscordModerationActionsRoute
   '/api/sites/$id/facts/policies/$slug': typeof ApiSitesIdFactsPoliciesSlugRoute
   '/api/sites/$id/geo/prompts/$promptId': typeof ApiSitesIdGeoPromptsPromptIdRoute
   '/api/sites/$id/geo/prompts/run': typeof ApiSitesIdGeoPromptsRunRoute
   '/api/sites/$id/geo/runs/import': typeof ApiSitesIdGeoRunsImportRoute
   '/api/sites/$id/inbox/deliveries/$deliveryUid': typeof ApiSitesIdInboxDeliveriesDeliveryUidRouteWithChildren
+  '/api/sites/$id/inbox/threads/mark-all-read': typeof ApiSitesIdInboxThreadsMarkAllReadRoute
   '/api/sites/$id/integrations/$provider/doctor': typeof ApiSitesIdIntegrationsProviderDoctorRoute
+  '/api/sites/$id/telegram/moderation/actions': typeof ApiSitesIdTelegramModerationActionsRoute
   '/api/sites/$id/tools/authority/refresh': typeof ApiSitesIdToolsAuthorityRefreshRoute
   '/api/sites/$id/tools/seo/keywords': typeof ApiSitesIdToolsSeoKeywordsRoute
   '/api/sites/$id/tools/seo/serp': typeof ApiSitesIdToolsSeoSerpRoute
   '/api/sites/$id/context/nodes/': typeof ApiSitesIdContextNodesIndexRoute
+  '/api/sites/$id/discord/bots/': typeof ApiSitesIdDiscordBotsIndexRoute
   '/api/sites/$id/email/channels/': typeof ApiSitesIdEmailChannelsIndexRoute
   '/api/sites/$id/geo/citation-gaps/': typeof ApiSitesIdGeoCitationGapsIndexRoute
   '/api/sites/$id/geo/prompts/': typeof ApiSitesIdGeoPromptsIndexRoute
@@ -3085,6 +3281,10 @@ export interface FileRoutesById {
   '/api/sites/$id/telegram/bots/': typeof ApiSitesIdTelegramBotsIndexRoute
   '/api/sites/$id/tools/authority/': typeof ApiSitesIdToolsAuthorityIndexRoute
   '/_app/w/$workspaceSlug/sites/$id/integrations/$integration': typeof AppWWorkspaceSlugSitesIdIntegrationsIntegrationRoute
+  '/api/sites/$id/discord/bots/$botId/activate': typeof ApiSitesIdDiscordBotsBotIdActivateRoute
+  '/api/sites/$id/discord/bots/$botId/channels': typeof ApiSitesIdDiscordBotsBotIdChannelsRoute
+  '/api/sites/$id/discord/bots/$botId/permissions': typeof ApiSitesIdDiscordBotsBotIdPermissionsRoute
+  '/api/sites/$id/discord/bots/$botId/ticket-panel': typeof ApiSitesIdDiscordBotsBotIdTicketPanelRoute
   '/api/sites/$id/email/channels/$direction/disable': typeof ApiSitesIdEmailChannelsDirectionDisableRoute
   '/api/sites/$id/email/channels/$direction/health': typeof ApiSitesIdEmailChannelsDirectionHealthRoute
   '/api/sites/$id/email/channels/$direction/plan': typeof ApiSitesIdEmailChannelsDirectionPlanRoute
@@ -3105,7 +3305,9 @@ export interface FileRoutesById {
   '/api/sites/$id/inbox/threads/$threadId/snooze': typeof ApiSitesIdInboxThreadsThreadIdSnoozeRoute
   '/api/sites/$id/inbox/threads/$threadId/spam': typeof ApiSitesIdInboxThreadsThreadIdSpamRoute
   '/api/sites/$id/telegram/bots/$botId/activate': typeof ApiSitesIdTelegramBotsBotIdActivateRoute
+  '/api/sites/$id/telegram/bots/$botId/permissions': typeof ApiSitesIdTelegramBotsBotIdPermissionsRoute
   '/_app/w/$workspaceSlug/sites/$id/integrations/': typeof AppWWorkspaceSlugSitesIdIntegrationsIndexRoute
+  '/api/sites/$id/discord/bots/$botId/': typeof ApiSitesIdDiscordBotsBotIdIndexRoute
   '/api/sites/$id/email/channels/$direction/': typeof ApiSitesIdEmailChannelsDirectionIndexRoute
   '/api/sites/$id/geo/citation-gaps/$gapId/': typeof ApiSitesIdGeoCitationGapsGapIdIndexRoute
   '/api/sites/$id/inbox/threads/$threadId/': typeof ApiSitesIdInboxThreadsThreadIdIndexRoute
@@ -3113,6 +3315,7 @@ export interface FileRoutesById {
   '/api/sites/$id/email/channels/receive/addresses/$addressUid': typeof ApiSitesIdEmailChannelsReceiveAddressesAddressUidRoute
   '/api/sites/$id/inbox/messages/$messageId/attachments/$idx': typeof ApiSitesIdInboxMessagesMessageIdAttachmentsIdxRoute
   '/api/sites/$id/inbox/threads/$threadId/drafts/$draftId': typeof ApiSitesIdInboxThreadsThreadIdDraftsDraftIdRouteWithChildren
+  '/api/widget/threads/$threadId/messages/$messageId/attachments/$idx': typeof ApiWidgetThreadsThreadIdMessagesMessageIdAttachmentsIdxRoute
   '/api/sites/$id/email/channels/receive/addresses/': typeof ApiSitesIdEmailChannelsReceiveAddressesIndexRoute
   '/api/sites/$id/inbox/threads/$threadId/drafts/$draftId/approve': typeof ApiSitesIdInboxThreadsThreadIdDraftsDraftIdApproveRoute
   '/api/sites/$id/inbox/threads/$threadId/drafts/$draftId/reject': typeof ApiSitesIdInboxThreadsThreadIdDraftsDraftIdRejectRoute
@@ -3163,6 +3366,7 @@ export interface FileRouteTypes {
     | '/oauth/userinfo'
     | '/s/$token'
     | '/sitemaps/core.xml'
+    | '/widget/frame'
     | '/docs/'
     | '/.well-known/oauth-protected-resource/$'
     | '/settings/$'
@@ -3191,6 +3395,10 @@ export interface FileRouteTypes {
     | '/api/overview/inbox'
     | '/api/sites/$id'
     | '/api/webhook-endpoints/$id'
+    | '/api/widget/events'
+    | '/api/widget/guest-session'
+    | '/api/widget/logo'
+    | '/api/widget/session'
     | '/api/workspace/portfolio-overview'
     | '/.well-known/oauth-protected-resource/'
     | '/settings/'
@@ -3288,6 +3496,7 @@ export interface FileRouteTypes {
     | '/api/github/connections/'
     | '/api/gsc/connections/'
     | '/api/stripe/connections/'
+    | '/api/widget/threads/'
     | '/api/workspace/issues/'
     | '/api/yandex/connections/'
     | '/w/$workspaceSlug/settings/$section'
@@ -3368,12 +3577,14 @@ export interface FileRouteTypes {
     | '/api/sites/$id/source-mapping/release-contract'
     | '/api/sites/$id/submissions/$submissionId'
     | '/api/sites/$id/telegram/link-token'
+    | '/api/sites/$id/widget/rotate-secret'
     | '/api/sites/$id/yandex/data'
     | '/api/sites/$id/yandex/doctor'
     | '/api/sites/$id/yandex/link'
     | '/api/sites/$id/yandex/properties'
     | '/api/sites/$id/yandex/quota'
     | '/api/sites/$id/yandex/recrawl'
+    | '/api/widget/threads/$threadId/messages'
     | '/api/workspace/agent-runtimes/$runtimeId/policy'
     | '/api/workspace/issues/$issueId/claim'
     | '/api/workspace/issues/$issueId/dismiss'
@@ -3392,22 +3603,28 @@ export interface FileRouteTypes {
     | '/api/sites/$id/gsc/'
     | '/api/sites/$id/profile/'
     | '/api/sites/$id/submissions/'
+    | '/api/sites/$id/widget/'
+    | '/api/widget/threads/$threadId/'
     | '/api/workspace/issues/$issueId/'
     | '/w/$workspaceSlug/settings/integrations/$provider'
     | '/w/$workspaceSlug/sites/$id/$view'
     | '/api/agent/jobs/$jobUid/attachments/$attachmentId'
     | '/api/sites/$id/agent/runtimes/bind'
     | '/api/sites/$id/context/nodes/$nodeId'
+    | '/api/sites/$id/discord/moderation/actions'
     | '/api/sites/$id/facts/policies/$slug'
     | '/api/sites/$id/geo/prompts/$promptId'
     | '/api/sites/$id/geo/prompts/run'
     | '/api/sites/$id/geo/runs/import'
     | '/api/sites/$id/inbox/deliveries/$deliveryUid'
+    | '/api/sites/$id/inbox/threads/mark-all-read'
     | '/api/sites/$id/integrations/$provider/doctor'
+    | '/api/sites/$id/telegram/moderation/actions'
     | '/api/sites/$id/tools/authority/refresh'
     | '/api/sites/$id/tools/seo/keywords'
     | '/api/sites/$id/tools/seo/serp'
     | '/api/sites/$id/context/nodes/'
+    | '/api/sites/$id/discord/bots/'
     | '/api/sites/$id/email/channels/'
     | '/api/sites/$id/geo/citation-gaps/'
     | '/api/sites/$id/geo/prompts/'
@@ -3415,6 +3632,10 @@ export interface FileRouteTypes {
     | '/api/sites/$id/telegram/bots/'
     | '/api/sites/$id/tools/authority/'
     | '/w/$workspaceSlug/sites/$id/integrations/$integration'
+    | '/api/sites/$id/discord/bots/$botId/activate'
+    | '/api/sites/$id/discord/bots/$botId/channels'
+    | '/api/sites/$id/discord/bots/$botId/permissions'
+    | '/api/sites/$id/discord/bots/$botId/ticket-panel'
     | '/api/sites/$id/email/channels/$direction/disable'
     | '/api/sites/$id/email/channels/$direction/health'
     | '/api/sites/$id/email/channels/$direction/plan'
@@ -3435,7 +3656,9 @@ export interface FileRouteTypes {
     | '/api/sites/$id/inbox/threads/$threadId/snooze'
     | '/api/sites/$id/inbox/threads/$threadId/spam'
     | '/api/sites/$id/telegram/bots/$botId/activate'
+    | '/api/sites/$id/telegram/bots/$botId/permissions'
     | '/w/$workspaceSlug/sites/$id/integrations/'
+    | '/api/sites/$id/discord/bots/$botId/'
     | '/api/sites/$id/email/channels/$direction/'
     | '/api/sites/$id/geo/citation-gaps/$gapId/'
     | '/api/sites/$id/inbox/threads/$threadId/'
@@ -3443,6 +3666,7 @@ export interface FileRouteTypes {
     | '/api/sites/$id/email/channels/receive/addresses/$addressUid'
     | '/api/sites/$id/inbox/messages/$messageId/attachments/$idx'
     | '/api/sites/$id/inbox/threads/$threadId/drafts/$draftId'
+    | '/api/widget/threads/$threadId/messages/$messageId/attachments/$idx'
     | '/api/sites/$id/email/channels/receive/addresses/'
     | '/api/sites/$id/inbox/threads/$threadId/drafts/$draftId/approve'
     | '/api/sites/$id/inbox/threads/$threadId/drafts/$draftId/reject'
@@ -3488,6 +3712,7 @@ export interface FileRouteTypes {
     | '/oauth/userinfo'
     | '/s/$token'
     | '/sitemaps/core.xml'
+    | '/widget/frame'
     | '/docs'
     | '/.well-known/oauth-protected-resource/$'
     | '/settings/$'
@@ -3516,6 +3741,10 @@ export interface FileRouteTypes {
     | '/api/overview/inbox'
     | '/api/sites/$id'
     | '/api/webhook-endpoints/$id'
+    | '/api/widget/events'
+    | '/api/widget/guest-session'
+    | '/api/widget/logo'
+    | '/api/widget/session'
     | '/api/workspace/portfolio-overview'
     | '/.well-known/oauth-protected-resource'
     | '/settings'
@@ -3611,6 +3840,7 @@ export interface FileRouteTypes {
     | '/api/github/connections'
     | '/api/gsc/connections'
     | '/api/stripe/connections'
+    | '/api/widget/threads'
     | '/api/workspace/issues'
     | '/api/yandex/connections'
     | '/w/$workspaceSlug/settings/$section'
@@ -3691,12 +3921,14 @@ export interface FileRouteTypes {
     | '/api/sites/$id/source-mapping/release-contract'
     | '/api/sites/$id/submissions/$submissionId'
     | '/api/sites/$id/telegram/link-token'
+    | '/api/sites/$id/widget/rotate-secret'
     | '/api/sites/$id/yandex/data'
     | '/api/sites/$id/yandex/doctor'
     | '/api/sites/$id/yandex/link'
     | '/api/sites/$id/yandex/properties'
     | '/api/sites/$id/yandex/quota'
     | '/api/sites/$id/yandex/recrawl'
+    | '/api/widget/threads/$threadId/messages'
     | '/api/workspace/agent-runtimes/$runtimeId/policy'
     | '/api/workspace/issues/$issueId/claim'
     | '/api/workspace/issues/$issueId/dismiss'
@@ -3715,22 +3947,28 @@ export interface FileRouteTypes {
     | '/api/sites/$id/gsc'
     | '/api/sites/$id/profile'
     | '/api/sites/$id/submissions'
+    | '/api/sites/$id/widget'
+    | '/api/widget/threads/$threadId'
     | '/api/workspace/issues/$issueId'
     | '/w/$workspaceSlug/settings/integrations/$provider'
     | '/w/$workspaceSlug/sites/$id/$view'
     | '/api/agent/jobs/$jobUid/attachments/$attachmentId'
     | '/api/sites/$id/agent/runtimes/bind'
     | '/api/sites/$id/context/nodes/$nodeId'
+    | '/api/sites/$id/discord/moderation/actions'
     | '/api/sites/$id/facts/policies/$slug'
     | '/api/sites/$id/geo/prompts/$promptId'
     | '/api/sites/$id/geo/prompts/run'
     | '/api/sites/$id/geo/runs/import'
     | '/api/sites/$id/inbox/deliveries/$deliveryUid'
+    | '/api/sites/$id/inbox/threads/mark-all-read'
     | '/api/sites/$id/integrations/$provider/doctor'
+    | '/api/sites/$id/telegram/moderation/actions'
     | '/api/sites/$id/tools/authority/refresh'
     | '/api/sites/$id/tools/seo/keywords'
     | '/api/sites/$id/tools/seo/serp'
     | '/api/sites/$id/context/nodes'
+    | '/api/sites/$id/discord/bots'
     | '/api/sites/$id/email/channels'
     | '/api/sites/$id/geo/citation-gaps'
     | '/api/sites/$id/geo/prompts'
@@ -3738,6 +3976,10 @@ export interface FileRouteTypes {
     | '/api/sites/$id/telegram/bots'
     | '/api/sites/$id/tools/authority'
     | '/w/$workspaceSlug/sites/$id/integrations/$integration'
+    | '/api/sites/$id/discord/bots/$botId/activate'
+    | '/api/sites/$id/discord/bots/$botId/channels'
+    | '/api/sites/$id/discord/bots/$botId/permissions'
+    | '/api/sites/$id/discord/bots/$botId/ticket-panel'
     | '/api/sites/$id/email/channels/$direction/disable'
     | '/api/sites/$id/email/channels/$direction/health'
     | '/api/sites/$id/email/channels/$direction/plan'
@@ -3758,7 +4000,9 @@ export interface FileRouteTypes {
     | '/api/sites/$id/inbox/threads/$threadId/snooze'
     | '/api/sites/$id/inbox/threads/$threadId/spam'
     | '/api/sites/$id/telegram/bots/$botId/activate'
+    | '/api/sites/$id/telegram/bots/$botId/permissions'
     | '/w/$workspaceSlug/sites/$id/integrations'
+    | '/api/sites/$id/discord/bots/$botId'
     | '/api/sites/$id/email/channels/$direction'
     | '/api/sites/$id/geo/citation-gaps/$gapId'
     | '/api/sites/$id/inbox/threads/$threadId'
@@ -3766,6 +4010,7 @@ export interface FileRouteTypes {
     | '/api/sites/$id/email/channels/receive/addresses/$addressUid'
     | '/api/sites/$id/inbox/messages/$messageId/attachments/$idx'
     | '/api/sites/$id/inbox/threads/$threadId/drafts/$draftId'
+    | '/api/widget/threads/$threadId/messages/$messageId/attachments/$idx'
     | '/api/sites/$id/email/channels/receive/addresses'
     | '/api/sites/$id/inbox/threads/$threadId/drafts/$draftId/approve'
     | '/api/sites/$id/inbox/threads/$threadId/drafts/$draftId/reject'
@@ -3815,6 +4060,7 @@ export interface FileRouteTypes {
     | '/oauth/userinfo'
     | '/s/$token'
     | '/sitemaps/core.xml'
+    | '/widget/frame'
     | '/docs/'
     | '/.well-known/oauth-protected-resource/$'
     | '/_app/settings/$'
@@ -3843,6 +4089,10 @@ export interface FileRouteTypes {
     | '/api/overview/inbox'
     | '/api/sites/$id'
     | '/api/webhook-endpoints/$id'
+    | '/api/widget/events'
+    | '/api/widget/guest-session'
+    | '/api/widget/logo'
+    | '/api/widget/session'
     | '/api/workspace/portfolio-overview'
     | '/.well-known/oauth-protected-resource/'
     | '/_app/settings/'
@@ -3940,6 +4190,7 @@ export interface FileRouteTypes {
     | '/api/github/connections/'
     | '/api/gsc/connections/'
     | '/api/stripe/connections/'
+    | '/api/widget/threads/'
     | '/api/workspace/issues/'
     | '/api/yandex/connections/'
     | '/_app/w/$workspaceSlug/settings/$section'
@@ -4020,12 +4271,14 @@ export interface FileRouteTypes {
     | '/api/sites/$id/source-mapping/release-contract'
     | '/api/sites/$id/submissions/$submissionId'
     | '/api/sites/$id/telegram/link-token'
+    | '/api/sites/$id/widget/rotate-secret'
     | '/api/sites/$id/yandex/data'
     | '/api/sites/$id/yandex/doctor'
     | '/api/sites/$id/yandex/link'
     | '/api/sites/$id/yandex/properties'
     | '/api/sites/$id/yandex/quota'
     | '/api/sites/$id/yandex/recrawl'
+    | '/api/widget/threads/$threadId/messages'
     | '/api/workspace/agent-runtimes/$runtimeId/policy'
     | '/api/workspace/issues/$issueId/claim'
     | '/api/workspace/issues/$issueId/dismiss'
@@ -4044,22 +4297,28 @@ export interface FileRouteTypes {
     | '/api/sites/$id/gsc/'
     | '/api/sites/$id/profile/'
     | '/api/sites/$id/submissions/'
+    | '/api/sites/$id/widget/'
+    | '/api/widget/threads/$threadId/'
     | '/api/workspace/issues/$issueId/'
     | '/_app/w/$workspaceSlug/settings/integrations/$provider'
     | '/_app/w/$workspaceSlug/sites/$id/$view'
     | '/api/agent/jobs/$jobUid/attachments/$attachmentId'
     | '/api/sites/$id/agent/runtimes/bind'
     | '/api/sites/$id/context/nodes/$nodeId'
+    | '/api/sites/$id/discord/moderation/actions'
     | '/api/sites/$id/facts/policies/$slug'
     | '/api/sites/$id/geo/prompts/$promptId'
     | '/api/sites/$id/geo/prompts/run'
     | '/api/sites/$id/geo/runs/import'
     | '/api/sites/$id/inbox/deliveries/$deliveryUid'
+    | '/api/sites/$id/inbox/threads/mark-all-read'
     | '/api/sites/$id/integrations/$provider/doctor'
+    | '/api/sites/$id/telegram/moderation/actions'
     | '/api/sites/$id/tools/authority/refresh'
     | '/api/sites/$id/tools/seo/keywords'
     | '/api/sites/$id/tools/seo/serp'
     | '/api/sites/$id/context/nodes/'
+    | '/api/sites/$id/discord/bots/'
     | '/api/sites/$id/email/channels/'
     | '/api/sites/$id/geo/citation-gaps/'
     | '/api/sites/$id/geo/prompts/'
@@ -4067,6 +4326,10 @@ export interface FileRouteTypes {
     | '/api/sites/$id/telegram/bots/'
     | '/api/sites/$id/tools/authority/'
     | '/_app/w/$workspaceSlug/sites/$id/integrations/$integration'
+    | '/api/sites/$id/discord/bots/$botId/activate'
+    | '/api/sites/$id/discord/bots/$botId/channels'
+    | '/api/sites/$id/discord/bots/$botId/permissions'
+    | '/api/sites/$id/discord/bots/$botId/ticket-panel'
     | '/api/sites/$id/email/channels/$direction/disable'
     | '/api/sites/$id/email/channels/$direction/health'
     | '/api/sites/$id/email/channels/$direction/plan'
@@ -4087,7 +4350,9 @@ export interface FileRouteTypes {
     | '/api/sites/$id/inbox/threads/$threadId/snooze'
     | '/api/sites/$id/inbox/threads/$threadId/spam'
     | '/api/sites/$id/telegram/bots/$botId/activate'
+    | '/api/sites/$id/telegram/bots/$botId/permissions'
     | '/_app/w/$workspaceSlug/sites/$id/integrations/'
+    | '/api/sites/$id/discord/bots/$botId/'
     | '/api/sites/$id/email/channels/$direction/'
     | '/api/sites/$id/geo/citation-gaps/$gapId/'
     | '/api/sites/$id/inbox/threads/$threadId/'
@@ -4095,6 +4360,7 @@ export interface FileRouteTypes {
     | '/api/sites/$id/email/channels/receive/addresses/$addressUid'
     | '/api/sites/$id/inbox/messages/$messageId/attachments/$idx'
     | '/api/sites/$id/inbox/threads/$threadId/drafts/$draftId'
+    | '/api/widget/threads/$threadId/messages/$messageId/attachments/$idx'
     | '/api/sites/$id/email/channels/receive/addresses/'
     | '/api/sites/$id/inbox/threads/$threadId/drafts/$draftId/approve'
     | '/api/sites/$id/inbox/threads/$threadId/drafts/$draftId/reject'
@@ -4137,6 +4403,7 @@ export interface RootRouteChildren {
   OauthUserinfoRoute: typeof OauthUserinfoRoute
   STokenRoute: typeof STokenRoute
   SitemapsCoreDotxmlRoute: typeof SitemapsCoreDotxmlRoute
+  WidgetFrameRoute: typeof WidgetFrameRoute
   DotwellKnownOauthProtectedResourceSplatRoute: typeof DotwellKnownOauthProtectedResourceSplatRoute
   ApiAgentOverviewRoute: typeof ApiAgentOverviewRoute
   ApiAuthSplatRoute: typeof ApiAuthSplatRoute
@@ -4159,6 +4426,10 @@ export interface RootRouteChildren {
   ApiOrgsAttentionRecordsRoute: typeof ApiOrgsAttentionRecordsRoute
   ApiSitesIdRoute: typeof ApiSitesIdRouteWithChildren
   ApiWebhookEndpointsIdRoute: typeof ApiWebhookEndpointsIdRouteWithChildren
+  ApiWidgetEventsRoute: typeof ApiWidgetEventsRoute
+  ApiWidgetGuestSessionRoute: typeof ApiWidgetGuestSessionRoute
+  ApiWidgetLogoRoute: typeof ApiWidgetLogoRoute
+  ApiWidgetSessionRoute: typeof ApiWidgetSessionRoute
   ApiWorkspacePortfolioOverviewRoute: typeof ApiWorkspacePortfolioOverviewRoute
   DotwellKnownOauthProtectedResourceIndexRoute: typeof DotwellKnownOauthProtectedResourceIndexRoute
   ApiActionsIndexRoute: typeof ApiActionsIndexRoute
@@ -4214,6 +4485,7 @@ export interface RootRouteChildren {
   ApiGithubConnectionsIndexRoute: typeof ApiGithubConnectionsIndexRoute
   ApiGscConnectionsIndexRoute: typeof ApiGscConnectionsIndexRoute
   ApiStripeConnectionsIndexRoute: typeof ApiStripeConnectionsIndexRoute
+  ApiWidgetThreadsIndexRoute: typeof ApiWidgetThreadsIndexRoute
   ApiWorkspaceIssuesIndexRoute: typeof ApiWorkspaceIssuesIndexRoute
   ApiYandexConnectionsIndexRoute: typeof ApiYandexConnectionsIndexRoute
   ApiAgentJobsJobUidCompleteRoute: typeof ApiAgentJobsJobUidCompleteRoute
@@ -4237,6 +4509,7 @@ export interface RootRouteChildren {
   ApiSettingsIntegrationsGscCredentialsRoute: typeof ApiSettingsIntegrationsGscCredentialsRoute
   ApiSettingsIntegrationsGscDisconnectRoute: typeof ApiSettingsIntegrationsGscDisconnectRoute
   ApiSettingsIntegrationsGscStatusRoute: typeof ApiSettingsIntegrationsGscStatusRoute
+  ApiWidgetThreadsThreadIdMessagesRoute: typeof ApiWidgetThreadsThreadIdMessagesRouteWithChildren
   ApiWorkspaceAgentRuntimesRuntimeIdPolicyRoute: typeof ApiWorkspaceAgentRuntimesRuntimeIdPolicyRoute
   ApiWorkspaceIssuesIssueIdClaimRoute: typeof ApiWorkspaceIssuesIssueIdClaimRoute
   ApiWorkspaceIssuesIssueIdDismissRoute: typeof ApiWorkspaceIssuesIssueIdDismissRoute
@@ -4244,6 +4517,7 @@ export interface RootRouteChildren {
   ApiWorkspaceIssuesIssueIdSubmitRoute: typeof ApiWorkspaceIssuesIssueIdSubmitRoute
   ApiWorkspaceIssuesIssueIdVerifyRoute: typeof ApiWorkspaceIssuesIssueIdVerifyRoute
   ApiYandexConnectionsConnectionUidDisconnectRoute: typeof ApiYandexConnectionsConnectionUidDisconnectRoute
+  ApiWidgetThreadsThreadIdIndexRoute: typeof ApiWidgetThreadsThreadIdIndexRoute
   ApiWorkspaceIssuesIssueIdIndexRoute: typeof ApiWorkspaceIssuesIssueIdIndexRoute
   ApiAgentJobsJobUidAttachmentsAttachmentIdRoute: typeof ApiAgentJobsJobUidAttachmentsAttachmentIdRoute
 }
@@ -4389,6 +4663,13 @@ declare module '@tanstack/react-router' {
       fullPath: '/docs/'
       preLoaderRoute: typeof DocsIndexRouteImport
       parentRoute: typeof DocsRoute
+    }
+    '/widget/frame': {
+      id: '/widget/frame'
+      path: '/widget/frame'
+      fullPath: '/widget/frame'
+      preLoaderRoute: typeof WidgetFrameRouteImport
+      parentRoute: typeof rootRouteImport
     }
     '/sitemaps/core.xml': {
       id: '/sitemaps/core.xml'
@@ -4649,6 +4930,34 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiWorkspacePortfolioOverviewRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/widget/session': {
+      id: '/api/widget/session'
+      path: '/api/widget/session'
+      fullPath: '/api/widget/session'
+      preLoaderRoute: typeof ApiWidgetSessionRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/widget/logo': {
+      id: '/api/widget/logo'
+      path: '/api/widget/logo'
+      fullPath: '/api/widget/logo'
+      preLoaderRoute: typeof ApiWidgetLogoRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/widget/guest-session': {
+      id: '/api/widget/guest-session'
+      path: '/api/widget/guest-session'
+      fullPath: '/api/widget/guest-session'
+      preLoaderRoute: typeof ApiWidgetGuestSessionRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/widget/events': {
+      id: '/api/widget/events'
+      path: '/api/widget/events'
+      fullPath: '/api/widget/events'
+      preLoaderRoute: typeof ApiWidgetEventsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/webhook-endpoints/$id': {
       id: '/api/webhook-endpoints/$id'
       path: '/api/webhook-endpoints/$id'
@@ -4850,6 +5159,13 @@ declare module '@tanstack/react-router' {
       path: '/api/workspace/issues'
       fullPath: '/api/workspace/issues/'
       preLoaderRoute: typeof ApiWorkspaceIssuesIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/widget/threads/': {
+      id: '/api/widget/threads/'
+      path: '/api/widget/threads'
+      fullPath: '/api/widget/threads/'
+      preLoaderRoute: typeof ApiWidgetThreadsIndexRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/stripe/connections/': {
@@ -5447,6 +5763,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiWorkspaceIssuesIssueIdIndexRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/widget/threads/$threadId/': {
+      id: '/api/widget/threads/$threadId/'
+      path: '/api/widget/threads/$threadId'
+      fullPath: '/api/widget/threads/$threadId/'
+      preLoaderRoute: typeof ApiWidgetThreadsThreadIdIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/sites/$id/widget/': {
+      id: '/api/sites/$id/widget/'
+      path: '/widget'
+      fullPath: '/api/sites/$id/widget/'
+      preLoaderRoute: typeof ApiSitesIdWidgetIndexRouteImport
+      parentRoute: typeof ApiSitesIdRoute
+    }
     '/api/sites/$id/submissions/': {
       id: '/api/sites/$id/submissions/'
       path: '/submissions'
@@ -5573,6 +5903,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiWorkspaceAgentRuntimesRuntimeIdPolicyRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/widget/threads/$threadId/messages': {
+      id: '/api/widget/threads/$threadId/messages'
+      path: '/api/widget/threads/$threadId/messages'
+      fullPath: '/api/widget/threads/$threadId/messages'
+      preLoaderRoute: typeof ApiWidgetThreadsThreadIdMessagesRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/sites/$id/yandex/recrawl': {
       id: '/api/sites/$id/yandex/recrawl'
       path: '/yandex/recrawl'
@@ -5613,6 +5950,13 @@ declare module '@tanstack/react-router' {
       path: '/yandex/data'
       fullPath: '/api/sites/$id/yandex/data'
       preLoaderRoute: typeof ApiSitesIdYandexDataRouteImport
+      parentRoute: typeof ApiSitesIdRoute
+    }
+    '/api/sites/$id/widget/rotate-secret': {
+      id: '/api/sites/$id/widget/rotate-secret'
+      path: '/widget/rotate-secret'
+      fullPath: '/api/sites/$id/widget/rotate-secret'
+      preLoaderRoute: typeof ApiSitesIdWidgetRotateSecretRouteImport
       parentRoute: typeof ApiSitesIdRoute
     }
     '/api/sites/$id/telegram/link-token': {
@@ -6203,6 +6547,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiSitesIdEmailChannelsIndexRouteImport
       parentRoute: typeof ApiSitesIdRoute
     }
+    '/api/sites/$id/discord/bots/': {
+      id: '/api/sites/$id/discord/bots/'
+      path: '/discord/bots'
+      fullPath: '/api/sites/$id/discord/bots/'
+      preLoaderRoute: typeof ApiSitesIdDiscordBotsIndexRouteImport
+      parentRoute: typeof ApiSitesIdRoute
+    }
     '/api/sites/$id/context/nodes/': {
       id: '/api/sites/$id/context/nodes/'
       path: '/context/nodes'
@@ -6231,11 +6582,25 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiSitesIdToolsAuthorityRefreshRouteImport
       parentRoute: typeof ApiSitesIdRoute
     }
+    '/api/sites/$id/telegram/moderation/actions': {
+      id: '/api/sites/$id/telegram/moderation/actions'
+      path: '/telegram/moderation/actions'
+      fullPath: '/api/sites/$id/telegram/moderation/actions'
+      preLoaderRoute: typeof ApiSitesIdTelegramModerationActionsRouteImport
+      parentRoute: typeof ApiSitesIdRoute
+    }
     '/api/sites/$id/integrations/$provider/doctor': {
       id: '/api/sites/$id/integrations/$provider/doctor'
       path: '/integrations/$provider/doctor'
       fullPath: '/api/sites/$id/integrations/$provider/doctor'
       preLoaderRoute: typeof ApiSitesIdIntegrationsProviderDoctorRouteImport
+      parentRoute: typeof ApiSitesIdRoute
+    }
+    '/api/sites/$id/inbox/threads/mark-all-read': {
+      id: '/api/sites/$id/inbox/threads/mark-all-read'
+      path: '/inbox/threads/mark-all-read'
+      fullPath: '/api/sites/$id/inbox/threads/mark-all-read'
+      preLoaderRoute: typeof ApiSitesIdInboxThreadsMarkAllReadRouteImport
       parentRoute: typeof ApiSitesIdRoute
     }
     '/api/sites/$id/inbox/deliveries/$deliveryUid': {
@@ -6271,6 +6636,13 @@ declare module '@tanstack/react-router' {
       path: '/facts/policies/$slug'
       fullPath: '/api/sites/$id/facts/policies/$slug'
       preLoaderRoute: typeof ApiSitesIdFactsPoliciesSlugRouteImport
+      parentRoute: typeof ApiSitesIdRoute
+    }
+    '/api/sites/$id/discord/moderation/actions': {
+      id: '/api/sites/$id/discord/moderation/actions'
+      path: '/discord/moderation/actions'
+      fullPath: '/api/sites/$id/discord/moderation/actions'
+      preLoaderRoute: typeof ApiSitesIdDiscordModerationActionsRouteImport
       parentRoute: typeof ApiSitesIdRoute
     }
     '/api/sites/$id/context/nodes/$nodeId': {
@@ -6336,12 +6708,26 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiSitesIdEmailChannelsDirectionIndexRouteImport
       parentRoute: typeof ApiSitesIdRoute
     }
+    '/api/sites/$id/discord/bots/$botId/': {
+      id: '/api/sites/$id/discord/bots/$botId/'
+      path: '/discord/bots/$botId'
+      fullPath: '/api/sites/$id/discord/bots/$botId/'
+      preLoaderRoute: typeof ApiSitesIdDiscordBotsBotIdIndexRouteImport
+      parentRoute: typeof ApiSitesIdRoute
+    }
     '/_app/w/$workspaceSlug/sites/$id/integrations/': {
       id: '/_app/w/$workspaceSlug/sites/$id/integrations/'
       path: '/integrations'
       fullPath: '/w/$workspaceSlug/sites/$id/integrations/'
       preLoaderRoute: typeof AppWWorkspaceSlugSitesIdIntegrationsIndexRouteImport
       parentRoute: typeof AppWWorkspaceSlugSitesIdRoute
+    }
+    '/api/sites/$id/telegram/bots/$botId/permissions': {
+      id: '/api/sites/$id/telegram/bots/$botId/permissions'
+      path: '/telegram/bots/$botId/permissions'
+      fullPath: '/api/sites/$id/telegram/bots/$botId/permissions'
+      preLoaderRoute: typeof ApiSitesIdTelegramBotsBotIdPermissionsRouteImport
+      parentRoute: typeof ApiSitesIdRoute
     }
     '/api/sites/$id/telegram/bots/$botId/activate': {
       id: '/api/sites/$id/telegram/bots/$botId/activate'
@@ -6483,6 +6869,34 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiSitesIdEmailChannelsDirectionDisableRouteImport
       parentRoute: typeof ApiSitesIdRoute
     }
+    '/api/sites/$id/discord/bots/$botId/ticket-panel': {
+      id: '/api/sites/$id/discord/bots/$botId/ticket-panel'
+      path: '/discord/bots/$botId/ticket-panel'
+      fullPath: '/api/sites/$id/discord/bots/$botId/ticket-panel'
+      preLoaderRoute: typeof ApiSitesIdDiscordBotsBotIdTicketPanelRouteImport
+      parentRoute: typeof ApiSitesIdRoute
+    }
+    '/api/sites/$id/discord/bots/$botId/permissions': {
+      id: '/api/sites/$id/discord/bots/$botId/permissions'
+      path: '/discord/bots/$botId/permissions'
+      fullPath: '/api/sites/$id/discord/bots/$botId/permissions'
+      preLoaderRoute: typeof ApiSitesIdDiscordBotsBotIdPermissionsRouteImport
+      parentRoute: typeof ApiSitesIdRoute
+    }
+    '/api/sites/$id/discord/bots/$botId/channels': {
+      id: '/api/sites/$id/discord/bots/$botId/channels'
+      path: '/discord/bots/$botId/channels'
+      fullPath: '/api/sites/$id/discord/bots/$botId/channels'
+      preLoaderRoute: typeof ApiSitesIdDiscordBotsBotIdChannelsRouteImport
+      parentRoute: typeof ApiSitesIdRoute
+    }
+    '/api/sites/$id/discord/bots/$botId/activate': {
+      id: '/api/sites/$id/discord/bots/$botId/activate'
+      path: '/discord/bots/$botId/activate'
+      fullPath: '/api/sites/$id/discord/bots/$botId/activate'
+      preLoaderRoute: typeof ApiSitesIdDiscordBotsBotIdActivateRouteImport
+      parentRoute: typeof ApiSitesIdRoute
+    }
     '/_app/w/$workspaceSlug/sites/$id/integrations/$integration': {
       id: '/_app/w/$workspaceSlug/sites/$id/integrations/$integration'
       path: '/integrations/$integration'
@@ -6496,6 +6910,13 @@ declare module '@tanstack/react-router' {
       fullPath: '/api/sites/$id/email/channels/receive/addresses/'
       preLoaderRoute: typeof ApiSitesIdEmailChannelsReceiveAddressesIndexRouteImport
       parentRoute: typeof ApiSitesIdRoute
+    }
+    '/api/widget/threads/$threadId/messages/$messageId/attachments/$idx': {
+      id: '/api/widget/threads/$threadId/messages/$messageId/attachments/$idx'
+      path: '/$messageId/attachments/$idx'
+      fullPath: '/api/widget/threads/$threadId/messages/$messageId/attachments/$idx'
+      preLoaderRoute: typeof ApiWidgetThreadsThreadIdMessagesMessageIdAttachmentsIdxRouteImport
+      parentRoute: typeof ApiWidgetThreadsThreadIdMessagesRoute
     }
     '/api/sites/$id/inbox/threads/$threadId/drafts/$draftId': {
       id: '/api/sites/$id/inbox/threads/$threadId/drafts/$draftId'
@@ -6958,6 +7379,7 @@ interface ApiSitesIdRouteChildren {
   ApiSitesIdPaymentsIngestRoute: typeof ApiSitesIdPaymentsIngestRoute
   ApiSitesIdSubmissionsSubmissionIdRoute: typeof ApiSitesIdSubmissionsSubmissionIdRoute
   ApiSitesIdTelegramLinkTokenRoute: typeof ApiSitesIdTelegramLinkTokenRoute
+  ApiSitesIdWidgetRotateSecretRoute: typeof ApiSitesIdWidgetRotateSecretRoute
   ApiSitesIdYandexDataRoute: typeof ApiSitesIdYandexDataRoute
   ApiSitesIdYandexDoctorRoute: typeof ApiSitesIdYandexDoctorRoute
   ApiSitesIdYandexLinkRoute: typeof ApiSitesIdYandexLinkRoute
@@ -6973,23 +7395,32 @@ interface ApiSitesIdRouteChildren {
   ApiSitesIdGscIndexRoute: typeof ApiSitesIdGscIndexRoute
   ApiSitesIdProfileIndexRoute: typeof ApiSitesIdProfileIndexRoute
   ApiSitesIdSubmissionsIndexRoute: typeof ApiSitesIdSubmissionsIndexRoute
+  ApiSitesIdWidgetIndexRoute: typeof ApiSitesIdWidgetIndexRoute
   ApiSitesIdContextNodesNodeIdRoute: typeof ApiSitesIdContextNodesNodeIdRoute
+  ApiSitesIdDiscordModerationActionsRoute: typeof ApiSitesIdDiscordModerationActionsRoute
   ApiSitesIdFactsPoliciesSlugRoute: typeof ApiSitesIdFactsPoliciesSlugRoute
   ApiSitesIdGeoPromptsPromptIdRoute: typeof ApiSitesIdGeoPromptsPromptIdRoute
   ApiSitesIdGeoPromptsRunRoute: typeof ApiSitesIdGeoPromptsRunRoute
   ApiSitesIdGeoRunsImportRoute: typeof ApiSitesIdGeoRunsImportRoute
   ApiSitesIdInboxDeliveriesDeliveryUidRoute: typeof ApiSitesIdInboxDeliveriesDeliveryUidRouteWithChildren
+  ApiSitesIdInboxThreadsMarkAllReadRoute: typeof ApiSitesIdInboxThreadsMarkAllReadRoute
   ApiSitesIdIntegrationsProviderDoctorRoute: typeof ApiSitesIdIntegrationsProviderDoctorRoute
+  ApiSitesIdTelegramModerationActionsRoute: typeof ApiSitesIdTelegramModerationActionsRoute
   ApiSitesIdToolsAuthorityRefreshRoute: typeof ApiSitesIdToolsAuthorityRefreshRoute
   ApiSitesIdToolsSeoKeywordsRoute: typeof ApiSitesIdToolsSeoKeywordsRoute
   ApiSitesIdToolsSeoSerpRoute: typeof ApiSitesIdToolsSeoSerpRoute
   ApiSitesIdContextNodesIndexRoute: typeof ApiSitesIdContextNodesIndexRoute
+  ApiSitesIdDiscordBotsIndexRoute: typeof ApiSitesIdDiscordBotsIndexRoute
   ApiSitesIdEmailChannelsIndexRoute: typeof ApiSitesIdEmailChannelsIndexRoute
   ApiSitesIdGeoCitationGapsIndexRoute: typeof ApiSitesIdGeoCitationGapsIndexRoute
   ApiSitesIdGeoPromptsIndexRoute: typeof ApiSitesIdGeoPromptsIndexRoute
   ApiSitesIdInboxThreadsIndexRoute: typeof ApiSitesIdInboxThreadsIndexRoute
   ApiSitesIdTelegramBotsIndexRoute: typeof ApiSitesIdTelegramBotsIndexRoute
   ApiSitesIdToolsAuthorityIndexRoute: typeof ApiSitesIdToolsAuthorityIndexRoute
+  ApiSitesIdDiscordBotsBotIdActivateRoute: typeof ApiSitesIdDiscordBotsBotIdActivateRoute
+  ApiSitesIdDiscordBotsBotIdChannelsRoute: typeof ApiSitesIdDiscordBotsBotIdChannelsRoute
+  ApiSitesIdDiscordBotsBotIdPermissionsRoute: typeof ApiSitesIdDiscordBotsBotIdPermissionsRoute
+  ApiSitesIdDiscordBotsBotIdTicketPanelRoute: typeof ApiSitesIdDiscordBotsBotIdTicketPanelRoute
   ApiSitesIdEmailChannelsDirectionDisableRoute: typeof ApiSitesIdEmailChannelsDirectionDisableRoute
   ApiSitesIdEmailChannelsDirectionHealthRoute: typeof ApiSitesIdEmailChannelsDirectionHealthRoute
   ApiSitesIdEmailChannelsDirectionPlanRoute: typeof ApiSitesIdEmailChannelsDirectionPlanRoute
@@ -7009,6 +7440,8 @@ interface ApiSitesIdRouteChildren {
   ApiSitesIdInboxThreadsThreadIdSnoozeRoute: typeof ApiSitesIdInboxThreadsThreadIdSnoozeRoute
   ApiSitesIdInboxThreadsThreadIdSpamRoute: typeof ApiSitesIdInboxThreadsThreadIdSpamRoute
   ApiSitesIdTelegramBotsBotIdActivateRoute: typeof ApiSitesIdTelegramBotsBotIdActivateRoute
+  ApiSitesIdTelegramBotsBotIdPermissionsRoute: typeof ApiSitesIdTelegramBotsBotIdPermissionsRoute
+  ApiSitesIdDiscordBotsBotIdIndexRoute: typeof ApiSitesIdDiscordBotsBotIdIndexRoute
   ApiSitesIdEmailChannelsDirectionIndexRoute: typeof ApiSitesIdEmailChannelsDirectionIndexRoute
   ApiSitesIdGeoCitationGapsGapIdIndexRoute: typeof ApiSitesIdGeoCitationGapsGapIdIndexRoute
   ApiSitesIdInboxThreadsThreadIdIndexRoute: typeof ApiSitesIdInboxThreadsThreadIdIndexRoute
@@ -7090,6 +7523,7 @@ const ApiSitesIdRouteChildren: ApiSitesIdRouteChildren = {
   ApiSitesIdSubmissionsSubmissionIdRoute:
     ApiSitesIdSubmissionsSubmissionIdRoute,
   ApiSitesIdTelegramLinkTokenRoute: ApiSitesIdTelegramLinkTokenRoute,
+  ApiSitesIdWidgetRotateSecretRoute: ApiSitesIdWidgetRotateSecretRoute,
   ApiSitesIdYandexDataRoute: ApiSitesIdYandexDataRoute,
   ApiSitesIdYandexDoctorRoute: ApiSitesIdYandexDoctorRoute,
   ApiSitesIdYandexLinkRoute: ApiSitesIdYandexLinkRoute,
@@ -7105,25 +7539,41 @@ const ApiSitesIdRouteChildren: ApiSitesIdRouteChildren = {
   ApiSitesIdGscIndexRoute: ApiSitesIdGscIndexRoute,
   ApiSitesIdProfileIndexRoute: ApiSitesIdProfileIndexRoute,
   ApiSitesIdSubmissionsIndexRoute: ApiSitesIdSubmissionsIndexRoute,
+  ApiSitesIdWidgetIndexRoute: ApiSitesIdWidgetIndexRoute,
   ApiSitesIdContextNodesNodeIdRoute: ApiSitesIdContextNodesNodeIdRoute,
+  ApiSitesIdDiscordModerationActionsRoute:
+    ApiSitesIdDiscordModerationActionsRoute,
   ApiSitesIdFactsPoliciesSlugRoute: ApiSitesIdFactsPoliciesSlugRoute,
   ApiSitesIdGeoPromptsPromptIdRoute: ApiSitesIdGeoPromptsPromptIdRoute,
   ApiSitesIdGeoPromptsRunRoute: ApiSitesIdGeoPromptsRunRoute,
   ApiSitesIdGeoRunsImportRoute: ApiSitesIdGeoRunsImportRoute,
   ApiSitesIdInboxDeliveriesDeliveryUidRoute:
     ApiSitesIdInboxDeliveriesDeliveryUidRouteWithChildren,
+  ApiSitesIdInboxThreadsMarkAllReadRoute:
+    ApiSitesIdInboxThreadsMarkAllReadRoute,
   ApiSitesIdIntegrationsProviderDoctorRoute:
     ApiSitesIdIntegrationsProviderDoctorRoute,
+  ApiSitesIdTelegramModerationActionsRoute:
+    ApiSitesIdTelegramModerationActionsRoute,
   ApiSitesIdToolsAuthorityRefreshRoute: ApiSitesIdToolsAuthorityRefreshRoute,
   ApiSitesIdToolsSeoKeywordsRoute: ApiSitesIdToolsSeoKeywordsRoute,
   ApiSitesIdToolsSeoSerpRoute: ApiSitesIdToolsSeoSerpRoute,
   ApiSitesIdContextNodesIndexRoute: ApiSitesIdContextNodesIndexRoute,
+  ApiSitesIdDiscordBotsIndexRoute: ApiSitesIdDiscordBotsIndexRoute,
   ApiSitesIdEmailChannelsIndexRoute: ApiSitesIdEmailChannelsIndexRoute,
   ApiSitesIdGeoCitationGapsIndexRoute: ApiSitesIdGeoCitationGapsIndexRoute,
   ApiSitesIdGeoPromptsIndexRoute: ApiSitesIdGeoPromptsIndexRoute,
   ApiSitesIdInboxThreadsIndexRoute: ApiSitesIdInboxThreadsIndexRoute,
   ApiSitesIdTelegramBotsIndexRoute: ApiSitesIdTelegramBotsIndexRoute,
   ApiSitesIdToolsAuthorityIndexRoute: ApiSitesIdToolsAuthorityIndexRoute,
+  ApiSitesIdDiscordBotsBotIdActivateRoute:
+    ApiSitesIdDiscordBotsBotIdActivateRoute,
+  ApiSitesIdDiscordBotsBotIdChannelsRoute:
+    ApiSitesIdDiscordBotsBotIdChannelsRoute,
+  ApiSitesIdDiscordBotsBotIdPermissionsRoute:
+    ApiSitesIdDiscordBotsBotIdPermissionsRoute,
+  ApiSitesIdDiscordBotsBotIdTicketPanelRoute:
+    ApiSitesIdDiscordBotsBotIdTicketPanelRoute,
   ApiSitesIdEmailChannelsDirectionDisableRoute:
     ApiSitesIdEmailChannelsDirectionDisableRoute,
   ApiSitesIdEmailChannelsDirectionHealthRoute:
@@ -7162,6 +7612,9 @@ const ApiSitesIdRouteChildren: ApiSitesIdRouteChildren = {
     ApiSitesIdInboxThreadsThreadIdSpamRoute,
   ApiSitesIdTelegramBotsBotIdActivateRoute:
     ApiSitesIdTelegramBotsBotIdActivateRoute,
+  ApiSitesIdTelegramBotsBotIdPermissionsRoute:
+    ApiSitesIdTelegramBotsBotIdPermissionsRoute,
+  ApiSitesIdDiscordBotsBotIdIndexRoute: ApiSitesIdDiscordBotsBotIdIndexRoute,
   ApiSitesIdEmailChannelsDirectionIndexRoute:
     ApiSitesIdEmailChannelsDirectionIndexRoute,
   ApiSitesIdGeoCitationGapsGapIdIndexRoute:
@@ -7194,6 +7647,21 @@ const ApiWebhookEndpointsIdRouteChildren: ApiWebhookEndpointsIdRouteChildren = {
 const ApiWebhookEndpointsIdRouteWithChildren =
   ApiWebhookEndpointsIdRoute._addFileChildren(
     ApiWebhookEndpointsIdRouteChildren,
+  )
+
+interface ApiWidgetThreadsThreadIdMessagesRouteChildren {
+  ApiWidgetThreadsThreadIdMessagesMessageIdAttachmentsIdxRoute: typeof ApiWidgetThreadsThreadIdMessagesMessageIdAttachmentsIdxRoute
+}
+
+const ApiWidgetThreadsThreadIdMessagesRouteChildren: ApiWidgetThreadsThreadIdMessagesRouteChildren =
+  {
+    ApiWidgetThreadsThreadIdMessagesMessageIdAttachmentsIdxRoute:
+      ApiWidgetThreadsThreadIdMessagesMessageIdAttachmentsIdxRoute,
+  }
+
+const ApiWidgetThreadsThreadIdMessagesRouteWithChildren =
+  ApiWidgetThreadsThreadIdMessagesRoute._addFileChildren(
+    ApiWidgetThreadsThreadIdMessagesRouteChildren,
   )
 
 const rootRouteChildren: RootRouteChildren = {
@@ -7233,6 +7701,7 @@ const rootRouteChildren: RootRouteChildren = {
   OauthUserinfoRoute: OauthUserinfoRoute,
   STokenRoute: STokenRoute,
   SitemapsCoreDotxmlRoute: SitemapsCoreDotxmlRoute,
+  WidgetFrameRoute: WidgetFrameRoute,
   DotwellKnownOauthProtectedResourceSplatRoute:
     DotwellKnownOauthProtectedResourceSplatRoute,
   ApiAgentOverviewRoute: ApiAgentOverviewRoute,
@@ -7256,6 +7725,10 @@ const rootRouteChildren: RootRouteChildren = {
   ApiOrgsAttentionRecordsRoute: ApiOrgsAttentionRecordsRoute,
   ApiSitesIdRoute: ApiSitesIdRouteWithChildren,
   ApiWebhookEndpointsIdRoute: ApiWebhookEndpointsIdRouteWithChildren,
+  ApiWidgetEventsRoute: ApiWidgetEventsRoute,
+  ApiWidgetGuestSessionRoute: ApiWidgetGuestSessionRoute,
+  ApiWidgetLogoRoute: ApiWidgetLogoRoute,
+  ApiWidgetSessionRoute: ApiWidgetSessionRoute,
   ApiWorkspacePortfolioOverviewRoute: ApiWorkspacePortfolioOverviewRoute,
   DotwellKnownOauthProtectedResourceIndexRoute:
     DotwellKnownOauthProtectedResourceIndexRoute,
@@ -7314,6 +7787,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiGithubConnectionsIndexRoute: ApiGithubConnectionsIndexRoute,
   ApiGscConnectionsIndexRoute: ApiGscConnectionsIndexRoute,
   ApiStripeConnectionsIndexRoute: ApiStripeConnectionsIndexRoute,
+  ApiWidgetThreadsIndexRoute: ApiWidgetThreadsIndexRoute,
   ApiWorkspaceIssuesIndexRoute: ApiWorkspaceIssuesIndexRoute,
   ApiYandexConnectionsIndexRoute: ApiYandexConnectionsIndexRoute,
   ApiAgentJobsJobUidCompleteRoute: ApiAgentJobsJobUidCompleteRoute,
@@ -7353,6 +7827,8 @@ const rootRouteChildren: RootRouteChildren = {
   ApiSettingsIntegrationsGscDisconnectRoute:
     ApiSettingsIntegrationsGscDisconnectRoute,
   ApiSettingsIntegrationsGscStatusRoute: ApiSettingsIntegrationsGscStatusRoute,
+  ApiWidgetThreadsThreadIdMessagesRoute:
+    ApiWidgetThreadsThreadIdMessagesRouteWithChildren,
   ApiWorkspaceAgentRuntimesRuntimeIdPolicyRoute:
     ApiWorkspaceAgentRuntimesRuntimeIdPolicyRoute,
   ApiWorkspaceIssuesIssueIdClaimRoute: ApiWorkspaceIssuesIssueIdClaimRoute,
@@ -7363,6 +7839,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiWorkspaceIssuesIssueIdVerifyRoute: ApiWorkspaceIssuesIssueIdVerifyRoute,
   ApiYandexConnectionsConnectionUidDisconnectRoute:
     ApiYandexConnectionsConnectionUidDisconnectRoute,
+  ApiWidgetThreadsThreadIdIndexRoute: ApiWidgetThreadsThreadIdIndexRoute,
   ApiWorkspaceIssuesIssueIdIndexRoute: ApiWorkspaceIssuesIssueIdIndexRoute,
   ApiAgentJobsJobUidAttachmentsAttachmentIdRoute:
     ApiAgentJobsJobUidAttachmentsAttachmentIdRoute,

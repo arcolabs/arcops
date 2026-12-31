@@ -443,8 +443,26 @@ describePg('KEH-197 org-admin wrap - real Postgres', () => {
   });
 
   test('POST /api/orgs slug collision -> 409 org_already_exists', async () => {
-    // arco-labs already exists (seeded). Creating with that slug must collide.
+    // member-org already exists (seeded). Creating with that slug must collide.
     const res = mockRes();
+    await orgsRoute.routeHandler(
+      {
+        method: 'POST',
+        headers: { authorization: `Bearer ${TS_TOKEN}` },
+        body: { name: 'Member Org Dup', slug: 'member-org' },
+        query: {},
+        params: {},
+      } as any,
+      res as any,
+    );
+    expect(res.statusCode).toBe(409);
+    expect(res.body.error.code).toBe('org_already_exists');
+  });
+
+  test('POST /api/orgs reserved INVITE_ADMIN_ORG_SLUG -> 403 reserved_slug', async () => {
+    // INVITE_ADMIN_ORG_SLUG is configured as 'arco-labs'; self-service creation
+    // of that slug (explicit or derived) must fail closed with 403 reserved_slug.
+    const explicit = mockRes();
     await orgsRoute.routeHandler(
       {
         method: 'POST',
@@ -453,10 +471,24 @@ describePg('KEH-197 org-admin wrap - real Postgres', () => {
         query: {},
         params: {},
       } as any,
-      res as any,
+      explicit as any,
     );
-    expect(res.statusCode).toBe(409);
-    expect(res.body.error.code).toBe('org_already_exists');
+    expect(explicit.statusCode).toBe(403);
+    expect(explicit.body.error.code).toBe('reserved_slug');
+
+    const derived = mockRes();
+    await orgsRoute.routeHandler(
+      {
+        method: 'POST',
+        headers: { authorization: `Bearer ${TS_TOKEN}` },
+        body: { name: 'Arco Labs' },
+        query: {},
+        params: {},
+      } as any,
+      derived as any,
+    );
+    expect(derived.statusCode).toBe(403);
+    expect(derived.body.error.code).toBe('reserved_slug');
   });
 
   test('POST /api/orgs bad input -> 422 (empty name / bad slug)', async () => {

@@ -24,6 +24,14 @@
 import { sql } from 'drizzle-orm';
 import { systemDb } from '@/lib/db/tenant';
 import { parseInviteMetadata, slugifyOrgName } from '@/lib/invite-metadata';
+import {
+  isBootstrapFirstAdminUser,
+  isSelfHostedMode,
+  parsePlatformAdminBaIds,
+  PLATFORM_ADMIN_ORG_ID_SETTING_KEY,
+  readExplicitInviteAdminOrgSlug,
+  readExplicitPlatformAdminOrgId,
+} from '@/lib/auth-policy';
 
 export { inviteMetadataSchema, parseInviteMetadata, slugifyOrgName } from '@/lib/invite-metadata';
 export type { InviteMetadata } from '@/lib/invite-metadata';
@@ -123,20 +131,92 @@ async function ensureMember(
   `);
 }
 
-// Admin gate for the plugin's invitation CRUD endpoints. Better Auth core has
-// no user.role column (that is the admin plugin's field, which we do not
-// mount), so the plugin default would fail-closed for everyone. An invite
-// admin = owner/admin member of the bootstrap admin org (INVITE_ADMIN_ORG_SLUG,
-// default arco-labs). Everyone else: 403.
-export async function isInviteAdmin(user: { id: string }): Promise<boolean> {
-  const slug = process.env.INVITE_ADMIN_ORG_SLUG ?? 'arco-labs';
-  const rows = (await systemDb.execute(sql`
+export interface InviteAdminDeps {
+  execute?: (query: any) => Promise<unknown>;
+  env?: Record<string, string | undefined>;
+}
+
+async function isOrgOwnerOrAdmin(
+  execute: (query: any) => Promise<unknown>,
+  userId: string,
+  orgId: string,
+): Promise<boolean> {
+  const rows = (await execute(sql`
     SELECT m.role FROM member m
-    INNER JOIN organization o ON o.id = m.organization_id
-    WHERE m.user_id = ${user.id}
-      AND o.slug = ${slug}
+    WHERE m.user_id = ${userId}
+      AND m.organization_id = ${orgId}
       AND m.role IN ('owner', 'admin')
     LIMIT 1
   `)) as unknown as { role: string }[];
   return rows.length === 1;
+}
+
+// Fail-closed platform admin gate for invitation CRUD endpoints and
+// requirePlatformAdminActor. Better Auth core has no user.role column (that is
+// the admin plugin's field, which we do not mount). Resolution priority:
+//   1. ARCOPS_PLATFORM_ADMIN_BA_IDS (explicit BA user ID allowlist)
+//   2. PLATFORM_ADMIN_ORG_ID (explicit immutable org UUID; no fallthrough)
+//   3. app_settings['platform_admin_org_id'] (persisted once on self-hosted
+//      first-user workspace creation; no fallthrough to slug/bootstrap)
+//   4. Explicit non-empty INVITE_ADMIN_ORG_SLUG (e.g. prod's "arco")
+//   5. Self-hosted bootstrap compatibility (when ARCOPS_SELF_HOSTED is enabled
+//      and none of PLATFORM_ADMIN_ORG_ID, app_settings, or INVITE_ADMIN_ORG_SLUG
+//      is set): oldest registered user only
+//   6. Fail-closed -> false (never defaults to 'arco-labs').
+export async function isInviteAdmin(
+  user: { id: string },
+  deps: InviteAdminDeps = {},
+): Promise<boolean> {
+  const userId = typeof user?.id === 'string' ? user.id.trim() : '';
+  if (!userId) return false;
+
+  const env = deps.env ?? process.env;
+  const execute = deps.execute ?? ((query: any) => systemDb.execute(query));
+
+  if (parsePlatformAdminBaIds(env).includes(userId)) {
+    return true;
+  }
+
+  const explicitOrgId = readExplicitPlatformAdminOrgId(env);
+  if (explicitOrgId) {
+    return isOrgOwnerOrAdmin(execute, userId, explicitOrgId);
+  }
+
+  const settingRows = (await execute(sql`
+    SELECT value FROM app_settings
+    WHERE key = ${PLATFORM_ADMIN_ORG_ID_SETTING_KEY}
+    LIMIT 1
+  `)) as unknown as { value: string | null }[];
+  const persistedOrgId = settingRows[0]?.value?.trim();
+  if (persistedOrgId) {
+    return isOrgOwnerOrAdmin(execute, userId, persistedOrgId);
+  }
+
+  const explicitSlug = readExplicitInviteAdminOrgSlug(env);
+  if (explicitSlug) {
+    const rows = (await execute(sql`
+      SELECT m.role FROM member m
+      INNER JOIN organization o ON o.id = m.organization_id
+      WHERE m.user_id = ${userId}
+        AND o.slug = ${explicitSlug}
+        AND m.role IN ('owner', 'admin')
+      LIMIT 1
+    `)) as unknown as { role: string }[];
+    return rows.length === 1;
+  }
+
+  if (isSelfHostedMode(env)) {
+    const oldestUsers = (await execute(sql`
+      SELECT id FROM "user"
+      ORDER BY created_at ASC, id ASC
+      LIMIT 1
+    `)) as unknown as { id: string }[];
+    return isBootstrapFirstAdminUser({
+      selfHosted: true,
+      userId,
+      oldestUsers,
+    });
+  }
+
+  return false;
 }

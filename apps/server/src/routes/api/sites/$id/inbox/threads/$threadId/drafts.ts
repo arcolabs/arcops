@@ -2,12 +2,13 @@ import { createFileRoute } from '@tanstack/react-router';
 import { allMethods } from '@/server/next-shim';
 
 import { withAuthOrToken } from '@/lib/withAuthOrToken';
-import { scopeAllows } from '@/lib/api-tokens';
 import { db } from '@/lib/db';
+import { withTenant } from '@/lib/db/tenant';
 import { sites, inboxThreads, inboxDrafts, inboxMessages, telegramBots } from '@/db/schema';
 import { eq, and, isNull, desc, ne, sql } from 'drizzle-orm';
 import { logAudit } from '@/lib/audit';
 import { ApiError, sendApiError, withApiErrorBoundary } from '@/lib/api-error';
+import { resolveHumanApproverEmail } from '@/lib/inbox-decision-policy';
 import {
   checkInboxOutboundSafety,
   type InboxChannel,
@@ -49,6 +50,13 @@ export const handler = withApiErrorBoundary(
         }),
       );
     }
+    let orgId: string | undefined;
+    await withTenant(req, res, async (tdb) => {
+      await tdb.assertSiteInOrg(siteId);
+      orgId = tdb.orgId;
+    });
+    if (!orgId) return;
+
     const [site] = await db
       .select({
         id: sites.id,
@@ -59,7 +67,7 @@ export const handler = withApiErrorBoundary(
         cfEmailTokenEncrypted: sites.cfEmailTokenEncrypted,
       })
       .from(sites)
-      .where(eq(sites.id, siteId));
+      .where(and(eq(sites.id, siteId), eq(sites.orgId, orgId)));
     if (!site)
       return sendApiError(
         res,
@@ -146,14 +154,15 @@ export const handler = withApiErrorBoundary(
       }
 
       if (postBody?.action === 'approve') {
-        if (req.apiKey && !scopeAllows(req.apiKey.scope, 'send')) {
+        const operatorEmail = resolveHumanApproverEmail(req);
+        if (!operatorEmail) {
           return sendApiError(
             res,
             new ApiError({
-              code: 'insufficient_scope',
+              code: 'human_approval_required',
               httpStatus: 403,
-              message: `API key scope '${req.apiKey.scope}' insufficient (need 'send').`,
-              detail: { scope: req.apiKey.scope, need: 'send' },
+              message:
+                'Draft approval requires an authenticated human browser session; API keys cannot approve drafts.',
             }),
           );
         }
@@ -286,8 +295,7 @@ export const handler = withApiErrorBoundary(
           Boolean(await resolveEmailSendIntegration(siteId)) ||
           Boolean(site.cfEmailAccountId && site.cfEmailTokenEncrypted) ||
           platformResendConfigured;
-        const operatorEmail = req.user?.email || defaultArcopsMailboxAddress(site.domain, site.id);
-        const deliveryOrgId = req.org?.orgId || site.orgId;
+        const deliveryOrgId = orgId || site.orgId;
         if (deliveryOrgId && !isSelfHosted()) {
           const cap = await assertWorkspaceCapability(deliveryOrgId, 'outbound_email_send');
           if (!cap.allowed) {
@@ -430,7 +438,7 @@ export const handler = withApiErrorBoundary(
               .set({
                 sentAt: now,
                 approvalStatus: 'sent',
-                approvedByEmail: req.user?.email ?? fromAddr,
+                approvedByEmail: operatorEmail,
                 approvedAt: now,
                 safetyFlagsJson: safety.safetyFlags,
               })
@@ -469,7 +477,7 @@ export const handler = withApiErrorBoundary(
                 bodyText: replyText,
                 bodyHtml: effectiveBodyHtml ?? null,
                 receivedAt: now,
-                sentByEmail: req.user?.email ?? fromAddr,
+                sentByEmail: operatorEmail,
                 createdAt: now,
               })
               .returning({ id: inboxMessages.id });

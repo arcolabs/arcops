@@ -254,7 +254,10 @@ export type SingleProductSetupStep = {
   detail: string;
 };
 
-export function deriveSingleProductSetupSteps(product: PortfolioProductPulse): {
+export function deriveSingleProductSetupSteps(
+  product: PortfolioProductPulse,
+  opts?: { webWidgetEnabled?: boolean },
+): {
   completedCount: number;
   totalCount: number;
   allComplete: boolean;
@@ -263,7 +266,12 @@ export function deriveSingleProductSetupSteps(product: PortfolioProductPulse): {
   const analyticsOrPaymentsDone = Boolean(
     product.has_payments || product.has_tracker || product.has_gsc,
   );
-  const supportDone = product.email_health === 'ok' || product.telegram_health === 'ok';
+  const webWidgetDone = Boolean(opts?.webWidgetEnabled);
+  const supportChannels: string[] = [];
+  if (product.email_health === 'ok') supportChannels.push('Email');
+  if (product.telegram_health === 'ok') supportChannels.push('Telegram');
+  if (webWidgetDone) supportChannels.push('Web Widget');
+  const supportDone = supportChannels.length > 0;
   const factSheetDone = product.fact_sheet_health !== 'empty';
   const daemonDone = product.daemon_health !== 'unconfigured';
 
@@ -283,13 +291,9 @@ export function deriveSingleProductSetupSteps(product: PortfolioProductPulse): {
       title: 'Connect a support channel',
       complete: supportDone,
       detail:
-        product.email_health === 'ok' && product.telegram_health === 'ok'
-          ? 'Email + Telegram active'
-          : product.telegram_health === 'ok'
-            ? 'Telegram active'
-            : product.email_health === 'ok'
-              ? 'Email active'
-              : 'Using built-in fallback',
+        supportChannels.length > 0
+          ? `${supportChannels.join(' + ')} active`
+          : 'Using built-in fallback',
     },
     {
       id: 'fact_sheet',

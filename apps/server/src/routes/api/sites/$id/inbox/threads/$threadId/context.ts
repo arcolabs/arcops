@@ -2,6 +2,10 @@ import { createFileRoute } from '@tanstack/react-router';
 import { allMethods } from '@/server/next-shim';
 import { and, asc, desc, eq, inArray, isNull, ne, or, sql, type SQL } from 'drizzle-orm';
 import {
+  discordCustomerLinks,
+  discordModerationActions,
+  discordModerationOverrides,
+  inboxMessages,
   inboxThreads,
   productUsers,
   sites,
@@ -9,6 +13,8 @@ import {
   stripeCustomers,
   stripeRefunds,
   stripeSubscriptions,
+  telegramModerationActions,
+  telegramModerationOverrides,
 } from '@/db/schema';
 import { badRequest, methodNotAllowed, siteNotFound, threadNotFound } from '@/lib/api-error';
 import { systemDb, withTenant } from '@/lib/db/tenant';
@@ -17,9 +23,24 @@ import { resolveVerifiedTelegramCustomer } from '@/lib/telegram/customer-links';
 import { withAuthOrToken } from '@/lib/withAuthOrToken';
 
 // Customer context sidebar + CLI `--with-context` API.
-// Supports both Email threads (matched by counterparty email) and Telegram
-// threads (strictly gated on `telegram_customer_links.verified = true`).
-// Unverified Telegram senders receive zero billing or cross-site thread data.
+// Supports Email threads (matched by counterparty email), Telegram threads
+// (gated on `telegram_customer_links.verified = true`), and Discord threads
+// (gated on `discord_customer_links.verified = true`).
+// Unverified Telegram/Discord senders receive zero billing or cross-site thread data.
+
+function asPlainObject(value: unknown): Record<string, unknown> | null {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
+  return value as Record<string, unknown>;
+}
+
+function toIsoOrNull(val: unknown): string | null {
+  if (val instanceof Date) return Number.isFinite(val.getTime()) ? val.toISOString() : null;
+  if (typeof val === 'string' && val.trim()) {
+    const parsed = new Date(val);
+    return Number.isFinite(parsed.getTime()) ? parsed.toISOString() : val;
+  }
+  return null;
+}
 
 export function createThreadContextHandler(
   deps: {
@@ -74,8 +95,14 @@ export function createThreadContextHandler(
         id: inboxThreads.id,
         channel: inboxThreads.channel,
         visibility: inboxThreads.visibility,
+        tgChatId: inboxThreads.tgChatId,
+        tgTopicId: inboxThreads.tgTopicId,
         tgUserId: inboxThreads.tgUserId,
         tgUsername: inboxThreads.tgUsername,
+        externalSenderId: inboxThreads.externalSenderId,
+        externalSenderHandle: inboxThreads.externalSenderHandle,
+        externalUserId: inboxThreads.externalUserId,
+        channelContextJson: inboxThreads.channelContextJson,
         linkedProductUserId: inboxThreads.linkedProductUserId,
         participantEmailsJson: inboxThreads.participantEmailsJson,
       })
@@ -83,13 +110,395 @@ export function createThreadContextHandler(
       .where(and(eq(inboxThreads.id, numericThreadId), eq(inboxThreads.siteId, siteId)));
     if (!thread) return threadNotFound(res, numericThreadId);
 
-    const channel = thread.channel === 'telegram' ? 'telegram' : 'email';
+    const channel =
+      thread.channel === 'telegram'
+        ? 'telegram'
+        : thread.channel === 'discord'
+          ? 'discord'
+          : thread.channel === 'web_widget'
+            ? 'web_widget'
+            : 'email';
     const visibility = thread.visibility === 'public_group' ? 'public_group' : 'private';
     const factSheet = await loadFactSheet(db, siteId);
+    const dcCtx = channel === 'discord' ? asPlainObject(thread.channelContextJson) : null;
+    const wwCtx = channel === 'web_widget' ? asPlainObject(thread.channelContextJson) : null;
+    const dcChannelId = typeof dcCtx?.channel_id === 'string' ? dcCtx.channel_id : null;
+    const dcThreadExternalId = typeof dcCtx?.thread_id === 'string' ? dcCtx.thread_id : null;
+    const discordUserId =
+      channel === 'discord' && thread.externalSenderId ? thread.externalSenderId : null;
+    const discordUsername =
+      channel === 'discord' && thread.externalSenderHandle
+        ? thread.externalSenderHandle.replace(/^@/, '')
+        : null;
+
+    // Operator-facing Telegram moderation context (does NOT expose billing/email PII).
+    const loadTelegramModerationContext = async () => {
+      if (channel !== 'telegram' || thread.tgUserId == null) {
+        return {
+          moderation: { override: null, actions: [] },
+          recent_group_messages: [] as Array<{
+            id: number;
+            thread_id: number;
+            direction: string;
+            sender_handle: string | null;
+            body_text: string | null;
+            received_at: string;
+            is_current_thread: boolean;
+          }>,
+          related_tg_threads: [] as Array<{
+            id: number;
+            visibility: string;
+            tg_chat_id: number | null;
+            tg_topic_id: number | null;
+            status: string;
+            classification: string | null;
+            last_message_at: string;
+          }>,
+        };
+      }
+
+      const [overrideRows, actionRows, relatedRows, groupMsgRows] = await Promise.all([
+        db
+          .select({
+            override: telegramModerationOverrides.override,
+            reason: telegramModerationOverrides.reason,
+            createdByEmail: telegramModerationOverrides.createdByEmail,
+            updatedAt: telegramModerationOverrides.updatedAt,
+          })
+          .from(telegramModerationOverrides)
+          .where(
+            and(
+              eq(telegramModerationOverrides.orgId, orgId),
+              eq(telegramModerationOverrides.siteId, siteId),
+              eq(telegramModerationOverrides.tgUserId, thread.tgUserId),
+            ),
+          )
+          .limit(1),
+        db
+          .select({
+            id: telegramModerationActions.id,
+            kind: telegramModerationActions.kind,
+            action: telegramModerationActions.action,
+            status: telegramModerationActions.status,
+            chatId: telegramModerationActions.chatId,
+            decisionIntent: telegramModerationActions.decisionIntent,
+            decisionConfidence: telegramModerationActions.decisionConfidence,
+            reason: telegramModerationActions.reason,
+            actorEmail: telegramModerationActions.actorEmail,
+            deletedMessageIdsJson: telegramModerationActions.deletedMessageIdsJson,
+            noticeMessageId: telegramModerationActions.noticeMessageId,
+            revertedAt: telegramModerationActions.revertedAt,
+            revertedByEmail: telegramModerationActions.revertedByEmail,
+            createdAt: telegramModerationActions.createdAt,
+          })
+          .from(telegramModerationActions)
+          .where(
+            and(
+              eq(telegramModerationActions.orgId, orgId),
+              eq(telegramModerationActions.siteId, siteId),
+              eq(telegramModerationActions.tgUserId, thread.tgUserId),
+            ),
+          )
+          .orderBy(desc(telegramModerationActions.createdAt), desc(telegramModerationActions.id))
+          .limit(20),
+        db
+          .select({
+            id: inboxThreads.id,
+            visibility: inboxThreads.visibility,
+            tgChatId: inboxThreads.tgChatId,
+            tgTopicId: inboxThreads.tgTopicId,
+            status: inboxThreads.status,
+            classification: inboxThreads.classification,
+            lastMessageAt: inboxThreads.lastMessageAt,
+          })
+          .from(inboxThreads)
+          .where(
+            and(
+              eq(inboxThreads.siteId, siteId),
+              eq(inboxThreads.channel, 'telegram'),
+              eq(inboxThreads.tgUserId, thread.tgUserId),
+              ne(inboxThreads.id, numericThreadId),
+            ),
+          )
+          .orderBy(desc(inboxThreads.lastMessageAt))
+          .limit(10),
+        visibility === 'public_group' && thread.tgChatId != null
+          ? db
+              .select({
+                id: inboxMessages.id,
+                threadId: inboxMessages.threadId,
+                direction: inboxMessages.direction,
+                senderHandle: inboxMessages.senderHandle,
+                bodyText: inboxMessages.bodyText,
+                receivedAt: inboxMessages.receivedAt,
+              })
+              .from(inboxMessages)
+              .innerJoin(inboxThreads, eq(inboxThreads.id, inboxMessages.threadId))
+              .where(
+                and(
+                  eq(inboxMessages.siteId, siteId),
+                  eq(inboxThreads.siteId, siteId),
+                  eq(inboxThreads.channel, 'telegram'),
+                  eq(inboxThreads.tgChatId, thread.tgChatId),
+                  sql`COALESCE(${inboxThreads.tgTopicId}, 0) = ${thread.tgTopicId ?? 0}`,
+                ),
+              )
+              .orderBy(desc(inboxMessages.receivedAt), desc(inboxMessages.id))
+              .limit(10)
+          : Promise.resolve([]),
+      ]);
+
+      const overrideRow = overrideRows[0] ?? null;
+      return {
+        moderation: {
+          override: overrideRow
+            ? {
+                override: overrideRow.override,
+                reason: overrideRow.reason,
+                created_by_email: overrideRow.createdByEmail,
+                updated_at: toIsoOrNull(overrideRow.updatedAt) ?? '',
+              }
+            : null,
+          actions: actionRows.map((a) => ({
+            id: a.id,
+            kind: a.kind,
+            action: a.action,
+            status: a.status,
+            chat_id: a.chatId,
+            decision_intent: a.decisionIntent,
+            decision_confidence: a.decisionConfidence,
+            reason: a.reason,
+            actor_email: a.actorEmail,
+            deleted_message_ids: Array.isArray(a.deletedMessageIdsJson)
+              ? a.deletedMessageIdsJson
+              : [],
+            notice_message_id: a.noticeMessageId,
+            reverted_at: toIsoOrNull(a.revertedAt),
+            reverted_by_email: a.revertedByEmail,
+            created_at: toIsoOrNull(a.createdAt) ?? '',
+          })),
+        },
+        recent_group_messages: [...groupMsgRows].reverse().map((m) => ({
+          id: m.id,
+          thread_id: m.threadId,
+          direction: m.direction,
+          sender_handle: m.senderHandle,
+          body_text: m.bodyText,
+          received_at: toIsoOrNull(m.receivedAt) ?? '',
+          is_current_thread: m.threadId === numericThreadId,
+        })),
+        related_tg_threads: relatedRows.map((t) => ({
+          id: t.id,
+          visibility: t.visibility,
+          tg_chat_id: t.tgChatId,
+          tg_topic_id: t.tgTopicId,
+          status: t.status,
+          classification: t.classification,
+          last_message_at: toIsoOrNull(t.lastMessageAt) ?? '',
+        })),
+      };
+    };
+
+    const loadDiscordModerationContext = async () => {
+      if (channel !== 'discord' || !discordUserId) {
+        return {
+          moderation: { override: null, actions: [] },
+          recent_group_messages: [] as Array<{
+            id: number;
+            thread_id: number;
+            direction: string;
+            sender_handle: string | null;
+            body_text: string | null;
+            received_at: string;
+            is_current_thread: boolean;
+          }>,
+          related_discord_threads: [] as Array<{
+            id: number;
+            visibility: string;
+            guild_id: string | null;
+            channel_id: string | null;
+            thread_id_external: string | null;
+            status: string;
+            classification: string | null;
+            last_message_at: string;
+          }>,
+        };
+      }
+
+      const [overrideRows, actionRows, relatedRows, groupMsgRows] = await Promise.all([
+        db
+          .select({
+            override: discordModerationOverrides.override,
+            reason: discordModerationOverrides.reason,
+            createdByEmail: discordModerationOverrides.createdByEmail,
+            updatedAt: discordModerationOverrides.updatedAt,
+          })
+          .from(discordModerationOverrides)
+          .where(
+            and(
+              eq(discordModerationOverrides.orgId, orgId),
+              eq(discordModerationOverrides.siteId, siteId),
+              eq(discordModerationOverrides.discordUserId, discordUserId),
+            ),
+          )
+          .limit(1),
+        db
+          .select({
+            id: discordModerationActions.id,
+            kind: discordModerationActions.kind,
+            action: discordModerationActions.action,
+            status: discordModerationActions.status,
+            guildId: discordModerationActions.guildId,
+            channelId: discordModerationActions.channelId,
+            threadIdExternal: discordModerationActions.threadIdExternal,
+            decisionIntent: discordModerationActions.decisionIntent,
+            decisionConfidence: discordModerationActions.decisionConfidence,
+            reason: discordModerationActions.reason,
+            actorEmail: discordModerationActions.actorEmail,
+            deletedMessageIdsJson: discordModerationActions.deletedMessageIdsJson,
+            noticeChannelId: discordModerationActions.noticeChannelId,
+            noticeMessageId: discordModerationActions.noticeMessageId,
+            revertedAt: discordModerationActions.revertedAt,
+            revertedByEmail: discordModerationActions.revertedByEmail,
+            createdAt: discordModerationActions.createdAt,
+          })
+          .from(discordModerationActions)
+          .where(
+            and(
+              eq(discordModerationActions.orgId, orgId),
+              eq(discordModerationActions.siteId, siteId),
+              eq(discordModerationActions.discordUserId, discordUserId),
+            ),
+          )
+          .orderBy(desc(discordModerationActions.createdAt), desc(discordModerationActions.id))
+          .limit(20),
+        db
+          .select({
+            id: inboxThreads.id,
+            visibility: inboxThreads.visibility,
+            channelContextJson: inboxThreads.channelContextJson,
+            status: inboxThreads.status,
+            classification: inboxThreads.classification,
+            lastMessageAt: inboxThreads.lastMessageAt,
+          })
+          .from(inboxThreads)
+          .where(
+            and(
+              eq(inboxThreads.siteId, siteId),
+              eq(inboxThreads.channel, 'discord'),
+              eq(inboxThreads.externalSenderId, discordUserId),
+              ne(inboxThreads.id, numericThreadId),
+            ),
+          )
+          .orderBy(desc(inboxThreads.lastMessageAt))
+          .limit(10),
+        visibility === 'public_group' && dcChannelId != null
+          ? db
+              .select({
+                id: inboxMessages.id,
+                threadId: inboxMessages.threadId,
+                direction: inboxMessages.direction,
+                senderHandle: inboxMessages.senderHandle,
+                bodyText: inboxMessages.bodyText,
+                receivedAt: inboxMessages.receivedAt,
+              })
+              .from(inboxMessages)
+              .innerJoin(inboxThreads, eq(inboxThreads.id, inboxMessages.threadId))
+              .where(
+                and(
+                  eq(inboxMessages.siteId, siteId),
+                  eq(inboxThreads.siteId, siteId),
+                  eq(inboxThreads.channel, 'discord'),
+                  sql`${inboxThreads.channelContextJson}->>'channel_id' = ${dcChannelId}`,
+                  dcThreadExternalId
+                    ? sql`${inboxThreads.channelContextJson}->>'thread_id' = ${dcThreadExternalId}`
+                    : sql`COALESCE(${inboxThreads.channelContextJson}->>'is_thread', 'false') <> 'true'`,
+                ),
+              )
+              .orderBy(desc(inboxMessages.receivedAt), desc(inboxMessages.id))
+              .limit(10)
+          : Promise.resolve([]),
+      ]);
+
+      const overrideRow = overrideRows[0] ?? null;
+      return {
+        moderation: {
+          override: overrideRow
+            ? {
+                override: overrideRow.override,
+                reason: overrideRow.reason,
+                created_by_email: overrideRow.createdByEmail,
+                updated_at: toIsoOrNull(overrideRow.updatedAt) ?? '',
+              }
+            : null,
+          actions: actionRows.map((a) => ({
+            id: a.id,
+            kind: a.kind,
+            action: a.action,
+            status: a.status,
+            guild_id: a.guildId,
+            channel_id: a.channelId,
+            thread_id_external: a.threadIdExternal,
+            decision_intent: a.decisionIntent,
+            decision_confidence: a.decisionConfidence,
+            reason: a.reason,
+            actor_email: a.actorEmail,
+            deleted_message_ids: Array.isArray(a.deletedMessageIdsJson)
+              ? a.deletedMessageIdsJson
+              : [],
+            notice_channel_id: a.noticeChannelId,
+            notice_message_id: a.noticeMessageId,
+            reverted_at: toIsoOrNull(a.revertedAt),
+            reverted_by_email: a.revertedByEmail,
+            created_at: toIsoOrNull(a.createdAt) ?? '',
+          })),
+        },
+        recent_group_messages: [...groupMsgRows].reverse().map((m) => ({
+          id: m.id,
+          thread_id: m.threadId,
+          direction: m.direction,
+          sender_handle: m.senderHandle,
+          body_text: m.bodyText,
+          received_at: toIsoOrNull(m.receivedAt) ?? '',
+          is_current_thread: m.threadId === numericThreadId,
+        })),
+        related_discord_threads: relatedRows.map((t) => {
+          const rctx = asPlainObject(t.channelContextJson);
+          return {
+            id: t.id,
+            visibility: t.visibility,
+            guild_id: typeof rctx?.guild_id === 'string' ? rctx.guild_id : null,
+            channel_id: typeof rctx?.channel_id === 'string' ? rctx.channel_id : null,
+            thread_id_external: typeof rctx?.thread_id === 'string' ? rctx.thread_id : null,
+            status: t.status,
+            classification: t.classification,
+            last_message_at: toIsoOrNull(t.lastMessageAt) ?? '',
+          };
+        }),
+      };
+    };
+
+    const tgModContext =
+      channel === 'telegram'
+        ? await loadTelegramModerationContext()
+        : {
+            moderation: null,
+            recent_group_messages: [],
+            related_tg_threads: [],
+          };
+    const discordModContext =
+      channel === 'discord'
+        ? await loadDiscordModerationContext()
+        : {
+            moderation: null,
+            recent_group_messages: [],
+            related_discord_threads: [],
+          };
 
     let customerEmail: string | null = null;
     let resolvedProductUserId: number | null = thread.linkedProductUserId ?? null;
     let tgVerified: boolean | null = null;
+    let discordVerified: boolean | null = null;
     let matchedCustomers: Array<typeof stripeCustomers.$inferSelect> = [];
 
     if (channel === 'telegram') {
@@ -106,6 +515,9 @@ export function createThreadContextHandler(
           stripe: { matched: false },
           attribution: null,
           other_threads: [],
+          moderation: tgModContext.moderation,
+          recent_group_messages: tgModContext.recent_group_messages,
+          related_tg_threads: tgModContext.related_tg_threads,
           fact_sheet: factSheet,
           visibility_redlines: buildVisibilityRedlines({
             channel,
@@ -129,6 +541,9 @@ export function createThreadContextHandler(
           stripe: { matched: false },
           attribution: null,
           other_threads: [],
+          moderation: tgModContext.moderation,
+          recent_group_messages: tgModContext.recent_group_messages,
+          related_tg_threads: tgModContext.related_tg_threads,
           fact_sheet: factSheet,
           visibility_redlines: buildVisibilityRedlines({
             channel,
@@ -152,6 +567,96 @@ export function createThreadContextHandler(
           customerEmail = productUser.email.trim().toLowerCase();
         }
       }
+    } else if (channel === 'discord') {
+      if (!discordUserId) {
+        return res.status(200).json({
+          channel,
+          visibility,
+          tg_verified: null,
+          discord_verified: false,
+          discord_user_id: null,
+          discord_username: discordUsername,
+          customer_matched: false,
+          product_user_id: null,
+          counterparty_email: null,
+          stripe: { matched: false },
+          attribution: null,
+          other_threads: [],
+          moderation: discordModContext.moderation,
+          recent_group_messages: discordModContext.recent_group_messages,
+          related_discord_threads: discordModContext.related_discord_threads,
+          fact_sheet: factSheet,
+          visibility_redlines: buildVisibilityRedlines({
+            channel,
+            visibility,
+            tgVerified: null,
+            discordVerified: false,
+          }),
+        });
+      }
+
+      const [verifiedDcLink] = await db
+        .select({
+          productUserId: discordCustomerLinks.productUserId,
+          email: discordCustomerLinks.email,
+        })
+        .from(discordCustomerLinks)
+        .where(
+          and(
+            eq(discordCustomerLinks.siteId, siteId),
+            eq(discordCustomerLinks.discordUserId, discordUserId),
+            eq(discordCustomerLinks.verified, true),
+          ),
+        )
+        .limit(1);
+
+      if (!verifiedDcLink) {
+        return res.status(200).json({
+          channel,
+          visibility,
+          tg_verified: null,
+          discord_verified: false,
+          discord_user_id: discordUserId,
+          discord_username: discordUsername,
+          customer_matched: false,
+          product_user_id: null,
+          counterparty_email: null,
+          stripe: { matched: false },
+          attribution: null,
+          other_threads: [],
+          moderation: discordModContext.moderation,
+          recent_group_messages: discordModContext.recent_group_messages,
+          related_discord_threads: discordModContext.related_discord_threads,
+          fact_sheet: factSheet,
+          visibility_redlines: buildVisibilityRedlines({
+            channel,
+            visibility,
+            tgVerified: null,
+            discordVerified: false,
+          }),
+        });
+      }
+
+      discordVerified = true;
+      resolvedProductUserId = verifiedDcLink.productUserId ?? resolvedProductUserId;
+      customerEmail = verifiedDcLink.email?.trim().toLowerCase() ?? null;
+
+      if (!customerEmail && resolvedProductUserId != null) {
+        const [productUser] = await db
+          .select({ email: productUsers.email })
+          .from(productUsers)
+          .where(and(eq(productUsers.siteId, siteId), eq(productUsers.id, resolvedProductUserId)))
+          .limit(1);
+        if (productUser?.email) {
+          customerEmail = productUser.email.trim().toLowerCase();
+        }
+      }
+    } else if (channel === 'web_widget') {
+      const verifiedEmail =
+        typeof wwCtx?.user_email === 'string' && wwCtx.user_email.trim()
+          ? wwCtx.user_email.trim().toLowerCase()
+          : null;
+      customerEmail = verifiedEmail;
     } else {
       const participants: string[] = Array.isArray(thread.participantEmailsJson)
         ? (thread.participantEmailsJson as string[])
@@ -175,6 +680,9 @@ export function createThreadContextHandler(
           stripe: { matched: false },
           attribution: null,
           other_threads: [],
+          moderation: tgModContext.moderation,
+          recent_group_messages: tgModContext.recent_group_messages,
+          related_tg_threads: tgModContext.related_tg_threads,
           fact_sheet: factSheet,
           visibility_redlines: buildVisibilityRedlines({
             channel,
@@ -353,7 +861,20 @@ export function createThreadContextHandler(
         and(eq(inboxThreads.channel, 'telegram'), eq(inboxThreads.tgUserId, thread.tgUserId))!,
       );
     }
+    if (discordVerified === true && discordUserId != null) {
+      threadMatchFilters.push(
+        and(eq(inboxThreads.channel, 'discord'), eq(inboxThreads.externalSenderId, discordUserId))!,
+      );
+    }
 
+    if (channel === 'web_widget' && thread.externalUserId) {
+      threadMatchFilters.push(
+        and(
+          eq(inboxThreads.channel, 'web_widget'),
+          eq(inboxThreads.externalUserId, thread.externalUserId),
+        )!,
+      );
+    }
     const otherThreads =
       threadMatchFilters.length > 0
         ? await db
@@ -384,7 +905,62 @@ export function createThreadContextHandler(
         : [];
 
     const customerMatched =
-      Boolean(stripeInfo.matched) || resolvedProductUserId != null || tgVerified === true;
+      Boolean(stripeInfo.matched) ||
+      resolvedProductUserId != null ||
+      tgVerified === true ||
+      discordVerified === true ||
+      (channel === 'web_widget' && Boolean(thread.externalUserId));
+
+    if (channel === 'web_widget') {
+      return res.status(200).json({
+        channel,
+        visibility,
+        tg_verified: null,
+        widget_verified: Boolean(thread.externalUserId),
+        external_user_id: thread.externalUserId ?? null,
+        customer_matched: customerMatched,
+        product_user_id: resolvedProductUserId,
+        counterparty_email: customerEmail,
+        stripe: stripeInfo,
+        attribution,
+        other_threads: otherThreads,
+        moderation: null,
+        recent_group_messages: [],
+        fact_sheet: factSheet,
+        visibility_redlines: buildVisibilityRedlines({
+          channel,
+          visibility,
+          tgVerified: null,
+        }),
+      });
+    }
+
+    if (channel === 'discord') {
+      return res.status(200).json({
+        channel,
+        visibility,
+        tg_verified: null,
+        discord_verified: discordVerified,
+        discord_user_id: discordUserId,
+        discord_username: discordUsername,
+        customer_matched: customerMatched,
+        product_user_id: resolvedProductUserId,
+        counterparty_email: customerEmail,
+        stripe: stripeInfo,
+        attribution,
+        other_threads: otherThreads,
+        moderation: discordModContext.moderation,
+        recent_group_messages: discordModContext.recent_group_messages,
+        related_discord_threads: discordModContext.related_discord_threads,
+        fact_sheet: factSheet,
+        visibility_redlines: buildVisibilityRedlines({
+          channel,
+          visibility,
+          tgVerified: null,
+          discordVerified,
+        }),
+      });
+    }
 
     return res.status(200).json({
       channel,
@@ -398,6 +974,9 @@ export function createThreadContextHandler(
       stripe: stripeInfo,
       attribution,
       other_threads: otherThreads,
+      moderation: tgModContext.moderation,
+      recent_group_messages: tgModContext.recent_group_messages,
+      related_tg_threads: tgModContext.related_tg_threads,
       fact_sheet: factSheet,
       visibility_redlines: buildVisibilityRedlines({
         channel,

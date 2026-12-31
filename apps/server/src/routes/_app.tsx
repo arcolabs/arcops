@@ -56,6 +56,13 @@ import {
 } from '@/ui/query-options';
 import { ContextualSidebar, type ContextualSidebarSection } from '@/ui/contextual-sidebar';
 import { subscribeConnectorCompletion } from '@/ui/connector-popup';
+import {
+  connectModalHash,
+  normalizeConnectHashSlug,
+  pickOAuthCallbackSearch,
+  resolveConnectAppsTargetSiteId,
+  resolvePreservedHash,
+} from '@/ui/site-dashboard/connect-modal-state';
 import { GrokConnectAppsModal, GrokSettingsModal } from '@/ui/site-dashboard/grok-modals';
 import { canonicalSiteView } from '@/ui/site-navigation';
 import {
@@ -180,29 +187,6 @@ type ParsedModalHash =
   | { kind: 'connect'; slug: string | null }
   | null;
 
-function normalizeConnectHashSlug(raw?: string | null): string | null {
-  if (!raw) return null;
-  const cleaned = raw.trim().toLowerCase();
-  if (!cleaned) return null;
-  const aliasMap: Record<string, string> = {
-    'google-search-console': 'gsc',
-    'search-console': 'gsc',
-    'organic-search': 'gsc',
-    'bing-webmaster': 'bing',
-    'yandex-webmaster': 'yandex',
-    'arcops-tracker': 'arcops_tracker',
-    'product-analytics': 'arcops_tracker',
-    analytics: 'arcops_tracker',
-    tracker: 'arcops_tracker',
-    revenue: 'stripe',
-    'cloudflare-email': 'cloudflare_email',
-    'custom-payments': 'custom_payments',
-    'arcops-mailbox': 'arcops_mailbox',
-    'mika-computer': 'mika_computer',
-  };
-  return aliasMap[cleaned] ?? cleaned;
-}
-
 function parseModalHash(rawHash: string): ParsedModalHash {
   const clean = rawHash.replace(/^#/, '').trim();
   if (!clean) return null;
@@ -236,11 +220,6 @@ function settingsModalHash(tab: WorkspaceModalTab = 'general'): string {
   return 'settings';
 }
 
-function connectModalHash(slug?: string | null): string {
-  const normalized = normalizeConnectHashSlug(slug);
-  return normalized ? `connect=${normalized}` : 'connect';
-}
-
 function AppShellLayout() {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
@@ -252,6 +231,7 @@ function AppShellLayout() {
   const [switchingWorkspace, setSwitchingWorkspace] = useState(false);
   const [workspaceSwitchError, setWorkspaceSwitchError] = useState('');
   const [routeWorkspaceError, setRouteWorkspaceError] = useState('');
+  const [connectAppsTargetSiteId, setConnectAppsTargetSiteId] = useState<number | null>(null);
   const [currentProductChoice, setCurrentProductChoice] = useState<{
     workspaceId: string;
     productId: number;
@@ -310,15 +290,30 @@ function AppShellLayout() {
     ...sitesQueryOptions(workspaceId, false),
     enabled: Boolean(workspaceId),
   });
-  const [rawHash, setRawHash] = useState<string>(() =>
-    typeof window !== 'undefined' ? window.location.hash : (location.hash ?? ''),
-  );
+  const [rawHash, setRawHash] = useState<string>(() => {
+    if (typeof window !== 'undefined' && window.location.hash) {
+      return window.location.hash;
+    }
+    const initialRouterHash = location.hash?.replace(/^#/, '').trim();
+    return initialRouterHash ? `#${initialRouterHash}` : '';
+  });
+  const lastRouterHashRef = useRef<string>(location.hash ?? '');
   useEffect(() => {
     if (typeof window === 'undefined') return;
+    const rawRouterHash = location.hash ?? '';
+    const cleanRouterHash = rawRouterHash.replace(/^#/, '').trim();
+    const routerHashChanged = rawRouterHash !== lastRouterHashRef.current;
+    lastRouterHashRef.current = rawRouterHash;
     const syncFromWindow = () => {
       setRawHash(window.location.hash);
     };
-    syncFromWindow();
+    if (window.location.hash) {
+      setRawHash(window.location.hash);
+    } else if (routerHashChanged && cleanRouterHash) {
+      setRawHash(`#${cleanRouterHash}`);
+    } else {
+      setRawHash('');
+    }
     window.addEventListener('hashchange', syncFromWindow);
     window.addEventListener('popstate', syncFromWindow);
     return () => {
@@ -349,6 +344,11 @@ function AppShellLayout() {
     parsedModal?.kind === 'settings' ? parsedModal.tab : 'general';
   const connectAppsModalOpen = parsedModal?.kind === 'connect';
   const connectAppsInitialSlug = parsedModal?.kind === 'connect' ? parsedModal.slug : null;
+  useEffect(() => {
+    if (!connectAppsModalOpen) {
+      setConnectAppsTargetSiteId(null);
+    }
+  }, [connectAppsModalOpen]);
   const [expandedProductId, setExpandedProductId] = useState<number | null | undefined>(undefined);
   const rememberedSiteId =
     currentProductChoice?.workspaceId === workspaceId
@@ -406,24 +406,50 @@ function AppShellLayout() {
   useEffect(() => {
     const slug = routeWorkspaceSlug || activeWorkspaceSlug;
     if (!slug) return;
-    const siteIntegrationsMatch = workspacePathname.match(
-      /^\/sites\/(\d+)\/integrations(?:\/([^/]+))?(?:\/|$)/,
-    );
+    if (typeof window !== 'undefined') {
+      const searchParams = new URLSearchParams(window.location.search);
+      const connectParam = searchParams.get('connect');
+      if (connectParam !== null) {
+        const targetHash = connectModalHash(connectParam);
+        const rawSiteParam = Number(searchParams.get('site'));
+        const urlTargetSiteId =
+          Number.isInteger(rawSiteParam) && rawSiteParam > 0 ? rawSiteParam : null;
+        const resolvedTargetSiteId = resolveConnectAppsTargetSiteId({
+          explicitTargetSiteId: urlTargetSiteId,
+          currentSiteId: explicitSiteId,
+        });
+        if (resolvedTargetSiteId > 0) {
+          setConnectAppsTargetSiteId(resolvedTargetSiteId);
+          if (workspaceId) {
+            rememberProductId(workspaceId, resolvedTargetSiteId);
+            setCurrentProductChoice({ workspaceId, productId: resolvedTargetSiteId });
+          }
+        }
+        searchParams.delete('connect');
+        const nextSearch = searchParams.toString();
+        window.history.replaceState(
+          window.history.state,
+          '',
+          `${window.location.pathname}${nextSearch ? `?${nextSearch}` : ''}#${targetHash}`,
+        );
+        setRawHash(`#${targetHash}`);
+        return;
+      }
+    }
     const workspaceIntegrationsMatch = workspacePathname.match(
       /^\/settings\/integrations(?:\/([^/]+))?(?:\/|$)/,
     );
-    const providerFromPath = siteIntegrationsMatch?.[2] ?? workspaceIntegrationsMatch?.[1];
+    const providerFromPath = workspaceIntegrationsMatch?.[1];
     const isDirectOnlyIntegrationRoute =
       providerFromPath === 'email' ||
       providerFromPath === 'webhook' ||
       providerFromPath === 'lark' ||
       providerFromPath === 'slack' ||
       providerFromPath === 'notifications';
-    if ((siteIntegrationsMatch || workspaceIntegrationsMatch) && !isDirectOnlyIntegrationRoute) {
-      const providerFromSearch =
-        typeof (location.search as Record<string, unknown>)?.provider === 'string'
-          ? ((location.search as Record<string, unknown>).provider as string)
-          : null;
+    if (workspaceIntegrationsMatch && !isDirectOnlyIntegrationRoute) {
+      const searchObj = (location.search as Record<string, unknown>) ?? {};
+      const providerFromSearch = typeof searchObj.provider === 'string' ? searchObj.provider : null;
+      const oauthSearch = pickOAuthCallbackSearch(searchObj);
       const targetHash = connectModalHash(providerFromPath ?? providerFromSearch);
       const targetSite =
         Number.isInteger(explicitSiteId) && explicitSiteId > 0 ? explicitSiteId : null;
@@ -435,13 +461,14 @@ function AppShellLayout() {
         remembered && !/\/(?:settings|integrations|billing)(?:\/|$)/.test(remembered.pathname)
           ? remembered.pathname
           : workspacePath(slug, '/analytics');
+      const nextSearch = remembered
+        ? { ...(remembered.search as Record<string, unknown>), ...oauthSearch }
+        : targetSite
+          ? { site: targetSite, ...oauthSearch }
+          : oauthSearch;
       void navigate({
         to: fallbackTo,
-        ...(remembered
-          ? { search: remembered.search as never }
-          : targetSite
-            ? { search: { site: targetSite } as never }
-            : {}),
+        ...(Object.keys(nextSearch).length > 0 ? { search: nextSearch as never } : {}),
         hash: targetHash,
         replace: true,
       });
@@ -505,9 +532,10 @@ function AppShellLayout() {
       });
       return;
     }
-    const existingHash =
-      (typeof window !== 'undefined' ? window.location.hash : location.hash)?.replace(/^#/, '') ||
-      undefined;
+    const existingHash = resolvePreservedHash(
+      location.hash,
+      typeof window !== 'undefined' ? window.location.hash : undefined,
+    );
     if (workspacePathname === '/tasks' || workspacePathname === '/work') {
       void navigate({
         to: workspacePath(slug, '/overview'),
@@ -998,9 +1026,14 @@ function AppShellLayout() {
         applyModalHash(settingsModalHash(tab));
       }}
       onOpenConnectAppsModal={(slug, targetSiteId) => {
-        if (targetSiteId && targetSiteId > 0 && workspaceId) {
-          rememberProductId(workspaceId, targetSiteId);
-          setCurrentProductChoice({ workspaceId, productId: targetSiteId });
+        if (targetSiteId && targetSiteId > 0) {
+          setConnectAppsTargetSiteId(targetSiteId);
+          if (workspaceId) {
+            rememberProductId(workspaceId, targetSiteId);
+            setCurrentProductChoice({ workspaceId, productId: targetSiteId });
+          }
+        } else {
+          setConnectAppsTargetSiteId(null);
         }
         applyModalHash(connectModalHash(slug));
       }}
@@ -1216,10 +1249,20 @@ function AppShellLayout() {
             open={connectAppsModalOpen}
             initialSlug={connectAppsInitialSlug}
             onSelectSlugChange={(nextSlug) => applyModalHash(connectModalHash(nextSlug))}
-            onClose={() => applyModalHash(null)}
+            onClose={() => {
+              setConnectAppsTargetSiteId(null);
+              applyModalHash(null);
+            }}
             workspaceId={workspaceId}
             workspaceSlug={workspace.workspace.slug}
-            siteId={Number.isInteger(currentSiteId) ? currentSiteId : 0}
+            siteId={resolveConnectAppsTargetSiteId({
+              explicitTargetSiteId:
+                connectAppsTargetSiteId ??
+                (Number.isInteger(Number(inboxSearch.site)) && Number(inboxSearch.site) > 0
+                  ? Number(inboxSearch.site)
+                  : null),
+              currentSiteId,
+            })}
           />
         </Sidebar.Provider>
       </LinkProvider>

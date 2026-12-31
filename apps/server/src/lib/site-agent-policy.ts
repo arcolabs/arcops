@@ -67,14 +67,68 @@ export function validateSiteAgentPolicyPatch(
         return { ok: false, error: 'Invalid rateLimitsJson opt-out value' };
       }
     }
-    if ('inboxDecision' in obj && !asPlainObject(obj.inboxDecision)) {
-      return { ok: false, error: 'Invalid rateLimitsJson inboxDecision' };
+    if ('inboxDecision' in obj) {
+      const dec = asPlainObject(obj.inboxDecision);
+      if (!dec) {
+        return { ok: false, error: 'Invalid rateLimitsJson inboxDecision' };
+      }
+      if ('allowApiKeyDirectSend' in dec && typeof dec.allowApiKeyDirectSend !== 'boolean') {
+        return { ok: false, error: 'Invalid rateLimitsJson inboxDecision.allowApiKeyDirectSend' };
+      }
     }
     if (
       'inboxBlocklist' in obj &&
       (!Array.isArray(obj.inboxBlocklist) || obj.inboxBlocklist.some((x) => typeof x !== 'string'))
     ) {
       return { ok: false, error: 'Invalid rateLimitsJson inboxBlocklist' };
+    }
+
+    for (const [key, thresholdKey] of [
+      ['telegramModeration', 'autoRestrictThreshold'],
+      ['discordModeration', 'autoTimeoutThreshold'],
+    ] as const) {
+      if (!(key in obj)) continue;
+      const mod = asPlainObject(obj[key]);
+      if (!mod) {
+        return { ok: false, error: `Invalid rateLimitsJson ${key}` };
+      }
+      if (
+        'mode' in mod &&
+        mod.mode !== 'off' &&
+        mod.mode !== 'dry_run' &&
+        mod.mode !== 'semi_auto'
+      ) {
+        return { ok: false, error: `Invalid rateLimitsJson ${key}.mode` };
+      }
+      if ('piiAutoRedact' in mod && typeof mod.piiAutoRedact !== 'boolean') {
+        return { ok: false, error: `Invalid rateLimitsJson ${key}.piiAutoRedact` };
+      }
+      const autoVal = mod[thresholdKey];
+      if (
+        thresholdKey in mod &&
+        (typeof autoVal !== 'number' ||
+          !Number.isFinite(autoVal) ||
+          autoVal < 0.8 ||
+          autoVal > 0.99)
+      ) {
+        return { ok: false, error: `Invalid rateLimitsJson ${key}.${thresholdKey}` };
+      }
+      const flagVal = mod.flagReviewThreshold;
+      if (
+        'flagReviewThreshold' in mod &&
+        (typeof flagVal !== 'number' ||
+          !Number.isFinite(flagVal) ||
+          flagVal < 0.5 ||
+          flagVal > 0.98)
+      ) {
+        return { ok: false, error: `Invalid rateLimitsJson ${key}.flagReviewThreshold` };
+      }
+      if (typeof autoVal === 'number' && typeof flagVal === 'number' && flagVal > autoVal) {
+        return {
+          ok: false,
+          error: `Invalid rateLimitsJson ${key}: flagReviewThreshold must be <= ${thresholdKey}`,
+        };
+      }
     }
   }
 

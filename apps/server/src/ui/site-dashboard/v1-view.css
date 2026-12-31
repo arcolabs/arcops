@@ -6419,17 +6419,6 @@
 }
 
 /* Modals for Work Inspection & Fullscreen Computer Takeover */
-.arcops-grok-modal-backdrop {
-  position: fixed;
-  inset: 0;
-  background: oklch(12% 0 0 / 0.45);
-  backdrop-filter: blur(4px);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 24px;
-  z-index: 80;
-}
 
 .arcops-grok-work-sheet {
   width: min(860px, 94vw);

@@ -1,4 +1,5 @@
 import { senderAllowed, normalizeSubject } from './inbox-sender';
+import { resolveAuthEmailFrom } from './auth-email';
 // Inbox business logic: thread/message reads + writes, inbound handler,
 // outbound send via Cloudflare Email Service.
 //
@@ -25,12 +26,26 @@ import { senderAllowed, normalizeSubject } from './inbox-sender';
 
 import { type ReasoningCustomerDossier } from './employee-protocol-types';
 import crypto from 'crypto';
-import { and, desc, eq, gte, ilike, inArray, isNull, lte, ne, or, sql } from 'drizzle-orm';
+import {
+  and,
+  desc,
+  eq,
+  gte,
+  ilike,
+  inArray,
+  isNotNull,
+  isNull,
+  lte,
+  ne,
+  or,
+  sql,
+} from 'drizzle-orm';
 
 import { db } from './db';
 import type { DBOrTx } from '@/db/types';
 import { maybeAutoEnqueueDraftReplyJob } from './agent-jobs';
 import { maybeEnqueueInboxDecision } from './inbox-decision-runner';
+import { isAttributableHumanEmail, isHumanApprovedDraft } from './inbox-decision-policy';
 // Keyset-cursor primitives live in their own pure module (no db dependency) so
 // they are unit-testable without the Drizzle singleton. Re-exported here to
 // keep existing `@/lib/inbox` imports (routes, listThreads) unchanged.
@@ -82,6 +97,15 @@ export {
   type InboundHeaders,
 };
 import { publish } from './inbox-bus';
+import { hasActiveWidgetSubscribers, publishWidgetEvent } from './widget/bus';
+import { sendOfflineGuestReplyEmail } from './widget/guest-email-fallback';
+import {
+  buildWidgetAttachmentUploadKey,
+  validateWidgetAttachment,
+  WIDGET_DEFAULT_MAX_ATTACHMENT_BYTES,
+  WIDGET_MAX_ATTACHMENTS,
+  type ValidatedWidgetAttachment,
+} from './widget/attachments';
 import {
   assertNewThreadRecipientCount,
   computeNewThreadAvailableAt,
@@ -89,7 +113,11 @@ import {
   newThreadDailyLimit,
   newThreadPacingSec,
 } from './inbox-new-thread-policy';
-import { getAttachmentBuffer, putAttachment, safeFilename } from './r2';
+import { deleteObject, getAttachmentBuffer, putAttachment, safeFilename } from './r2';
+import {
+  extractTgAttachmentsFromChannelMeta,
+  mapTelegramAttachmentsToInboxAttachments,
+} from './telegram/attachments';
 import { emitSiteEvent } from './events/emit';
 import { EmailIntegrationError } from './email-integrations/contracts';
 import { rateLimit } from './rate-limit';
@@ -111,7 +139,12 @@ import {
   type EmailProvider,
   type EmailRecipientSummary,
 } from './integrations/types';
-import { threadHasExternalParticipant } from './inbox-threading';
+import {
+  canSubjectFallbackMatchThread,
+  isGenericEmailSubject,
+  isSpamThread,
+  threadHasExternalParticipant,
+} from './inbox-threading';
 import {
   inboxMessages,
   inboxOutboundDeliveries,
@@ -121,8 +154,12 @@ import {
   emailProviderConnections,
   emailReceiveAddresses,
   emailSiteChannels,
+  discordBots,
   sites,
+  siteWebWidgets,
   telegramBots,
+  type InboxChannelContext,
+  type WebWidgetTheme,
 } from '@/db/schema';
 import { inboxDrafts } from '@/db/schema/inbox-drafts';
 import { ApiError } from './api-error';
@@ -140,6 +177,18 @@ import {
   formatTelegramBotBindingKey,
   sendTelegramReplyDirect,
 } from './telegram/delivery';
+import {
+  enforceDiscordAutoReplyCap,
+  formatDiscordBotBindingKey,
+  mapDiscordSendError,
+} from './discord/delivery';
+import {
+  createThreadFromMessage,
+  DiscordApiError,
+  sanitizeDiscordThreadName,
+  sendChannelMessage,
+} from './discord/client';
+import { archiveDiscordTicketThread } from './discord/tickets';
 import { getSiteInboxBlocklist, isSenderBlocked } from './inbox-blocklist';
 import { formatMikaDraftEnvelope, parseMikaDraftBody } from './mika-draft-body';
 import { queryCustomerDossier } from './customer-dossier';
@@ -182,6 +231,11 @@ export type InboxThread = {
   tg_username: string | null;
   last_inbound_tg_message_id: number | null;
   human_takeover_until: string | null;
+  conversation_key: string | null;
+  external_sender_id: string | null;
+  external_sender_handle: string | null;
+  external_user_id: string | null;
+  channel_context_json: InboxChannelContext | null;
   subject: string | null;
   participant_emails: string[];
   status: ThreadStatus;
@@ -243,6 +297,9 @@ export type InboxAttachment = {
   // attachment recorded an error" — consumers can therefore distinguish
   // "mail had no attachment" from "attachment existed but was lost".
   attachment_error: 'fetch_failed' | 'oversized' | 'upload_failed' | null;
+  // True when bytes can still be fetched via R2 storage_key or a live Telegram
+  // proxy fallback (even if auto-hydration to R2 failed or exceeded 10 MiB).
+  downloadable?: boolean;
 };
 
 // In-memory only during inbound processing; _content is never persisted.
@@ -449,6 +506,11 @@ function rowToThread(r: {
   tgUsername?: string | null;
   lastInboundTgMessageId?: number | null;
   humanTakeoverUntil?: Date | null;
+  conversationKey?: string | null;
+  externalSenderId?: string | null;
+  externalSenderHandle?: string | null;
+  externalUserId?: string | null;
+  channelContextJson?: InboxChannelContext | null;
   subject: string | null;
   participantEmailsJson: unknown;
   status: string;
@@ -463,7 +525,13 @@ function rowToThread(r: {
   return {
     id: r.id,
     site_id: r.siteId,
-    channel: (r.channel === 'telegram' ? 'telegram' : 'email') as InboxChannel,
+    channel: (r.channel === 'telegram'
+      ? 'telegram'
+      : r.channel === 'discord'
+        ? 'discord'
+        : r.channel === 'web_widget'
+          ? 'web_widget'
+          : 'email') as InboxChannel,
     visibility: (r.visibility === 'public_group' ? 'public_group' : 'private') as InboxVisibility,
     tg_bot_id: r.tgBotId ?? null,
     tg_chat_id: r.tgChatId ?? null,
@@ -472,6 +540,11 @@ function rowToThread(r: {
     tg_username: r.tgUsername ?? null,
     last_inbound_tg_message_id: r.lastInboundTgMessageId ?? null,
     human_takeover_until: r.humanTakeoverUntil ? r.humanTakeoverUntil.toISOString() : null,
+    conversation_key: r.conversationKey ?? null,
+    external_sender_id: r.externalSenderId ?? null,
+    external_sender_handle: r.externalSenderHandle ?? null,
+    external_user_id: r.externalUserId ?? null,
+    channel_context_json: r.channelContextJson ?? null,
     subject: r.subject,
     participant_emails: asStringArray(r.participantEmailsJson),
     status: r.status as ThreadStatus,
@@ -788,16 +861,108 @@ function getManagedMailboxDomains(): string[] {
   return list;
 }
 
-export function defaultArcopsMailboxAddress(domain: string, siteId?: number): string {
-  const mailboxDomain = getDefaultMailboxDomain();
+const MAX_EMAIL_LOCAL_PART_LENGTH = 64;
+
+export function legacyArcopsMailboxLabel(domain: string): string {
   const cleanDomain = (domain || '')
     .trim()
     .toLowerCase()
     .replace(/^https?:\/\//, '')
     .replace(/^www\./, '');
-  const primaryLabel = cleanDomain.split('.')[0]?.replace(/[^a-z0-9-]/g, '') || '';
+  const label = cleanDomain.split('.')[0]?.replace(/[^a-z0-9-]/g, '') || '';
+  return label.slice(0, MAX_EMAIL_LOCAL_PART_LENGTH).replace(/-+$/, '');
+}
+
+export function defaultArcopsMailboxAddress(domain: string, siteId?: number): string {
+  const mailboxDomain = getDefaultMailboxDomain();
+  const primaryLabel = legacyArcopsMailboxLabel(domain);
+  const hasSiteId = typeof siteId === 'number' && Number.isInteger(siteId) && siteId > 0;
+  if (hasSiteId) {
+    const suffix = `.${siteId}`;
+    const maxSlugLen = MAX_EMAIL_LOCAL_PART_LENGTH - suffix.length;
+    const boundedLabel = maxSlugLen > 0 ? primaryLabel.slice(0, maxSlugLen).replace(/-+$/, '') : '';
+    return boundedLabel
+      ? `${boundedLabel}${suffix}@${mailboxDomain}`
+      : `site${suffix}@${mailboxDomain}`;
+  }
   if (primaryLabel) return `${primaryLabel}@${mailboxDomain}`;
-  return siteId ? `site-${siteId}@${mailboxDomain}` : getSystemFromEmail();
+  return getSystemFromEmail();
+}
+
+export function isPlatformAuthEmailSender(
+  fromEmail: string,
+  managedDomains = getManagedMailboxDomains(),
+): boolean {
+  const normalized = parseEmailHeader(fromEmail).email.trim().toLowerCase();
+  if (!normalized) return false;
+
+  const resolvedAuthEmail = parseEmailHeader(resolveAuthEmailFrom()).email.trim().toLowerCase();
+  if (resolvedAuthEmail) {
+    if (normalized === resolvedAuthEmail) return true;
+    const [authLocal, authDomain] = resolvedAuthEmail.split('@');
+    const [fromLocal, fromDomain] = normalized.split('@');
+    if (
+      authLocal &&
+      authDomain &&
+      fromLocal &&
+      fromDomain === authDomain &&
+      (fromLocal.split('+')[0] ?? '') === authLocal
+    ) {
+      return true;
+    }
+  }
+
+  const [localPart, domain] = normalized.split('@');
+  if (!localPart || !domain) return false;
+  const baseLocal = localPart.split('+')[0] ?? '';
+  if (baseLocal !== 'auth') return false;
+  return managedDomains.some((d) => domain === d || domain.endsWith(`.${d}`));
+}
+
+export function resolveManagedMailboxSiteId(
+  envelopeTo: string,
+  allSites: Array<{ id: number; domain: string; archivedAt?: Date | null }>,
+  mailboxDomain = getDefaultMailboxDomain(),
+): { siteId: number } | { skipped: true; reason: 'unknown_domain' | 'ambiguous_domain' } {
+  const { email } = parseEmailHeader(envelopeTo);
+  const localPart = email.split('@')[0]?.toLowerCase() ?? '';
+  const baseLocalPart = localPart.split('+')[0] ?? '';
+  if (!baseLocalPart) {
+    return { skipped: true, reason: 'unknown_domain' };
+  }
+
+  // Only canonical dot-namespaced addresses (<slug>.<siteId> or site.<siteId>)
+  // are routed for managed mailboxes. Dotless addresses (e.g. huikai@arcops.cc,
+  // reviewer@arcops.cc, site-123@arcops.cc) are intentionally rejected so a
+  // tenant cannot hijack arbitrary @arcops.cc addresses (including auth OTPs)
+  // by setting or renaming their site's domain.
+  if (!baseLocalPart.includes('.')) {
+    return { skipped: true, reason: 'unknown_domain' };
+  }
+
+  const canonicalMatch = baseLocalPart.match(/^([a-z0-9-]+)\.(\d+)$/);
+  if (!canonicalMatch) {
+    return { skipped: true, reason: 'unknown_domain' };
+  }
+  const numericId = Number(canonicalMatch[2]);
+  if (!Number.isSafeInteger(numericId) || numericId <= 0) {
+    return { skipped: true, reason: 'unknown_domain' };
+  }
+  const site = allSites.find((candidate) => candidate.id === numericId);
+  if (!site || site.archivedAt != null) {
+    return { skipped: true, reason: 'unknown_domain' };
+  }
+  const expectedLocal = defaultArcopsMailboxAddress(site.domain, site.id)
+    .split('@')[0]
+    ?.toLowerCase();
+  const normalizedDomain = mailboxDomain.trim().toLowerCase();
+  if (
+    baseLocalPart === `site.${site.id}` ||
+    `${baseLocalPart}@${normalizedDomain}` === `${expectedLocal}@${normalizedDomain}`
+  ) {
+    return { siteId: site.id };
+  }
+  return { skipped: true, reason: 'unknown_domain' };
 }
 
 export async function getThread(
@@ -1172,12 +1337,33 @@ export async function getMessageBody(messageId: number | string): Promise<InboxM
       bodyText: inboxMessages.bodyText,
       bodyHtml: inboxMessages.bodyHtml,
       attachmentsJson: inboxMessages.attachmentsJson,
+      channelMetaJson: inboxMessages.channelMetaJson,
     })
     .from(inboxMessages)
     .where(eq(inboxMessages.id, numericMessageId));
   if (!row) throw new Error(`message ${messageId} not found`);
 
-  const attachments = asAttachments(row.attachmentsJson);
+  const tgAttachments = extractTgAttachmentsFromChannelMeta(row.channelMetaJson);
+  const tgFileIds = new Set(tgAttachments.map((att) => att.fileId));
+  const rawStoredList = Array.isArray(row.attachmentsJson) ? row.attachmentsJson : [];
+  const storedAttachments = asAttachments(row.attachmentsJson).map((att, idx) => {
+    const rawItem = rawStoredList[idx] as { tg_file_id?: unknown } | null | undefined;
+    const rawTgFileId =
+      rawItem && typeof rawItem.tg_file_id === 'string' && rawItem.tg_file_id.trim()
+        ? rawItem.tg_file_id.trim()
+        : null;
+    const hasLiveTgProxy =
+      (rawTgFileId !== null && tgFileIds.has(rawTgFileId)) ||
+      (rawTgFileId === null && Boolean(tgAttachments[idx]?.fileId));
+    return {
+      ...att,
+      downloadable: Boolean(att.storage_key) || hasLiveTgProxy,
+    };
+  });
+  const attachments =
+    storedAttachments.length > 0
+      ? storedAttachments
+      : mapTelegramAttachmentsToInboxAttachments(tgAttachments);
 
   // Body columns are the source of truth. Unbackfilled legacy rows have
   // body_text = NULL — fall back to the snippet so the UI still renders
@@ -1275,6 +1461,19 @@ export async function handleInboundWebhook(
   const recipientDomain = extractDomain(parsed.envelopeTo);
   if (!recipientDomain) return { skipped: true, reason: 'bad_recipient' };
 
+  const managedDomains = getManagedMailboxDomains();
+  const isManagedRecipientDomain = managedDomains.some(
+    (d) => recipientDomain === d || recipientDomain.endsWith(`.${d}`),
+  );
+
+  // Never ingest platform authentication emails (OTP sign-in codes, invites)
+  // into any tenant mailbox on managed domains, regardless of whether delivery
+  // arrived via explicit v2 route, inboxReceivingDomains, or managed routing.
+  if (isManagedRecipientDomain && isPlatformAuthEmailSender(parsed.from.email, managedDomains)) {
+    console.warn(`[inbox] blocked platform auth email to managed domain: ${parsed.envelopeTo}`);
+    return { skipped: true, reason: 'auth_email_blocked' };
+  }
+
   // v2 webhooks resolve an exact active receive address before parsing the
   // message body. Compatibility webhooks retain the legacy domain lookup.
   let siteId: number | null = route?.siteId ?? null;
@@ -1282,55 +1481,37 @@ export async function handleInboundWebhook(
     return { skipped: true, reason: 'recipient_channel_mismatch' };
   }
   if (!route) {
-    const [explicit] = await db
-      .select({ siteId: inboxReceivingDomains.siteId })
-      .from(inboxReceivingDomains)
-      .where(eq(inboxReceivingDomains.domain, recipientDomain));
-    if (explicit) {
-      siteId = explicit.siteId;
-    } else if (
-      getManagedMailboxDomains().some(
-        (d) => recipientDomain === d || recipientDomain.endsWith(`.${d}`),
-      )
-    ) {
-      const { email } = parseEmailHeader(parsed.envelopeTo);
-      const localPart = email.split('@')[0]?.toLowerCase() ?? '';
-      const siteIdMatch = localPart.match(/(?:^|-)(\d+)$/);
-      if (siteIdMatch) {
-        const numericId = Number(siteIdMatch[1]);
-        const [byId] = await db
-          .select({ id: sites.id })
-          .from(sites)
-          .where(and(eq(sites.id, numericId), isNull(sites.archivedAt)))
-          .limit(1);
-        if (byId) siteId = byId.id;
-      }
-      if (siteId === null && localPart) {
-        const mailboxDomain = getDefaultMailboxDomain();
-        const allSites = await db
-          .select({ id: sites.id, domain: sites.domain })
-          .from(sites)
-          .where(isNull(sites.archivedAt));
-        const matched = allSites.filter(
-          (s) =>
-            defaultArcopsMailboxAddress(s.domain, s.id).toLowerCase() ===
-            `${localPart}@${mailboxDomain}`,
-        );
-        if (matched.length === 1) {
-          siteId = matched[0]!.id;
-        }
+    if (isManagedRecipientDomain) {
+      const mailboxDomain = getDefaultMailboxDomain();
+      const allSites = await db
+        .select({ id: sites.id, domain: sites.domain, archivedAt: sites.archivedAt })
+        .from(sites);
+      const resolved = resolveManagedMailboxSiteId(parsed.envelopeTo, allSites, mailboxDomain);
+      if ('siteId' in resolved) {
+        siteId = resolved.siteId;
+      } else if (resolved.reason === 'ambiguous_domain') {
+        console.warn(`[inbox] ambiguous managed recipient address: ${parsed.envelopeTo}`);
+        return resolved;
       }
     } else {
-      const candidates = await db
-        .select({ id: sites.id })
-        .from(sites)
-        .where(eq(sites.domain, recipientDomain))
-        .limit(2);
-      if (candidates.length === 1) {
-        siteId = candidates[0]!.id;
-      } else if (candidates.length > 1) {
-        console.warn(`[inbox] ambiguous legacy recipient domain: ${recipientDomain}`);
-        return { skipped: true, reason: 'ambiguous_domain' };
+      const [explicit] = await db
+        .select({ siteId: inboxReceivingDomains.siteId })
+        .from(inboxReceivingDomains)
+        .where(eq(inboxReceivingDomains.domain, recipientDomain));
+      if (explicit) {
+        siteId = explicit.siteId;
+      } else {
+        const candidates = await db
+          .select({ id: sites.id })
+          .from(sites)
+          .where(eq(sites.domain, recipientDomain))
+          .limit(2);
+        if (candidates.length === 1) {
+          siteId = candidates[0]!.id;
+        } else if (candidates.length > 1) {
+          console.warn(`[inbox] ambiguous legacy recipient domain: ${recipientDomain}`);
+          return { skipped: true, reason: 'ambiguous_domain' };
+        }
       }
     }
   }
@@ -1366,35 +1547,63 @@ export async function handleInboundWebhook(
       .select({
         externalId: inboxMessages.externalId,
         threadId: inboxMessages.threadId,
+        threadChannel: inboxThreads.channel,
+        threadChannelContextJson: inboxThreads.channelContextJson,
+        threadStatus: inboxThreads.status,
+        threadClassification: inboxThreads.classification,
       })
       .from(inboxMessages)
+      .innerJoin(inboxThreads, eq(inboxThreads.id, inboxMessages.threadId))
       .where(
-        and(eq(inboxMessages.siteId, siteId), inArray(inboxMessages.externalId, referenceIds)),
+        and(
+          eq(inboxMessages.siteId, siteId),
+          eq(inboxThreads.channel, 'email'),
+          sql`COALESCE((${inboxThreads.channelContextJson}->>'guest')::boolean, false) = false`,
+          sql`COALESCE((${inboxThreads.channelContextJson}->>'email_verified')::boolean, true) = true`,
+          inArray(inboxMessages.externalId, referenceIds),
+        ),
       );
     const referencedThreadByMessageId = new Map(
-      referencedMessages.map((message) => [message.externalId, message.threadId]),
+      referencedMessages.map((message) => [message.externalId, message]),
     );
     for (const referenceId of referenceIds) {
-      const referencedThreadId = referencedThreadByMessageId.get(referenceId);
-      if (referencedThreadId != null) {
-        threadId = referencedThreadId;
+      const ref = referencedThreadByMessageId.get(referenceId);
+      if (
+        ref?.threadId != null &&
+        ref.threadChannel === 'email' &&
+        ref.threadChannelContextJson?.guest !== true &&
+        ref.threadChannelContextJson?.email_verified !== false &&
+        !isSpamThread({ status: ref.threadStatus, classification: ref.threadClassification })
+      ) {
+        threadId = ref.threadId;
         break;
       }
     }
   }
 
+  const nowForThreading = new Date();
   const candidates =
-    threadId === null && normSubject
+    threadId === null && normSubject && !isGenericEmailSubject(normSubject)
       ? await db
           .select({
             id: inboxThreads.id,
+            channel: inboxThreads.channel,
+            channelContextJson: inboxThreads.channelContextJson,
             participantEmailsJson: inboxThreads.participantEmailsJson,
+            status: inboxThreads.status,
+            classification: inboxThreads.classification,
+            lastMessageAt: inboxThreads.lastMessageAt,
           })
           .from(inboxThreads)
           .where(
             and(
               eq(inboxThreads.siteId, siteId),
+              eq(inboxThreads.channel, 'email'),
+              sql`COALESCE((${inboxThreads.channelContextJson}->>'guest')::boolean, false) = false`,
+              sql`COALESCE((${inboxThreads.channelContextJson}->>'email_verified')::boolean, true) = true`,
               sql`LOWER(COALESCE(${inboxThreads.subject}, '')) = ${normSubject}`,
+              ne(inboxThreads.status, 'spam'),
+              or(isNull(inboxThreads.classification), ne(inboxThreads.classification, 'spam')),
               sql`${inboxThreads.lastMessageAt} >= NOW() - INTERVAL '30 days'`,
             ),
           )
@@ -1404,6 +1613,7 @@ export async function handleInboundWebhook(
   const incomingParticipants = [fromEmail, ...toEmails, ...ccEmails].filter(Boolean);
   if (threadId === null) {
     for (const c of candidates) {
+      if (!canSubjectFallbackMatchThread(c, nowForThreading)) continue;
       const existing = asStringArray(c.participantEmailsJson);
       // The site's own support address appears in every conversation, so using
       // all To/Cc participants as an overlap key can merge two unrelated
@@ -2133,13 +2343,14 @@ export async function handleInboundWebhook(
 
 export type SendReplyResult = { messageId: number; delivery?: DeliveryAcceptance };
 
-async function claimDraftForReplyInTx(
+export async function claimDraftForReplyInTx(
   tx: Parameters<Parameters<typeof db.transaction>[0]>[0],
   params: {
     siteId: number;
     threadId: number;
     claimDraftId: number;
     operatorEmail: string;
+    requireHumanApproval?: boolean;
     safetyFlags?: string[];
     now: Date;
   },
@@ -2160,13 +2371,32 @@ async function claimDraftForReplyInTx(
   if (latestUnsent && latestUnsent.id !== params.claimDraftId) {
     throw new Error('draft_superseded');
   }
+  const approvalGuards = params.requireHumanApproval
+    ? [
+        eq(inboxDrafts.approvalStatus, 'approved'),
+        isNotNull(inboxDrafts.approvedAt),
+        isNotNull(inboxDrafts.approvedByEmail),
+        sql`btrim(${inboxDrafts.approvedByEmail}) <> ''`,
+        sql`lower(btrim(${inboxDrafts.approvedByEmail})) NOT LIKE 'api-key:%'`,
+        sql`lower(btrim(${inboxDrafts.approvedByEmail})) NOT LIKE 'system:%'`,
+      ]
+    : [];
+  // Never overwrite existing human approval attribution with a machine/API-key
+  // actor; only stamp approval attribution when a human session directly claims
+  // an unapproved draft.
+  const stampHumanApproval =
+    !params.requireHumanApproval && isAttributableHumanEmail(params.operatorEmail);
   const [claimed] = await tx
     .update(inboxDrafts)
     .set({
       sentAt: params.now,
       approvalStatus: 'sent',
-      approvedByEmail: params.operatorEmail,
-      approvedAt: params.now,
+      ...(stampHumanApproval
+        ? {
+            approvedByEmail: params.operatorEmail.trim(),
+            approvedAt: params.now,
+          }
+        : {}),
       ...(params.safetyFlags ? { safetyFlagsJson: params.safetyFlags } : {}),
     })
     .where(
@@ -2176,12 +2406,18 @@ async function claimDraftForReplyInTx(
         eq(inboxDrafts.threadId, params.threadId),
         isNull(inboxDrafts.sentAt),
         ne(inboxDrafts.approvalStatus, 'rejected'),
+        ...approvalGuards,
       ),
     )
     .returning({ id: inboxDrafts.id });
   if (!claimed) {
     const [existing] = await tx
-      .select({ approvalStatus: inboxDrafts.approvalStatus })
+      .select({
+        approvalStatus: inboxDrafts.approvalStatus,
+        sentAt: inboxDrafts.sentAt,
+        approvedAt: inboxDrafts.approvedAt,
+        approvedByEmail: inboxDrafts.approvedByEmail,
+      })
       .from(inboxDrafts)
       .where(
         and(
@@ -2193,6 +2429,14 @@ async function claimDraftForReplyInTx(
       .limit(1);
     if (existing?.approvalStatus === 'rejected') {
       throw new Error('draft_rejected');
+    }
+    if (
+      params.requireHumanApproval &&
+      existing &&
+      existing.sentAt == null &&
+      !isHumanApprovedDraft(existing)
+    ) {
+      throw new Error('draft_approval_required');
     }
     throw new Error('draft_already_sent');
   }
@@ -2245,6 +2489,7 @@ export async function sendReply(
     deliveryRequestRecordId,
     deliveryDedupeKey,
     claimDraftId,
+    requireHumanApproval,
     requireLatestMessageId,
     isAutoReply,
   }: {
@@ -2270,6 +2515,9 @@ export async function sendReply(
     // Durable draft promotion claims sent_at inside the same transaction as
     // message + delivery acceptance. Never use this on the synchronous path.
     claimDraftId?: number;
+    // Enforces server-side human approval inside the atomic draft claim tx and
+    // preserves the approving human's attribution (used by API-key callers).
+    requireHumanApproval?: boolean;
     // When auto-sending from inbound triage, require the triggering inbound
     // message to still be the latest message on the thread while holding the
     // FOR UPDATE lock.
@@ -2336,6 +2584,7 @@ export async function sendReply(
     .select({
       id: sites.id,
       orgId: sites.orgId,
+      name: sites.name,
       domain: sites.domain,
       cfEmailAccountId: sites.cfEmailAccountId,
       cfEmailTokenEncrypted: sites.cfEmailTokenEncrypted,
@@ -2344,6 +2593,637 @@ export async function sendReply(
     .from(sites)
     .where(eq(sites.id, numericSiteId));
   if (!site) throw new Error('site_not_found');
+
+  if (thread.channel === 'web_widget') {
+    const widgetForbiddenTerms = await resolveSiteForbiddenTerms(
+      db as unknown as Parameters<typeof resolveSiteForbiddenTerms>[0],
+      numericSiteId,
+    );
+    const safety = checkInboxOutboundSafety({
+      body,
+      channel: 'web_widget',
+      visibility: 'private',
+      siteDomain: site.domain,
+      forbiddenTerms: widgetForbiddenTerms,
+    });
+    if (!safety.ok) {
+      throw new ApiError({
+        code: 'outbound_safety_blocked',
+        httpStatus: 422,
+        message: 'Outbound widget reply blocked by safety checks.',
+        detail: { safety_flags: safety.safetyFlags, details: safety.details },
+      });
+    }
+
+    const validatedAttachments: ValidatedWidgetAttachment[] = [];
+    if (attachments && attachments.length > 0) {
+      if (attachments.length > WIDGET_MAX_ATTACHMENTS) {
+        throw new ApiError({
+          code: 'too_many_attachments',
+          httpStatus: 413,
+          message: `At most ${WIDGET_MAX_ATTACHMENTS} attachments are allowed on widget replies.`,
+        });
+      }
+      for (const att of attachments) {
+        validatedAttachments.push(
+          validateWidgetAttachment({
+            filename: att.filename,
+            declaredMime: att.contentType,
+            content: att.content,
+            maxFileBytes: WIDGET_DEFAULT_MAX_ATTACHMENT_BYTES,
+          }),
+        );
+      }
+    }
+
+    const now = new Date();
+    const snippet = body.slice(0, 500);
+    const supportName = site.name || 'Support';
+
+    // Upload attachments BEFORE opening the DB transaction so failed R2 uploads
+    // leave zero inserted messages and never consume pending drafts.
+    const stored: Array<{
+      filename: string;
+      content_type: string;
+      size: number;
+      storage_key: string;
+      disposition: 'inline' | 'attachment';
+    }> = [];
+    if (validatedAttachments.length > 0) {
+      const uploadGroupId = crypto.randomUUID();
+      try {
+        for (let i = 0; i < validatedAttachments.length; i++) {
+          const att = validatedAttachments[i]!;
+          const storageKey = buildWidgetAttachmentUploadKey(
+            numericSiteId,
+            uploadGroupId,
+            i,
+            att.filename,
+          );
+          const uploaded = await putAttachment({
+            siteId: numericSiteId,
+            messageId: 0,
+            idx: i,
+            filename: att.filename,
+            contentType: att.contentType,
+            body: att.content,
+            keyOverride: storageKey,
+          });
+          stored.push({
+            filename: att.filename,
+            content_type: att.contentType,
+            size: uploaded.size,
+            storage_key: uploaded.storageKey,
+            disposition: att.contentType.startsWith('image/') ? 'inline' : 'attachment',
+          });
+        }
+      } catch (err) {
+        for (const rec of stored) {
+          await deleteObject(rec.storage_key).catch(() => {});
+        }
+        throw err;
+      }
+    }
+
+    let insertedId: number;
+    try {
+      insertedId = await db.transaction(async (tx) => {
+        if (requireLatestMessageId !== undefined) {
+          await verifyLatestInboundBeforeClaimInTx(tx, numericThreadId, requireLatestMessageId);
+        } else {
+          await tx.execute(
+            sql`SELECT id FROM inbox_threads WHERE id = ${numericThreadId} FOR UPDATE`,
+          );
+        }
+        if (claimDraftId !== undefined) {
+          await claimDraftForReplyInTx(tx, {
+            siteId: numericSiteId,
+            threadId: numericThreadId,
+            claimDraftId,
+            operatorEmail,
+            requireHumanApproval,
+            safetyFlags: safety.safetyFlags,
+            now,
+          });
+        } else {
+          await tx
+            .update(inboxDrafts)
+            .set({ sentAt: now, approvalStatus: 'sent' })
+            .where(
+              and(
+                eq(inboxDrafts.siteId, numericSiteId),
+                eq(inboxDrafts.threadId, numericThreadId),
+                isNull(inboxDrafts.sentAt),
+                ne(inboxDrafts.approvalStatus, 'rejected'),
+                lte(inboxDrafts.createdAt, now),
+              ),
+            );
+        }
+        const [inserted] = await tx
+          .insert(inboxMessages)
+          .values({
+            threadId: numericThreadId,
+            siteId: numericSiteId,
+            externalId: `ww:out:${crypto.randomUUID()}`,
+            direction: 'outbound',
+            fromEmail: null,
+            fromName: supportName,
+            senderHandle: supportName,
+            toEmailsJson: [],
+            ccEmailsJson: [],
+            subject: thread.subject,
+            snippet,
+            bodyText: body,
+            bodyHtml: null,
+            attachmentsJson: stored.length > 0 ? stored : null,
+            channelMetaJson: {
+              channel: 'web_widget',
+              ...(isAutoReply ? { auto_reply: true } : {}),
+            },
+            receivedAt: now,
+            sentByEmail: operatorEmail,
+          })
+          .returning({ id: inboxMessages.id });
+
+        await tx
+          .update(inboxThreads)
+          .set({
+            lastMessageAt: now,
+            unreadForOps: false,
+            status: 'waiting',
+            snoozedUntil: null,
+          })
+          .where(eq(inboxThreads.id, numericThreadId));
+
+        return inserted.id;
+      });
+    } catch (err) {
+      for (const rec of stored) {
+        await deleteObject(rec.storage_key).catch(() => {});
+      }
+      throw err;
+    }
+
+    await markMailThreadTasksDone(site.orgId ?? '', numericSiteId, numericThreadId, now, now);
+
+    publish(numericSiteId, {
+      type: 'thread_reply_sent',
+      siteId: numericSiteId,
+      threadId: numericThreadId,
+      unreadCount: await getUnreadCount(numericSiteId),
+    });
+
+    if (thread.externalUserId) {
+      publishWidgetEvent(numericSiteId, thread.externalUserId, {
+        type: 'message_new',
+        threadId: numericThreadId,
+        messageId: insertedId,
+        direction: 'outbound',
+        status: 'waiting',
+      });
+    }
+
+    // Non-fatal offline email fallback for guest web_widget threads.
+    // White-label sites (theme.hideBranding === true) skip platform:arcops_resend
+    // so @arcops.cc is never leaked in a From: header.
+    try {
+      await sendOfflineGuestReplyEmail(
+        {
+          thread: {
+            id: numericThreadId,
+            siteId: numericSiteId,
+            channel: thread.channel,
+            subject: thread.subject,
+            externalUserId: thread.externalUserId,
+            externalSenderHandle: thread.externalSenderHandle,
+            channelContextJson: (thread.channelContextJson ?? null) as InboxChannelContext | null,
+          },
+          messageId: insertedId,
+          replyBody: body,
+          siteName: supportName,
+          siteDomain: site.domain,
+        },
+        {
+          hasSubscribersFn: hasActiveWidgetSubscribers,
+          loadWidgetThemeFn: async (sid) => {
+            const [row] = await db
+              .select({ themeJson: siteWebWidgets.themeJson })
+              .from(siteWebWidgets)
+              .where(eq(siteWebWidgets.siteId, sid))
+              .limit(1);
+            return (row?.themeJson ?? {}) as WebWidgetTheme;
+          },
+          resolveOutboundChannelFn: async (sid) => {
+            const integration = await resolveEmailSendIntegration(sid);
+            if (integration) return integration;
+            if (site.cfEmailAccountId && site.cfEmailTokenEncrypted) {
+              const credentials = legacyCloudflareEmailCreds(site);
+              return {
+                provider: new CloudflareEmailProvider(credentials),
+                address: null,
+                bindingKey: legacyCloudflareEmailBinding(credentials),
+              };
+            }
+            const platformResendKey = process.env.RESEND_API_KEY?.trim();
+            if (process.env.EMAIL_INTEGRATION_V2_ENABLED !== '0' && platformResendKey) {
+              const defaultAddr = defaultArcopsMailboxAddress(site.domain ?? '', sid);
+              return {
+                provider: new ResendEmailProvider({
+                  apiKey: platformResendKey,
+                  signingSecret: 'platform-arcops-default',
+                  fromDomain: getDefaultMailboxDomain(),
+                }),
+                address: defaultAddr,
+                bindingKey: `platform:arcops_resend:${defaultAddr}`,
+              };
+            }
+            return null;
+          },
+          resolveInboundSupportAddressFn: async (sid) => {
+            const [addr] = await db
+              .select({ address: emailReceiveAddresses.address })
+              .from(emailReceiveAddresses)
+              .innerJoin(
+                emailSiteChannels,
+                and(
+                  eq(emailSiteChannels.id, emailReceiveAddresses.channelId),
+                  eq(emailSiteChannels.orgId, emailReceiveAddresses.orgId),
+                  eq(emailSiteChannels.siteId, emailReceiveAddresses.siteId),
+                ),
+              )
+              .innerJoin(
+                emailProviderConnections,
+                and(
+                  eq(emailProviderConnections.id, emailSiteChannels.connectionId),
+                  eq(emailProviderConnections.orgId, emailSiteChannels.orgId),
+                ),
+              )
+              .where(
+                and(
+                  eq(emailReceiveAddresses.siteId, sid),
+                  eq(emailReceiveAddresses.status, 'active'),
+                  eq(emailReceiveAddresses.desiredEnabled, true),
+                  eq(emailSiteChannels.direction, 'receive'),
+                  eq(emailSiteChannels.status, 'active'),
+                  eq(emailProviderConnections.status, 'active'),
+                ),
+              )
+              .orderBy(sql`${emailReceiveAddresses.isPrimary} DESC`, emailReceiveAddresses.id)
+              .limit(1);
+            return addr?.address ?? null;
+          },
+        },
+      );
+    } catch (err) {
+      console.error(
+        `[widget] offline guest email fallback failed site=${numericSiteId} thread=${numericThreadId}:`,
+        err,
+      );
+    }
+
+    return { messageId: insertedId };
+  }
+
+  if (thread.channel === 'discord') {
+    const dcCtx = (thread.channelContextJson ?? null) as InboxChannelContext | null;
+    const targetChannelId = dcCtx?.thread_id ?? dcCtx?.channel_id ?? null;
+    const targetBotId = dcCtx?.bot_id ?? null;
+
+    const [bot] = targetBotId
+      ? await db
+          .select()
+          .from(discordBots)
+          .where(and(eq(discordBots.id, targetBotId), eq(discordBots.siteId, numericSiteId)))
+          .limit(1)
+      : await db
+          .select()
+          .from(discordBots)
+          .where(and(eq(discordBots.siteId, numericSiteId), eq(discordBots.status, 'active')))
+          .orderBy(desc(discordBots.id))
+          .limit(1);
+
+    const siteForbiddenTerms = await resolveSiteForbiddenTerms(
+      db as unknown as Parameters<typeof resolveSiteForbiddenTerms>[0],
+      numericSiteId,
+      bot ? asStringArray(bot.forbiddenTermsJson) : [],
+    );
+    const safety = checkInboxOutboundSafety({
+      body,
+      channel: 'discord',
+      visibility: (thread.visibility as InboxVisibility) ?? 'private',
+      siteDomain: site.domain,
+      forbiddenTerms: siteForbiddenTerms,
+    });
+    if (!safety.ok) {
+      throw new ApiError({
+        code: 'outbound_safety_blocked',
+        httpStatus: 422,
+        message: 'Outbound Discord reply blocked by safety checks.',
+        detail: { safety_flags: safety.safetyFlags, details: safety.details },
+      });
+    }
+    if (attachments && attachments.length > 0) {
+      throw new ApiError({
+        code: 'attachments_not_supported_discord',
+        httpStatus: 422,
+        message: 'Attachments are not supported on Discord replies.',
+      });
+    }
+    if (!bot) {
+      throw new ApiError({
+        code: 'discord_bot_not_configured',
+        httpStatus: 422,
+        message: 'No Discord bot is linked to this thread.',
+      });
+    }
+    if (bot.status !== 'active') {
+      throw new ApiError({
+        code: 'discord_bot_paused',
+        httpStatus: 422,
+        message: 'Discord bot is paused; activate it before sending replies.',
+      });
+    }
+    if (!dcCtx?.guild_id || dcCtx.guild_id !== bot.guildId) {
+      throw new ApiError({
+        code: 'discord_guild_mismatch',
+        httpStatus: 422,
+        message: 'Discord thread guild does not match the linked bot guild.',
+      });
+    }
+    if (!targetChannelId) {
+      throw new ApiError({
+        code: 'invalid_discord_thread',
+        httpStatus: 400,
+        message: 'Discord thread is missing target channel ID.',
+      });
+    }
+
+    if (isAutoReply) {
+      try {
+        await enforceDiscordAutoReplyCap({
+          db: db as unknown as Parameters<typeof enforceDiscordAutoReplyCap>[0]['db'],
+          siteId: numericSiteId,
+          channelId: targetChannelId,
+          humanTakeoverUntil: thread.humanTakeoverUntil,
+        });
+      } catch (err) {
+        const code =
+          err instanceof Error && 'code' in err
+            ? String((err as { code: string }).code)
+            : 'discord_auto_reply_blocked';
+        throw new ApiError({
+          code,
+          httpStatus: code === 'discord_human_takeover_active' ? 409 : 429,
+          message: err instanceof Error ? err.message : 'Automated Discord reply blocked.',
+        });
+      }
+    }
+
+    const botSenderHandle = bot.botUsername ? `@${bot.botUsername.replace(/^@/, '')}` : null;
+    const channelMeta = {
+      dc_guild_id: dcCtx?.guild_id ?? bot.guildId,
+      dc_channel_id: dcCtx?.channel_id ?? targetChannelId,
+      dc_parent_channel_id: dcCtx?.parent_channel_id ?? null,
+      dc_thread_id: dcCtx?.thread_id ?? null,
+      ...(dcCtx?.last_inbound_message_id
+        ? { reply_to_message_id: dcCtx.last_inbound_message_id }
+        : {}),
+      ...(isAutoReply ? { auto_reply: true } : {}),
+    };
+
+    if (deliveryOrgId) {
+      const now = new Date();
+      if (!deliveryUid) throw new Error('delivery_uid_missing');
+      const snippet = body.slice(0, 500);
+      let insertedId: number;
+      try {
+        insertedId = await db.transaction(async (tx) => {
+          if (requireLatestMessageId !== undefined) {
+            await verifyLatestInboundBeforeClaimInTx(tx, numericThreadId, requireLatestMessageId);
+          } else {
+            await tx.execute(
+              sql`SELECT id FROM inbox_threads WHERE id = ${numericThreadId} FOR UPDATE`,
+            );
+          }
+          if (claimDraftId !== undefined) {
+            await claimDraftForReplyInTx(tx, {
+              siteId: numericSiteId,
+              threadId: numericThreadId,
+              claimDraftId,
+              operatorEmail,
+              requireHumanApproval,
+              safetyFlags: safety.safetyFlags,
+              now,
+            });
+          }
+          const [inserted] = await tx
+            .insert(inboxMessages)
+            .values({
+              threadId: numericThreadId,
+              siteId: numericSiteId,
+              externalId: null,
+              direction: 'outbound',
+              fromEmail: null,
+              fromName: botSenderHandle ?? 'Support Bot',
+              senderHandle: botSenderHandle,
+              toEmailsJson: null,
+              ccEmailsJson: [],
+              subject: thread.subject,
+              snippet,
+              bodyText: body,
+              bodyHtml: null,
+              channelMetaJson: channelMeta,
+              receivedAt: now,
+              sentByEmail: operatorEmail,
+            })
+            .returning({ id: inboxMessages.id });
+
+          await tx.insert(inboxOutboundDeliveries).values({
+            deliveryUid,
+            orgId: deliveryOrgId,
+            siteId: numericSiteId,
+            threadId: numericThreadId,
+            messageId: inserted.id,
+            provider: 'discord',
+            providerBindingKey: formatDiscordBotBindingKey(bot.id, bot.botUid),
+            headersJson: isAutoReply ? { 'x-arcops-reply-source': 'agent_daemon' } : {},
+            acceptedByEmail: operatorEmail,
+            acceptedAt: now,
+            availableAt: now,
+            createdAt: now,
+            updatedAt: now,
+          });
+
+          await tx
+            .update(inboxThreads)
+            .set({
+              lastMessageAt: now,
+              unreadForOps: false,
+              status: 'waiting',
+              snoozedUntil: null,
+            })
+            .where(eq(inboxThreads.id, numericThreadId));
+          return inserted.id;
+        });
+      } catch (err) {
+        const replay = deliveryUid ? await findAcceptedDelivery(numericSiteId, deliveryUid) : null;
+        if (replay && replay.threadId === numericThreadId) {
+          return { messageId: replay.messageId, delivery: replay.delivery };
+        }
+        throw err;
+      }
+
+      publish(numericSiteId, {
+        type: 'delivery_updated',
+        siteId: numericSiteId,
+        threadId: numericThreadId,
+        messageId: insertedId,
+        status: 'queued',
+        unreadCount: await getUnreadCount(numericSiteId),
+      });
+      return {
+        messageId: insertedId,
+        delivery: { uid: deliveryUid, status: 'queued', acceptedAt: now.toISOString() },
+      };
+    }
+
+    const token = decrypt(bot.encryptedBotToken, bot.ciphertextKeyId);
+    if (!token) {
+      throw new ApiError({
+        code: 'discord_token_decrypt_failed',
+        httpStatus: 503,
+        message: 'Discord bot token could not be decrypted.',
+      });
+    }
+
+    const sendStartedAt = new Date();
+    let sendChannelId = targetChannelId;
+    let replyToMessageId: string | null = dcCtx?.last_inbound_message_id ?? null;
+    let nextThreadUpdate: {
+      conversationKey: string;
+      channelContextJson: InboxChannelContext;
+    } | null = null;
+
+    if (
+      thread.visibility === 'public_group' &&
+      dcCtx?.is_thread !== true &&
+      bot.autoThreadOnReply &&
+      dcCtx?.channel_id &&
+      dcCtx?.last_inbound_message_id
+    ) {
+      try {
+        const createdThread = await createThreadFromMessage(
+          token,
+          dcCtx.channel_id,
+          dcCtx.last_inbound_message_id,
+          { name: sanitizeDiscordThreadName(thread.subject || body || 'Support Thread') },
+        );
+        sendChannelId = createdThread.id;
+        replyToMessageId = null;
+        nextThreadUpdate = {
+          conversationKey: `dc:thread:${createdThread.id}`,
+          channelContextJson: {
+            ...dcCtx,
+            parent_channel_id: dcCtx.channel_id,
+            thread_id: createdThread.id,
+            is_thread: true,
+          },
+        };
+      } catch (err) {
+        if (
+          !(err instanceof DiscordApiError && (err.errorCode === 160004 || err.errorCode === 50013))
+        ) {
+          const mapped = mapDiscordSendError(err);
+          throw new ApiError({
+            code: mapped.code,
+            httpStatus: mapped.code === 'discord_rate_limited' ? 429 : 502,
+            message: mapped.message,
+          });
+        }
+      }
+    }
+
+    const sentDc = await sendChannelMessage(token, sendChannelId, {
+      content: body,
+      replyToMessageId,
+    }).catch((err) => {
+      const mapped = mapDiscordSendError(err);
+      throw new ApiError({
+        code: mapped.code,
+        httpStatus: mapped.code === 'discord_rate_limited' ? 429 : 502,
+        message: mapped.message,
+      });
+    });
+    const lastSentId = sentDc[sentDc.length - 1]?.id ?? '0';
+    const providerMessageId = `dc:${bot.botUid}:${sendChannelId}:${lastSentId}`;
+
+    const now = new Date();
+    const snippet = body.slice(0, 500);
+    const insertedId = await db.transaction(async (tx) => {
+      await tx.execute(sql`SELECT id FROM inbox_threads WHERE id = ${numericThreadId} FOR UPDATE`);
+      await tx
+        .update(inboxDrafts)
+        .set({ sentAt: now, approvalStatus: 'sent' })
+        .where(
+          and(
+            eq(inboxDrafts.siteId, numericSiteId),
+            eq(inboxDrafts.threadId, numericThreadId),
+            isNull(inboxDrafts.sentAt),
+            ne(inboxDrafts.approvalStatus, 'rejected'),
+            lte(inboxDrafts.createdAt, sendStartedAt),
+          ),
+        );
+      const [inserted] = await tx
+        .insert(inboxMessages)
+        .values({
+          threadId: numericThreadId,
+          siteId: numericSiteId,
+          externalId: providerMessageId,
+          direction: 'outbound',
+          fromEmail: null,
+          fromName: botSenderHandle ?? 'Support Bot',
+          senderHandle: botSenderHandle,
+          toEmailsJson: null,
+          ccEmailsJson: [],
+          subject: thread.subject,
+          snippet,
+          bodyText: body,
+          bodyHtml: null,
+          channelMetaJson: channelMeta,
+          receivedAt: sendStartedAt,
+          sentByEmail: operatorEmail,
+        })
+        .returning({ id: inboxMessages.id });
+
+      await tx
+        .update(inboxThreads)
+        .set({
+          lastMessageAt: now,
+          unreadForOps: false,
+          status: 'waiting',
+          snoozedUntil: null,
+          ...(nextThreadUpdate ?? {}),
+        })
+        .where(eq(inboxThreads.id, numericThreadId));
+      return inserted.id;
+    });
+
+    await markMailThreadTasksDone(
+      site.orgId ?? '',
+      numericSiteId,
+      numericThreadId,
+      now,
+      sendStartedAt,
+    );
+
+    publish(numericSiteId, {
+      type: 'thread_reply_sent',
+      siteId: numericSiteId,
+      threadId: numericThreadId,
+      unreadCount: await getUnreadCount(numericSiteId),
+    });
+    return { messageId: insertedId };
+  }
 
   if (thread.channel === 'telegram') {
     const [bot] = thread.tgBotId
@@ -2469,6 +3349,7 @@ export async function sendReply(
               threadId: numericThreadId,
               claimDraftId,
               operatorEmail,
+              requireHumanApproval,
               safetyFlags: safety.safetyFlags,
               now,
             });
@@ -2840,6 +3721,7 @@ export async function sendReply(
             threadId: numericThreadId,
             claimDraftId,
             operatorEmail,
+            requireHumanApproval,
             safetyFlags: emailSafety.safetyFlags,
             now,
           });
@@ -3089,7 +3971,7 @@ async function latestNewThreadScheduledAt(
     SELECT max(GREATEST(d.available_at, d.accepted_at)) AS latest_at
       FROM inbox_outbound_deliveries d
      WHERE d.site_id = ${siteId}
-       AND d.provider <> 'telegram'
+       AND d.provider NOT IN ('telegram', 'discord')
        AND (
          d.available_at > ${pacingFloor.toISOString()}::timestamptz
          OR d.accepted_at > ${pacingFloor.toISOString()}::timestamptz
@@ -3552,8 +4434,15 @@ async function retireThread(
 export async function closeThread(
   siteId: number | string,
   threadId: number | string,
+  opts: { skipDiscordArchive?: boolean } = {},
 ): Promise<void> {
   await retireThread(siteId, threadId, 'closed');
+  if (!opts.skipDiscordArchive) {
+    await archiveDiscordTicketThread({
+      siteId: toSiteId(siteId),
+      threadId: toThreadId(threadId),
+    });
+  }
 }
 
 // Mark a thread as spam (operator / local support worker verdict). Reversible:
@@ -3702,4 +4591,101 @@ export async function markThreadUnread(
     threadId: numericThreadId,
     unreadCount: await getUnreadCount(numericSiteId),
   });
+}
+
+export type MarkAllThreadsReadOptions = {
+  status?: ThreadStatus | 'all';
+  channel?: InboxChannel | 'all';
+  search?: string;
+  assignee?: string;
+  unassigned?: boolean;
+  from?: string;
+};
+
+export type MarkAllThreadsReadResult = {
+  updated: number;
+  unreadCount: number;
+};
+
+// Scoped bulk mark-read: ONLY clears `unread_for_ops` on matching threads for
+// the given site. Never changes thread status, retires/approves drafts, or
+// sends messages.
+export async function markAllThreadsRead(
+  siteId: number | string,
+  opts: MarkAllThreadsReadOptions = {},
+): Promise<MarkAllThreadsReadResult> {
+  const numericSiteId = toSiteId(siteId);
+  const trimmedSearch = opts.search?.trim().slice(0, 200) || undefined;
+  const conditions = [eq(inboxThreads.siteId, numericSiteId), eq(inboxThreads.unreadForOps, true)];
+
+  // Match inboxQueue() semantics: Primary view (`status` omitted or 'all' without
+  // search) excludes spam so bulk mark-read never clears spam unread state.
+  if (opts.status && opts.status !== 'all') {
+    conditions.push(eq(inboxThreads.status, opts.status));
+  } else if (!trimmedSearch) {
+    conditions.push(ne(inboxThreads.status, 'spam'));
+  }
+
+  if (opts.channel && opts.channel !== 'all') {
+    conditions.push(eq(inboxThreads.channel, opts.channel));
+  }
+
+  if (trimmedSearch) {
+    const pattern = `%${trimmedSearch}%`;
+    conditions.push(
+      sql`(
+        ${inboxThreads.subject} ILIKE ${pattern}
+        OR ${inboxThreads.tgUsername} ILIKE ${pattern}
+        OR ${inboxThreads.externalSenderHandle} ILIKE ${pattern}
+        OR ${inboxThreads.externalUserId} ILIKE ${pattern}
+        OR ${inboxThreads.participantEmailsJson}::text ILIKE ${pattern}
+        OR EXISTS (
+          SELECT 1
+          FROM ${inboxMessages}
+          WHERE ${inboxMessages.threadId} = ${inboxThreads.id}
+            AND (
+              ${inboxMessages.fromEmail} ILIKE ${pattern}
+              OR ${inboxMessages.senderHandle} ILIKE ${pattern}
+              OR ${inboxMessages.fromName} ILIKE ${pattern}
+              OR ${inboxMessages.snippet} ILIKE ${pattern}
+              OR ${inboxMessages.bodyText} ILIKE ${pattern}
+            )
+        )
+      )`,
+    );
+  }
+
+  if (opts.unassigned === true) {
+    conditions.push(isNull(inboxThreads.assigneeEmail));
+  } else if (opts.assignee) {
+    conditions.push(eq(inboxThreads.assigneeEmail, opts.assignee.toLowerCase()));
+  }
+
+  if (opts.from) {
+    const fromEmail = opts.from.toLowerCase();
+    conditions.push(sql`EXISTS (
+      SELECT 1 FROM ${inboxMessages}
+      WHERE ${inboxMessages.threadId} = ${inboxThreads.id}
+        AND ${inboxMessages.direction} = 'inbound'
+        AND lower(${inboxMessages.fromEmail}) = ${fromEmail}
+    )`);
+  }
+
+  const updatedRows = await db
+    .update(inboxThreads)
+    .set({ unreadForOps: false })
+    .where(and(...conditions))
+    .returning({ id: inboxThreads.id });
+
+  const unreadCount = await getUnreadCount(numericSiteId);
+  if (updatedRows.length > 0) {
+    publish(numericSiteId, {
+      type: 'thread_updated',
+      siteId: numericSiteId,
+      threadId: 0,
+      unreadCount,
+    });
+  }
+
+  return { updated: updatedRows.length, unreadCount };
 }

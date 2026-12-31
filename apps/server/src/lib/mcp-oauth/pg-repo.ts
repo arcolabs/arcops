@@ -86,11 +86,20 @@ export function createPostgresMcpOAuthRepository(): McpOAuthRepository {
           tokenEndpointAuthMethod: client.tokenEndpointAuthMethod,
           createdAt: client.createdAt ?? new Date(),
         })
+        .onConflictDoNothing({ target: mcpOAuthClients.clientId })
         .returning();
-      if (!inserted) {
+      if (inserted) {
+        return mapClient(inserted);
+      }
+      const [existing] = await systemDb
+        .select()
+        .from(mcpOAuthClients)
+        .where(eq(mcpOAuthClients.clientId, client.clientId))
+        .limit(1);
+      if (!existing) {
         throw new Error('Failed to insert mcp_oauth_clients row');
       }
-      return mapClient(inserted);
+      return mapClient(existing);
     },
 
     async getClientById(clientId: string): Promise<McpOAuthClientRecord | null> {

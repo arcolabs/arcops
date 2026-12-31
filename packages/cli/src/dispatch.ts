@@ -4,7 +4,7 @@ import {
   COMMAND_ALIASES, DISPATCH_COMMANDS, type CommandDef,
   flagName, flagType, positionalName, positionalType,
 } from './commands';
-import { CliUsageError } from './config';
+import { CLOUD_API, CliUsageError } from './config';
 import { error, info, emitError, colorOn } from './output';
 import { VERSION } from './version';
 
@@ -51,7 +51,7 @@ export function parseArgv(argv: string[]): ParsedArgv {
       } else {
         const key = a.slice(2);
         const next = argv[i + 1];
-        if (!next || next.startsWith('--')) {
+        if (GLOBAL_BOOL_FLAG_NAMES.has(`--${key}`) || !next || next.startsWith('--')) {
           setFlag(flags, key, 'true');
           bareFlags.add(key);
         } else {
@@ -97,7 +97,8 @@ function listChildren(prefix: string[]): CommandDef[] {
 // Flags that work on every command (parsed by resolveAuth / detectOutputFormat,
 // not bound per-handler). Hidden from the per-command flag list so verb help
 // doesn't duplicate them under "Flags" - they're summarized in the Global line.
-const GLOBAL_FLAG_NAMES = new Set(['--output', '--token', '--api', '--workspace']);
+const GLOBAL_BOOL_FLAG_NAMES = new Set(['--cloud']);
+const GLOBAL_FLAG_NAMES = new Set(['--output', '--token', '--api', '--cloud', '--workspace']);
 
 export async function dispatch(argv: string[]): Promise<number> {
   const parsed = parseArgv(argv);
@@ -151,7 +152,7 @@ export async function dispatch(argv: string[]): Promise<number> {
     if (rawName.includes('-')) declaredTypes.set(rawName.replace(/-/g, '_'), t);
   }
   for (const g of GLOBAL_FLAG_NAMES) {
-    declaredTypes.set(g.replace(/^--/, ''), 'string');
+    declaredTypes.set(g.replace(/^--/, ''), GLOBAL_BOOL_FLAG_NAMES.has(g) ? 'bool' : 'string');
   }
   for (const bf of parsed.bareFlags) {
     const t = declaredTypes.get(bf);
@@ -166,6 +167,25 @@ export async function dispatch(argv: string[]): Promise<number> {
 
   const positional = parsed.tokens.slice(depth);
   const args: Record<string, string> = { ...parsed.flags };
+  if (args.cloud !== undefined) {
+    const normCloud = args.cloud.trim().toLowerCase();
+    const wantCloud = normCloud !== '' && normCloud !== 'false' && normCloud !== '0';
+    if (wantCloud && args.api !== undefined) {
+      emitError(
+        new CliUsageError(
+          'Cannot combine --api and --cloud. Use --cloud for https://arcops.cc or --api <url> for a custom server.',
+          'conflicting_api_flags',
+          2,
+        ),
+        parsed.flags.output,
+      );
+      return 2;
+    }
+    if (wantCloud) {
+      args.api = CLOUD_API;
+    }
+    delete args.cloud;
+  }
   // Bind positionals by name from cmd.positional (if any)
   if (cmd.positional) {
     for (let i = 0; i < cmd.positional.length && i < positional.length; i++) {
@@ -237,7 +257,7 @@ export function renderVerbHelp(cmd: CommandDef): string {
     out.push('');
   }
 
-  out.push('Global flags: --workspace, --token, --api, --output text|json, --help, --version');
+  out.push('Global flags: --workspace, --token, --api, --cloud, --output text|json, --help, --version');
   out.push('');
   return out.join('\n');
 }
@@ -249,7 +269,7 @@ function renderSubcommands(prefix: string[], children: CommandDef[]): string {
     out.push(`  ${c.path.slice(prefix.length).join(' ').padEnd(20)} ${c.summary}`);
   }
   out.push('');
-  out.push('Global flags: --workspace, --token, --api, --output text|json, --help, --version');
+  out.push('Global flags: --workspace, --token, --api, --cloud, --output text|json, --help, --version');
   out.push('');
   return out.join('\n');
 }
@@ -279,7 +299,7 @@ function renderRoot(colored: boolean): string {
   out.push('');
   const aliases = Object.entries(COMMAND_ALIASES).map(([a, t]) => `${a} -> ${t}`).join(', ');
   if (aliases) out.push(`Aliases: ${dim(aliases)}`);
-  out.push(`Global flags: ${dim('--workspace, --token, --api, --output text|json, --help, --version')}`);
+  out.push(`Global flags: ${dim('--workspace, --token, --api, --cloud, --output text|json, --help, --version')}`);
   return out.join('\n') + '\n';
 }
 

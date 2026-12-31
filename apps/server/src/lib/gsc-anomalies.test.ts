@@ -1,6 +1,7 @@
 import { describe, expect, mock, test } from 'bun:test';
 import { getTableName, type Table } from 'drizzle-orm';
 import { utcDayKey } from '@/lib/utc-day';
+import { retiredRouteResponse } from '@/server/retired-routes';
 
 mock.module('@/db/client', () => ({ db: {} }));
 
@@ -941,5 +942,422 @@ describe('GSC anomaly detector', () => {
     });
     expect(upserted).not.toContain('url_probe:gsc_http_url_indexed:http://partner.example.com/');
     expect(resolved).toContain('url_probe:gsc_http_url_indexed:http://partner.example.com/');
+  });
+
+  test('probeKeyUrlHealth grades 404/410 using sitemap membership and preserves 5xx critical', async () => {
+    const lookupFn = async () => [{ address: '93.184.216.34', family: 4 }];
+
+    const retired410 = await probeKeyUrlHealth('https://example.com/compare/old', {
+      lookupFn,
+      inSitemap: false,
+      fetchFn: async () =>
+        retiredRouteResponse(new Request('https://example.com/compare/old')) ??
+        new Response('missing', { status: 500 }),
+    });
+    expect(retired410.http_status).toBe(410);
+    expect(retired410.anomalies).toHaveLength(0);
+
+    const retired404 = await probeKeyUrlHealth('https://example.com/tools/old', {
+      lookupFn,
+      inSitemap: false,
+      fetchFn: async () => new Response('Not Found', { status: 404 }),
+    });
+    expect(retired404.anomalies).toHaveLength(1);
+    expect(retired404.anomalies[0]?.metric).toBe('url_http_error');
+    expect(retired404.anomalies[0]?.severity).toBe('warning');
+    expect(retired404.anomalies[0]?.detail).toContain('not in sitemap');
+
+    const sitemap404 = await probeKeyUrlHealth('https://example.com/pricing', {
+      lookupFn,
+      inSitemap: true,
+      fetchFn: async () => new Response('Not Found', { status: 404 }),
+    });
+    expect(sitemap404.anomalies[0]?.severity).toBe('critical');
+
+    const sitemap410 = await probeKeyUrlHealth('https://example.com/docs', {
+      lookupFn,
+      inSitemap: true,
+      fetchFn: async () => new Response('Gone', { status: 410 }),
+    });
+    expect(sitemap410.anomalies[0]?.severity).toBe('critical');
+
+    const server500 = await probeKeyUrlHealth('https://example.com/tools/old', {
+      lookupFn,
+      inSitemap: false,
+      fetchFn: async () => new Response('Server Error', { status: 500 }),
+    });
+    expect(server500.anomalies[0]?.severity).toBe('critical');
+  });
+
+  test('runGscAnomalyChecks handles retired 410/404, filters 0-click pages, and alerts on sitemap 404', async () => {
+    const probedUrls: string[] = [];
+    const upserted: Array<{ fingerprint: string; severity: string }> = [];
+    const resolved: string[] = [];
+    const opsAlerts: Array<Record<string, unknown>> = [];
+
+    const mockDb: any = {
+      select() {
+        let table = '';
+        const chain: any = {
+          from(t: Table) {
+            table = getTableName(t);
+            return chain;
+          },
+          innerJoin: () => chain,
+          where: () => chain,
+          groupBy: () => chain,
+          orderBy: () => chain,
+          limit: () => chain,
+          then(resolve: (rows: any[]) => unknown) {
+            if (table === 'gsc_site_links') {
+              return Promise.resolve([{ id: 15, orgId: 'org_15', domain: 'arcops.cc' }]).then(
+                resolve,
+              );
+            }
+            if (table === 'gsc_daily_totals') {
+              return Promise.resolve([]).then(resolve);
+            }
+            if (table === 'gsc_daily_pages') {
+              return Promise.resolve([
+                { page: 'https://arcops.cc/compare/arcops-vs-ahrefs', clicks: 5 },
+                { page: 'https://arcops.cc/tools/old', clicks: 3 },
+                { page: 'https://arcops.cc/tools/zero-clicks', clicks: 0 },
+              ]).then(resolve);
+            }
+            return Promise.resolve([]).then(resolve);
+          },
+        };
+        return chain;
+      },
+    };
+
+    await runGscAnomalyChecks({
+      db: mockDb,
+      now: new Date('2026-12-28T06:00:00Z'),
+      lookupFn: async () => [{ address: '93.184.216.34', family: 4 }],
+      fetchFn: async (input) => {
+        const url = String(input);
+        if (url.startsWith('http://')) {
+          return new Response('', { status: 301, headers: { location: 'https://arcops.cc/' } });
+        }
+        if (url === 'https://arcops.cc/sitemap.xml') {
+          return new Response('<urlset><url><loc>https://arcops.cc/pricing</loc></url></urlset>', {
+            status: 200,
+            headers: { 'content-type': 'application/xml' },
+          });
+        }
+        probedUrls.push(url);
+        if (url === 'https://arcops.cc/compare/arcops-vs-ahrefs') {
+          return retiredRouteResponse(new Request(url)) ?? new Response('missing', { status: 500 });
+        }
+        if (url === 'https://arcops.cc/tools/old') {
+          return new Response('Not Found', { status: 404 });
+        }
+        if (url === 'https://arcops.cc/pricing') {
+          return new Response('Not Found', { status: 404 });
+        }
+        return new Response(
+          '<html><head><link rel="canonical" href="https://arcops.cc/" /></head></html>',
+          { status: 200, headers: { 'content-type': 'text/html' } },
+        );
+      },
+      emitEventFn: async () => null,
+      sendOpsAlertFn: async (input) => {
+        opsAlerts.push(input as unknown as Record<string, unknown>);
+        return true;
+      },
+      upsertIssueFn: async (input) => {
+        upserted.push({ fingerprint: input.fingerprint, severity: input.severity });
+        return { issue: {} as any, action: 'created' };
+      },
+      resolveIssueFn: async (_orgId, _siteId, fp) => {
+        resolved.push(fp);
+        return null;
+      },
+    });
+
+    // 0-click historical page is filtered out.
+    expect(probedUrls).not.toContain('https://arcops.cc/tools/zero-clicks');
+
+    // Retired 410 (with X-Robots-Tag: noindex) absent from complete sitemap auto-resolves
+    // both HTTP and noindex issues and produces no issue or P1 alert.
+    expect(resolved).toContain(
+      'url_probe:url_http_error:https://arcops.cc/compare/arcops-vs-ahrefs',
+    );
+    expect(resolved).toContain(
+      'url_probe:url_noindex_detected:https://arcops.cc/compare/arcops-vs-ahrefs',
+    );
+    expect(
+      upserted.some((u) => u.fingerprint.endsWith(':https://arcops.cc/compare/arcops-vs-ahrefs')),
+    ).toBe(false);
+
+    // Retired 404 absent from complete sitemap is downgraded to warning (no P1 alert).
+    expect(upserted).toContainEqual({
+      fingerprint: 'url_probe:url_http_error:https://arcops.cc/tools/old',
+      severity: 'warning',
+    });
+
+    // Live sitemap URL returning 404 still triggers critical issue and P1 alert.
+    expect(upserted).toContainEqual({
+      fingerprint: 'url_probe:url_http_error:https://arcops.cc/pricing',
+      severity: 'critical',
+    });
+    expect(opsAlerts).toHaveLength(1);
+    expect(opsAlerts[0]?.scopeKey).toBe('https://arcops.cc/pricing');
+  });
+
+  test('runGscAnomalyChecks treats truncated or partial sitemaps as incomplete (keeps 404/410 critical)', async () => {
+    const buildMockDb = (pages: Array<{ page: string; clicks: number }>): any => ({
+      select() {
+        let table = '';
+        const chain: any = {
+          from(t: Table) {
+            table = getTableName(t);
+            return chain;
+          },
+          innerJoin: () => chain,
+          where: () => chain,
+          groupBy: () => chain,
+          orderBy: () => chain,
+          limit: () => chain,
+          then(resolve: (rows: any[]) => unknown) {
+            if (table === 'gsc_site_links') {
+              return Promise.resolve([{ id: 42, orgId: 'org_42', domain: 'bigsite.test' }]).then(
+                resolve,
+              );
+            }
+            if (table === 'gsc_daily_totals') {
+              return Promise.resolve([]).then(resolve);
+            }
+            if (table === 'gsc_daily_pages') {
+              return Promise.resolve(pages).then(resolve);
+            }
+            return Promise.resolve([]).then(resolve);
+          },
+        };
+        return chain;
+      },
+    });
+
+    // Case 1: 2001 URLs in sitemap; the 2001st URL (beyond maxUrls=2000) returns 410 -> stays critical.
+    const largeSitemapXml =
+      '<urlset>' +
+      Array.from(
+        { length: 2001 },
+        (_, i) => `<url><loc>https://bigsite.test/p/${i + 1}</loc></url>`,
+      ).join('') +
+      '</urlset>';
+    const upsertedLarge: Array<{ fingerprint: string; severity: string }> = [];
+    const resolvedLarge: string[] = [];
+    const alertsLarge: Array<Record<string, unknown>> = [];
+
+    await runGscAnomalyChecks({
+      db: buildMockDb([{ page: 'https://bigsite.test/p/2001', clicks: 12 }]),
+      now: new Date('2026-12-28T06:00:00Z'),
+      lookupFn: async () => [{ address: '93.184.216.34', family: 4 }],
+      fetchFn: async (input) => {
+        const url = String(input);
+        if (url.startsWith('http://')) {
+          return new Response('', {
+            status: 301,
+            headers: { location: 'https://bigsite.test/' },
+          });
+        }
+        if (url === 'https://bigsite.test/sitemap.xml') {
+          return new Response(largeSitemapXml, {
+            status: 200,
+            headers: { 'content-type': 'application/xml' },
+          });
+        }
+        if (url === 'https://bigsite.test/p/2001') {
+          return new Response('Gone', { status: 410 });
+        }
+        return new Response(
+          '<html><head><link rel="canonical" href="https://bigsite.test/" /></head></html>',
+          { status: 200, headers: { 'content-type': 'text/html' } },
+        );
+      },
+      emitEventFn: async () => null,
+      sendOpsAlertFn: async (input) => {
+        alertsLarge.push(input as unknown as Record<string, unknown>);
+        return true;
+      },
+      upsertIssueFn: async (input) => {
+        upsertedLarge.push({ fingerprint: input.fingerprint, severity: input.severity });
+        return { issue: {} as any, action: 'created' };
+      },
+      resolveIssueFn: async (_orgId, _siteId, fp) => {
+        resolvedLarge.push(fp);
+        return null;
+      },
+    });
+
+    expect(upsertedLarge).toContainEqual({
+      fingerprint: 'url_probe:url_http_error:https://bigsite.test/p/2001',
+      severity: 'critical',
+    });
+    expect(resolvedLarge).not.toContain('url_probe:url_http_error:https://bigsite.test/p/2001');
+    expect(alertsLarge.some((a) => a.scopeKey === 'https://bigsite.test/p/2001')).toBe(true);
+
+    // Case 2: sitemap index where 1 child fails -> unlisted 410/404 stay critical.
+    const upsertedPartial: Array<{ fingerprint: string; severity: string }> = [];
+    const resolvedPartial: string[] = [];
+    const alertsPartial: Array<Record<string, unknown>> = [];
+
+    await runGscAnomalyChecks({
+      db: buildMockDb([
+        { page: 'https://bigsite.test/unlisted-410', clicks: 9 },
+        { page: 'https://bigsite.test/unlisted-404', clicks: 7 },
+      ]),
+      now: new Date('2026-12-28T06:00:00Z'),
+      lookupFn: async () => [{ address: '93.184.216.34', family: 4 }],
+      fetchFn: async (input) => {
+        const url = String(input);
+        if (url.startsWith('http://')) {
+          return new Response('', {
+            status: 301,
+            headers: { location: 'https://bigsite.test/' },
+          });
+        }
+        if (url === 'https://bigsite.test/sitemap.xml') {
+          return new Response(
+            '<sitemapindex><sitemap><loc>https://bigsite.test/sm-1.xml</loc></sitemap><sitemap><loc>https://bigsite.test/sm-2.xml</loc></sitemap></sitemapindex>',
+            { status: 200, headers: { 'content-type': 'application/xml' } },
+          );
+        }
+        if (url === 'https://bigsite.test/sm-1.xml') {
+          return new Response('<urlset><url><loc>https://bigsite.test/live</loc></url></urlset>', {
+            status: 200,
+            headers: { 'content-type': 'application/xml' },
+          });
+        }
+        if (url === 'https://bigsite.test/sm-2.xml') {
+          return new Response('Upstream error', { status: 500 });
+        }
+        if (url === 'https://bigsite.test/unlisted-410') {
+          return new Response('Gone', { status: 410 });
+        }
+        if (url === 'https://bigsite.test/unlisted-404') {
+          return new Response('Not Found', { status: 404 });
+        }
+        return new Response(
+          '<html><head><link rel="canonical" href="https://bigsite.test/" /></head></html>',
+          { status: 200, headers: { 'content-type': 'text/html' } },
+        );
+      },
+      emitEventFn: async () => null,
+      sendOpsAlertFn: async (input) => {
+        alertsPartial.push(input as unknown as Record<string, unknown>);
+        return true;
+      },
+      upsertIssueFn: async (input) => {
+        upsertedPartial.push({ fingerprint: input.fingerprint, severity: input.severity });
+        return { issue: {} as any, action: 'created' };
+      },
+      resolveIssueFn: async (_orgId, _siteId, fp) => {
+        resolvedPartial.push(fp);
+        return null;
+      },
+    });
+
+    expect(upsertedPartial).toContainEqual({
+      fingerprint: 'url_probe:url_http_error:https://bigsite.test/unlisted-410',
+      severity: 'critical',
+    });
+    expect(upsertedPartial).toContainEqual({
+      fingerprint: 'url_probe:url_http_error:https://bigsite.test/unlisted-404',
+      severity: 'critical',
+    });
+    expect(resolvedPartial).not.toContain(
+      'url_probe:url_http_error:https://bigsite.test/unlisted-410',
+    );
+    expect(alertsPartial.some((a) => a.scopeKey === 'https://bigsite.test/unlisted-410')).toBe(
+      true,
+    );
+    expect(alertsPartial.some((a) => a.scopeKey === 'https://bigsite.test/unlisted-404')).toBe(
+      true,
+    );
+
+    // Case 3: sitemap index where 1 child returns HTTP 200 HTML error page (unparseable) -> stays critical.
+    const upsertedHtmlChild: Array<{ fingerprint: string; severity: string }> = [];
+    const resolvedHtmlChild: string[] = [];
+    const alertsHtmlChild: Array<Record<string, unknown>> = [];
+
+    await runGscAnomalyChecks({
+      db: buildMockDb([
+        { page: 'https://bigsite.test/html-child-410', clicks: 9 },
+        { page: 'https://bigsite.test/html-child-404', clicks: 7 },
+      ]),
+      now: new Date('2026-12-28T06:00:00Z'),
+      lookupFn: async () => [{ address: '93.184.216.34', family: 4 }],
+      fetchFn: async (input) => {
+        const url = String(input);
+        if (url.startsWith('http://')) {
+          return new Response('', {
+            status: 301,
+            headers: { location: 'https://bigsite.test/' },
+          });
+        }
+        if (url === 'https://bigsite.test/sitemap.xml') {
+          return new Response(
+            '<sitemapindex><sitemap><loc>https://bigsite.test/sm-1.xml</loc></sitemap><sitemap><loc>https://bigsite.test/sm-2.xml</loc></sitemap></sitemapindex>',
+            { status: 200, headers: { 'content-type': 'application/xml' } },
+          );
+        }
+        if (url === 'https://bigsite.test/sm-1.xml') {
+          return new Response('<urlset><url><loc>https://bigsite.test/live</loc></url></urlset>', {
+            status: 200,
+            headers: { 'content-type': 'application/xml' },
+          });
+        }
+        if (url === 'https://bigsite.test/sm-2.xml') {
+          return new Response('<html><body>Upstream Error</body></html>', {
+            status: 200,
+            headers: { 'content-type': 'text/html' },
+          });
+        }
+        if (url === 'https://bigsite.test/html-child-410') {
+          return new Response('Gone', { status: 410 });
+        }
+        if (url === 'https://bigsite.test/html-child-404') {
+          return new Response('Not Found', { status: 404 });
+        }
+        return new Response(
+          '<html><head><link rel="canonical" href="https://bigsite.test/" /></head></html>',
+          { status: 200, headers: { 'content-type': 'text/html' } },
+        );
+      },
+      emitEventFn: async () => null,
+      sendOpsAlertFn: async (input) => {
+        alertsHtmlChild.push(input as unknown as Record<string, unknown>);
+        return true;
+      },
+      upsertIssueFn: async (input) => {
+        upsertedHtmlChild.push({ fingerprint: input.fingerprint, severity: input.severity });
+        return { issue: {} as any, action: 'created' };
+      },
+      resolveIssueFn: async (_orgId, _siteId, fp) => {
+        resolvedHtmlChild.push(fp);
+        return null;
+      },
+    });
+
+    expect(upsertedHtmlChild).toContainEqual({
+      fingerprint: 'url_probe:url_http_error:https://bigsite.test/html-child-410',
+      severity: 'critical',
+    });
+    expect(upsertedHtmlChild).toContainEqual({
+      fingerprint: 'url_probe:url_http_error:https://bigsite.test/html-child-404',
+      severity: 'critical',
+    });
+    expect(resolvedHtmlChild).not.toContain(
+      'url_probe:url_http_error:https://bigsite.test/html-child-410',
+    );
+    expect(alertsHtmlChild.some((a) => a.scopeKey === 'https://bigsite.test/html-child-410')).toBe(
+      true,
+    );
+    expect(alertsHtmlChild.some((a) => a.scopeKey === 'https://bigsite.test/html-child-404')).toBe(
+      true,
+    );
   });
 });

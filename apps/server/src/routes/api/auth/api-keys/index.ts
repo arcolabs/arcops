@@ -10,6 +10,7 @@ import {
   listOrgApiKeys,
 } from '@/lib/auth';
 import { isScope, scopeAllows } from '@/lib/api-tokens';
+import { isSelfHostedMode } from '@/lib/auth-policy';
 import { apiKeyScopeToScope } from '@/lib/resolve-api-key';
 import { logAudit } from '@/lib/audit';
 import { TenantDB, TenantError } from '@/lib/db/tenant';
@@ -31,6 +32,8 @@ import { TenantDB, TenantError } from '@/lib/db/tenant';
 // plain member -> up to `read`. `send` is never granted implicitly (must be
 // explicitly requested AND the role permits it). This is the S7 §4 scope ladder
 // (read < write < send) applied to issuance authority.
+
+export const SELF_HOSTED_API_KEY_PREFIX = 'arcsh_';
 
 export const routeHandler = withBaSession(async function handler(req, res) {
   // ── GET: list this org's BA api-keys (management) ─────────────────────────
@@ -162,6 +165,8 @@ export const routeHandler = withBaSession(async function handler(req, res) {
   const permissionsArcops =
     scope === 'agent_runtime' ? ['agent_runtime'] : [...API_KEY_SCOPES[scope].arcops];
 
+  const selfHostedPrefix = isSelfHostedMode() ? SELF_HOSTED_API_KEY_PREFIX : undefined;
+
   let created: any;
   try {
     created = await auth.api.createApiKey({
@@ -173,6 +178,7 @@ export const routeHandler = withBaSession(async function handler(req, res) {
         // body schema wants Record<string, string[]>.
         permissions: { arcops: permissionsArcops },
         metadata,
+        ...(selfHostedPrefix ? { prefix: selfHostedPrefix } : {}),
       },
     });
   } catch (err: any) {

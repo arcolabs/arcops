@@ -3,10 +3,12 @@ import { createFileRoute } from '@tanstack/react-router';
 import { getDocPage } from '@/lib/docs';
 import { brand } from '@/ui/brand';
 import { DocsArticle } from '@/ui/docs/docs-article';
+import { resolveRuntimeOrigin } from '@/ui/runtime-origin';
 
 const QUICKSTART_PAGE = getDocPage('index')!;
 
 export const Route = createFileRoute('/docs/')({
+  loader: () => ({ origin: resolveRuntimeOrigin() }),
   head: () => ({
     meta: [
       { title: `${QUICKSTART_PAGE.title} | ${brand.name} Docs` },
@@ -21,5 +23,7 @@ export const Route = createFileRoute('/docs/')({
 });
 
 function DocsIndexPage() {
-  return <DocsArticle page={QUICKSTART_PAGE} />;
+  const { origin } = Route.useLoaderData();
+  const page = getDocPage('index', origin || resolveRuntimeOrigin())!;
+  return <DocsArticle page={page} />;
 }

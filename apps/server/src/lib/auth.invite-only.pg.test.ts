@@ -129,6 +129,10 @@ describePg('INV-1 invite-only gate + org provisioning — real Postgres', () => 
     process.env.GOOGLE_OAUTH_CID = 'test-google-cid';
     process.env.GOOGLE_OAUTH_SECRET = 'test-google-secret';
     process.env.AUTH_EMAIL_WEBHOOK_URL = 'http://auth-email.test/send';
+    process.env.INVITE_ADMIN_ORG_SLUG = 'arco-labs';
+    delete process.env.PLATFORM_ADMIN_ORG_ID;
+    delete process.env.ARCOPS_PLATFORM_ADMIN_BA_IDS;
+    delete process.env.ARCOPS_SELF_HOSTED;
     delete process.env.RESEND_API_KEY;
     delete process.env.INVITE_ONLY; // default OFF — hard acceptance
 

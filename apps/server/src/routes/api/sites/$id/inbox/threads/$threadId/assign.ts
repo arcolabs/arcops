@@ -2,21 +2,15 @@ import { createFileRoute } from '@tanstack/react-router';
 import { allMethods } from '@/server/next-shim';
 
 import { withAuthOrToken } from '@/lib/withAuthOrToken';
-import { db } from '@/lib/db';
+import { siteInRequestOrg } from '@/lib/db/tenant';
 import { assignThread } from '@/lib/inbox';
 import { methodNotAllowed, siteNotFound, threadNotFound, badRequest } from '@/lib/api-error';
-import { eq } from 'drizzle-orm';
-import { sites } from '@/db/schema';
 import { logAudit } from '@/lib/audit';
 
 const handler = async function handler(req: any, res: any) {
   if (req.method !== 'POST') return methodNotAllowed(res, ['POST']);
   const { id, threadId } = req.query;
-  const [site] = await db
-    .select({ id: sites.id })
-    .from(sites)
-    .where(eq(sites.id, Number(id)));
-  if (!site) return siteNotFound(res, Number(id));
+  if (!(await siteInRequestOrg(req, Number(id)))) return siteNotFound(res, Number(id));
 
   // null / "" / missing → unassign. Otherwise must look like an email.
   const raw = req.body?.email;

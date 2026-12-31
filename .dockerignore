@@ -17,3 +17,9 @@ docs
 .env*
 .claude
 .superpowers
+.kamal
+**/.kamal
+config/
+tests
+*.md
+*.log

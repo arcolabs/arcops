@@ -61,7 +61,7 @@ export type EmailSendResult = {
   recipientSummary?: EmailRecipientSummary;
 };
 
-export type InboxDeliveryProvider = 'resend' | 'cloudflare_email' | 'telegram';
+export type InboxDeliveryProvider = 'resend' | 'cloudflare_email' | 'telegram' | 'discord';
 
 export type EmailSendEvidence = {
   // A provider-generated id proves the request crossed its acceptance

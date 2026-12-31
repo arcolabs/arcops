@@ -464,5 +464,13 @@ describe('M3 schema 0113 & Product Fact Sheet APIs', () => {
         tgVerified: false,
       }),
     );
+    expect(
+      buildVisibilityRedlines({
+        channel: 'discord',
+        visibility: 'public_group',
+        tgVerified: null,
+        discordVerified: false,
+      }),
+    ).toEqual(expect.arrayContaining([expect.stringContaining('UNVERIFIED DISCORD USER')]));
   });
 });
