@@ -78,6 +78,7 @@ function makeDb(seed: {
 
   const db: any = {
     state,
+    updateOrder: [] as string[],
     async transaction(fn: (tx: any) => Promise<any>) {
       return fn(db);
     },
@@ -138,6 +139,7 @@ function makeDb(seed: {
     },
     update(t: Table) {
       const table = getTableName(t);
+      db.updateOrder.push(table);
       let setVals: Record<string, any> = {};
       let whereExpr: any = null;
       const chain: any = {
@@ -759,5 +761,45 @@ describe('POST /api/sites/:id/telegram/moderation/actions security & invariants'
     expect(db.state.actions.find((a) => a.id === 95)?.status).toBe('reverted');
     expect(db.state.overrides).toHaveLength(1);
     expect(db.state.overrides[0]?.override).toBe('blocked');
+  });
+
+  test('updates telegram_inbound_buffers before inbox_threads to match flush lock order', async () => {
+    const db = makeDb({
+      bots: [activeBot],
+      threads: [
+        {
+          id: 90,
+          siteId: 1,
+          channel: 'telegram',
+          tgUserId: 777,
+          tgChatId: -100555,
+          status: 'open',
+        },
+      ],
+    });
+    const handler = createTelegramModerationActionsHandler({
+      db,
+      verifySiteAccess: async () => 'org-1',
+      decryptTokenFn: () => 'tok',
+      getChatFn: async () => ({ id: -100555, type: 'supergroup' }),
+      banChatMemberFn: async () => true,
+      logAuditFn: async () => {},
+      emitEventFn: async () => null,
+    });
+
+    const res = makeRes();
+    await handler(
+      {
+        method: 'POST',
+        query: { id: '1' },
+        body: { action: 'ban', thread_id: 90, tg_user_id: 777 },
+      },
+      res.res,
+    );
+    expect(res.out.statusCode).toBe(200);
+    const bufIdx = db.updateOrder.indexOf('telegram_inbound_buffers');
+    const threadIdx = db.updateOrder.indexOf('inbox_threads');
+    expect(bufIdx).toBeGreaterThanOrEqual(0);
+    expect(threadIdx).toBeGreaterThan(bufIdx);
   });
 });

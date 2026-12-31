@@ -584,6 +584,22 @@ export function createTelegramModerationActionsHandler(
       };
 
       const closeThreadAsSpamAndRejectDrafts = async (executor: Pick<typeof db, 'update'>) => {
+        // Follow flush.ts lock order: `telegram_inbound_buffers -> inbox_threads`
+        // to avoid deadlocks with concurrent buffer flushes.
+        if (chatId != null) {
+          await executor
+            .update(telegramInboundBuffers)
+            .set({ state: 'done' })
+            .where(
+              and(
+                eq(telegramInboundBuffers.siteId, siteId),
+                eq(telegramInboundBuffers.chatId, chatId),
+                eq(telegramInboundBuffers.tgUserId, tgUserId),
+                eq(telegramInboundBuffers.state, 'buffering'),
+              ),
+            );
+        }
+
         const threadCond = threadRow
           ? and(eq(inboxThreads.id, threadRow.id), eq(inboxThreads.siteId, siteId))
           : and(
@@ -605,20 +621,6 @@ export function createTelegramModerationActionsHandler(
           })
           .where(threadCond)
           .returning({ id: inboxThreads.id });
-
-        if (chatId != null) {
-          await executor
-            .update(telegramInboundBuffers)
-            .set({ state: 'done' })
-            .where(
-              and(
-                eq(telegramInboundBuffers.siteId, siteId),
-                eq(telegramInboundBuffers.chatId, chatId),
-                eq(telegramInboundBuffers.tgUserId, tgUserId),
-                eq(telegramInboundBuffers.state, 'buffering'),
-              ),
-            );
-        }
 
         const threadIds = updatedThreads.map((t) => t.id);
         if (threadRow && !threadIds.includes(threadRow.id)) threadIds.push(threadRow.id);

@@ -3,6 +3,8 @@ import { allMethods } from '@/server/next-shim';
 import { ApiError, badRequest, methodNotAllowed, siteNotFound } from '@/lib/api-error';
 import { logAudit } from '@/lib/audit';
 import { withTenant } from '@/lib/db/tenant';
+import { isApiKeyRequest } from '@/lib/inbox-decision-policy';
+import { requireCurrentOrgAdminActor, workspaceAdminRequired } from '@/lib/org-admin';
 import { withAuthOrToken } from '@/lib/withAuthOrToken';
 import {
   resolveWidgetPublicOrigin,
@@ -25,6 +27,11 @@ function parseJsonBody(body: unknown): unknown {
 const routeHandler = withAuthOrToken(
   async function handler(req, res) {
     if (req.method !== 'POST') return methodNotAllowed(res, ['POST']);
+
+    const adminActor = await requireCurrentOrgAdminActor(req);
+    if (!adminActor || isApiKeyRequest(req) || adminActor.source !== 'browser') {
+      return workspaceAdminRequired(res);
+    }
 
     const siteId = Number(req.query.id);
     if (!Number.isSafeInteger(siteId) || siteId <= 0) {
