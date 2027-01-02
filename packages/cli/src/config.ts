@@ -68,12 +68,17 @@ function pathsFor(home: string): ConfigPaths {
   };
 }
 
-// Runtime paths (real home).
-const P = pathsFor(homedir());
+// Resolve home dynamically from env first because Bun's os.homedir() ignores
+// runtime process.env.HOME overrides (used by tests and isolated callers).
+export function resolveHome(env: NodeJS.ProcessEnv = process.env): string {
+  const fromEnv = env.HOME?.trim() || env.USERPROFILE?.trim();
+  return fromEnv ? resolve(fromEnv) : homedir();
+}
+
+// Runtime paths (initial home; use pathsFor(resolveHome()) in runtime functions).
+const P = pathsFor(resolveHome());
 export const ROOT = P.root;
 export const TEMPLATES_DIR = P.templatesDir;
-const CRED_PATH = P.credPath;
-const CFG_PATH = P.cfgPath;
 
 // Retired default API URLs, normalized to CLOUD_API wherever a saved config
 // holds one verbatim (custom values like localhost are always preserved):
@@ -188,7 +193,7 @@ function ensureRoot(root: string) {
 // this is safe to call on every config access and a re-run never clobbers a
 // user's edited copy. The legacy dir is intentionally not deleted (rollback
 // safety net for one version).
-export function migrateLegacy(home: string = homedir()): void {
+export function migrateLegacy(home: string = resolveHome()): void {
   const p = pathsFor(home);
   if (!existsSync(p.legacyRoot)) return; // no legacy install at all
   ensureRoot(p.root);
@@ -242,7 +247,7 @@ export function isValidWorkspaceName(name: string): boolean {
 
 export function credentialsPathForWorkspace(
   name: string | null | undefined,
-  home: string = homedir(),
+  home: string = resolveHome(),
 ): string {
   const root = pathsFor(home).root;
   if (!name) return resolve(root, 'credentials.json');
@@ -327,8 +332,8 @@ export function resolveWorkspace(
   flags: { workspace?: string } = {},
   opts: ResolveWorkspaceOptions = {},
 ): ResolvedWorkspace {
-  const home = opts.home ?? homedir();
   const env = opts.env ?? process.env;
+  const home = opts.home ?? resolveHome(env);
   const cwd = opts.cwd ?? process.cwd();
 
   let name: string | null = null;
@@ -415,7 +420,7 @@ function readSlotCredentials(credPath: string, strict: boolean): Partial<Credent
 
 export function loadCredentials(
   workspace?: ResolvedWorkspace,
-  home: string = homedir(),
+  home: string = resolveHome(),
 ): Partial<Credentials> {
   if (!workspace || workspace.name === null) {
     migrateLegacy(home);
@@ -428,29 +433,30 @@ export function loadCredentials(
 export function saveCredentials(
   c: Credentials,
   workspace?: ResolvedWorkspace,
-  home: string = homedir(),
+  home: string = resolveHome(),
 ) {
-  const root = pathsFor(home).root;
-  ensureRoot(root);
   const credPath = workspace?.credPath ?? pathsFor(home).credPath;
+  ensureRoot(dirname(credPath));
   writeJson(credPath, c, 0o600);
 }
 
 export function clearCredentials(
   workspace?: ResolvedWorkspace,
-  home: string = homedir(),
+  home: string = resolveHome(),
 ) {
   const credPath = workspace?.credPath ?? pathsFor(home).credPath;
   if (existsSync(credPath)) writeJson(credPath, {}, 0o600);
 }
 
 export function loadConfig(): Config {
-  migrateLegacy();
-  return readJson(CFG_PATH, {});
+  const home = resolveHome();
+  migrateLegacy(home);
+  return readJson(pathsFor(home).cfgPath, {});
 }
 export function saveConfig(c: Config) {
-  ensureRoot(ROOT);
-  writeJson(CFG_PATH, c, 0o600);
+  const p = pathsFor(resolveHome());
+  ensureRoot(p.root);
+  writeJson(p.cfgPath, c, 0o600);
 }
 
 // Resolve effective auth: explicit --token / --api / --cloud flags override file.
