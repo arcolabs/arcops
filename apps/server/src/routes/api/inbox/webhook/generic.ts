@@ -384,12 +384,20 @@ export function createGenericWebhookHandler(depsFactory: () => GenericWebhookDep
       jsonPayload = parsedJson.data;
     }
 
-    const rawSiteId =
+    const signedBodySiteId = jsonPayload?.siteId ?? jsonPayload?.site_id ?? null;
+    const externalSiteId =
       headerValue(req, 'x-arcops-site-id') ??
-      (typeof req.query.siteId === 'string' ? req.query.siteId : null) ??
-      jsonPayload?.siteId ??
-      jsonPayload?.site_id ??
-      null;
+      (typeof req.query.siteId === 'string' ? req.query.siteId : null);
+    // Signed JSON payload siteId takes precedence over unsigned routing headers/query.
+    if (
+      signedBodySiteId != null &&
+      externalSiteId != null &&
+      externalSiteId !== '' &&
+      Number(signedBodySiteId) !== Number(externalSiteId)
+    ) {
+      return res.status(400).json({ error: 'site_id_mismatch' });
+    }
+    const rawSiteId = signedBodySiteId ?? externalSiteId ?? null;
     let requestedSiteId: number | null = null;
     if (rawSiteId != null && rawSiteId !== '') {
       const numeric = Number(rawSiteId);
@@ -570,7 +578,7 @@ export function createGenericWebhookHandler(depsFactory: () => GenericWebhookDep
       return res.status(200).json({ ok: true, result });
     } catch (err) {
       console.error('[generic inbox webhook] handler failed:', (err as Error).message);
-      return res.status(500).json({ ok: false, error: (err as Error).message });
+      return res.status(500).json({ ok: false, error: 'inbound_ingest_failed' });
     }
   };
 }

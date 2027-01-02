@@ -270,7 +270,11 @@ describe('syncSite generativeAi watermarks, bisection, and resume', () => {
 
   it('holds back aiPagesSyncedThrough on failure and recovers missed dates on the next sync', async () => {
     const end = expectedEndDate();
-    const missedStart = '2026-12-01';
+    const missedStart = (() => {
+      const d = new Date(`${end}T00:00:00Z`);
+      d.setUTCDate(d.getUTCDate() - 10);
+      return utcDayKey(d);
+    })();
     mockLink.aiTotalsSyncedThrough = end;
     mockLink.aiPagesSyncedThrough = missedStart;
     aiFetchImpl = async ({ dimensions }) => {

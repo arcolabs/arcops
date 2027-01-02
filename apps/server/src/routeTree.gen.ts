@@ -9,433 +9,362 @@
 // Additionally, you should also exclude this file from your linter and/or formatter to prevent it from being checked or modified.
 
 import { Route as rootRouteImport } from './routes/__root'
-import { Route as TermsOfServiceRouteImport } from './routes/terms-of-service'
-import { Route as TermsRouteImport } from './routes/terms'
-import { Route as SitemapDotxmlRouteImport } from './routes/sitemap[.]xml'
-import { Route as SelectWorkspaceRouteImport } from './routes/select-workspace'
-import { Route as RobotsDottxtRouteImport } from './routes/robots[.]txt'
-import { Route as PrivacyPolicyRouteImport } from './routes/privacy-policy'
-import { Route as PricingRouteImport } from './routes/pricing'
-import { Route as OnboardingRouteImport } from './routes/onboarding'
-import { Route as McpRouteImport } from './routes/mcp'
-import { Route as LoginRouteImport } from './routes/login'
-import { Route as LlmsDottxtRouteImport } from './routes/llms[.]txt'
-import { Route as LlmsFullDottxtRouteImport } from './routes/llms-full[.]txt'
-import { Route as HealthzRouteImport } from './routes/healthz'
-import { Route as DocsRouteImport } from './routes/docs'
-import { Route as DataProcessingAddendumRouteImport } from './routes/data-processing-addendum'
-import { Route as AgentInstallDottxtRouteImport } from './routes/agent-install[.]txt'
-import { Route as AcceptInvitationRouteImport } from './routes/accept-invitation'
-import { Route as AppRouteImport } from './routes/_app'
 import { Route as IndexRouteImport } from './routes/index'
-import { Route as DocsIndexRouteImport } from './routes/docs.index'
-import { Route as WidgetFrameRouteImport } from './routes/widget/frame'
-import { Route as SitemapsCoreDotxmlRouteImport } from './routes/sitemaps/core[.]xml'
-import { Route as STokenRouteImport } from './routes/s.$token'
-import { Route as OauthUserinfoRouteImport } from './routes/oauth/userinfo'
-import { Route as OauthTokenRouteImport } from './routes/oauth/token'
-import { Route as OauthRevokeRouteImport } from './routes/oauth/revoke'
-import { Route as OauthRegisterRouteImport } from './routes/oauth/register'
-import { Route as OauthAuthorizeRouteImport } from './routes/oauth/authorize'
-import { Route as HealthzOperationsRouteImport } from './routes/healthz.operations'
-import { Route as DocsConnectorRouteImport } from './routes/docs.connector'
-import { Route as DocsSlugRouteImport } from './routes/docs.$slug'
-import { Route as AuthContinueRouteImport } from './routes/auth/continue'
-import { Route as ApiOverviewRouteImport } from './routes/api/overview'
-import { Route as ApiMcpRouteImport } from './routes/api/mcp'
-import { Route as ApiCollectRouteImport } from './routes/api/collect'
-import { Route as ApiSplatRouteImport } from './routes/api/$'
-import { Route as AppSitesRouteImport } from './routes/_app/sites'
-import { Route as AppSettingsRouteImport } from './routes/_app/settings'
-import { Route as AppOverviewRouteImport } from './routes/_app/overview'
-import { Route as AppInboxRouteImport } from './routes/_app/inbox'
-import { Route as AppAccountRouteImport } from './routes/_app/account'
-import { Route as DotwellKnownOpenidConfigurationRouteImport } from './routes/[.]well-known/openid-configuration'
-import { Route as DotwellKnownOpenaiAppsChallengeRouteImport } from './routes/[.]well-known/openai-apps-challenge'
-import { Route as DotwellKnownOauthAuthorizationServerRouteImport } from './routes/[.]well-known/oauth-authorization-server'
+import { Route as AppRouteImport } from './routes/_app'
+import { Route as AcceptInvitationRouteImport } from './routes/accept-invitation'
+import { Route as AgentInstallDottxtRouteImport } from './routes/agent-install[.]txt'
+import { Route as DataProcessingAddendumRouteImport } from './routes/data-processing-addendum'
+import { Route as DocsRouteImport } from './routes/docs'
+import { Route as HealthzRouteImport } from './routes/healthz'
+import { Route as LlmsFullDottxtRouteImport } from './routes/llms-full[.]txt'
+import { Route as LlmsDottxtRouteImport } from './routes/llms[.]txt'
+import { Route as LoginRouteImport } from './routes/login'
+import { Route as McpRouteImport } from './routes/mcp'
+import { Route as OnboardingRouteImport } from './routes/onboarding'
+import { Route as PricingRouteImport } from './routes/pricing'
+import { Route as PrivacyPolicyRouteImport } from './routes/privacy-policy'
+import { Route as RobotsDottxtRouteImport } from './routes/robots[.]txt'
+import { Route as SelectWorkspaceRouteImport } from './routes/select-workspace'
+import { Route as SitemapDotxmlRouteImport } from './routes/sitemap[.]xml'
+import { Route as TermsRouteImport } from './routes/terms'
+import { Route as TermsOfServiceRouteImport } from './routes/terms-of-service'
 import { Route as DotwellKnownJwksDotjsonRouteImport } from './routes/[.]well-known/jwks[.]json'
-import { Route as ApiWebhookEndpointsIndexRouteImport } from './routes/api/webhook-endpoints/index'
-import { Route as ApiSitesIndexRouteImport } from './routes/api/sites/index'
-import { Route as ApiOrgsIndexRouteImport } from './routes/api/orgs/index'
-import { Route as ApiInvitesIndexRouteImport } from './routes/api/invites/index'
-import { Route as ApiIntegrationsIndexRouteImport } from './routes/api/integrations/index'
-import { Route as ApiEventsIndexRouteImport } from './routes/api/events/index'
-import { Route as ApiDirectoriesIndexRouteImport } from './routes/api/directories/index'
-import { Route as ApiAuditIndexRouteImport } from './routes/api/audit/index'
-import { Route as ApiActionsIndexRouteImport } from './routes/api/actions/index'
-import { Route as AppSitesIndexRouteImport } from './routes/_app/sites/index'
-import { Route as AppSettingsIndexRouteImport } from './routes/_app/settings/index'
+import { Route as DotwellKnownOauthAuthorizationServerRouteImport } from './routes/[.]well-known/oauth-authorization-server'
+import { Route as DotwellKnownOpenaiAppsChallengeRouteImport } from './routes/[.]well-known/openai-apps-challenge'
+import { Route as DotwellKnownOpenidConfigurationRouteImport } from './routes/[.]well-known/openid-configuration'
+import { Route as AppAccountRouteImport } from './routes/_app/account'
+import { Route as AppInboxRouteImport } from './routes/_app/inbox'
+import { Route as AppOverviewRouteImport } from './routes/_app/overview'
+import { Route as AppSettingsRouteImport } from './routes/_app/settings'
+import { Route as AppSitesRouteImport } from './routes/_app/sites'
+import { Route as ApiSplatRouteImport } from './routes/api/$'
+import { Route as ApiCollectRouteImport } from './routes/api/collect'
+import { Route as ApiMcpRouteImport } from './routes/api/mcp'
+import { Route as ApiOverviewRouteImport } from './routes/api/overview'
+import { Route as AuthContinueRouteImport } from './routes/auth/continue'
+import { Route as DocsIndexRouteImport } from './routes/docs.index'
+import { Route as DocsSlugRouteImport } from './routes/docs.$slug'
+import { Route as DocsConnectorRouteImport } from './routes/docs.connector'
+import { Route as HealthzOperationsRouteImport } from './routes/healthz.operations'
+import { Route as OauthAuthorizeRouteImport } from './routes/oauth/authorize'
+import { Route as OauthRegisterRouteImport } from './routes/oauth/register'
+import { Route as OauthRevokeRouteImport } from './routes/oauth/revoke'
+import { Route as OauthTokenRouteImport } from './routes/oauth/token'
+import { Route as OauthUserinfoRouteImport } from './routes/oauth/userinfo'
+import { Route as STokenRouteImport } from './routes/s.$token'
+import { Route as SitemapsCoreDotxmlRouteImport } from './routes/sitemaps/core[.]xml'
+import { Route as WidgetFrameRouteImport } from './routes/widget/frame'
 import { Route as DotwellKnownOauthProtectedResourceIndexRouteImport } from './routes/[.]well-known/oauth-protected-resource/index'
-import { Route as ApiWorkspacePortfolioOverviewRouteImport } from './routes/api/workspace/portfolio-overview'
-import { Route as ApiWidgetSessionRouteImport } from './routes/api/widget/session'
-import { Route as ApiWidgetLogoRouteImport } from './routes/api/widget/logo'
-import { Route as ApiWidgetGuestSessionRouteImport } from './routes/api/widget/guest-session'
-import { Route as ApiWidgetEventsRouteImport } from './routes/api/widget/events'
-import { Route as ApiWebhookEndpointsIdRouteImport } from './routes/api/webhook-endpoints/$id'
-import { Route as ApiSitesIdRouteImport } from './routes/api/sites/$id'
-import { Route as ApiOverviewInboxRouteImport } from './routes/api/overview/inbox'
-import { Route as ApiOverviewDirectoriesRouteImport } from './routes/api/overview/directories'
-import { Route as ApiOrgsAttentionRecordsRouteImport } from './routes/api/orgs/attention-records'
-import { Route as ApiMcpConnectorRouteImport } from './routes/api/mcp/connector'
-import { Route as ApiManagedToolsExecuteRouteImport } from './routes/api/managed-tools/execute'
-import { Route as ApiInvitesStatsRouteImport } from './routes/api/invites/stats'
-import { Route as ApiInvitesIdRouteImport } from './routes/api/invites/$id'
-import { Route as ApiInboxWebhookRouteImport } from './routes/api/inbox/webhook'
-import { Route as ApiInboxThreadsRouteImport } from './routes/api/inbox/threads'
-import { Route as ApiInboxEventsRouteImport } from './routes/api/inbox/events'
-import { Route as ApiGithubWebhookRouteImport } from './routes/api/github/webhook'
-import { Route as ApiGithubCallbackRouteImport } from './routes/api/github/callback'
-import { Route as ApiEventsIdRouteImport } from './routes/api/events/$id'
-import { Route as ApiEmailLegacySourcesRouteImport } from './routes/api/email/legacy-sources'
-import { Route as ApiDirectoriesIdRouteImport } from './routes/api/directories/$id'
-import { Route as ApiBillingWorkspaceRouteImport } from './routes/api/billing/workspace'
-import { Route as ApiBillingWebhookRouteImport } from './routes/api/billing/webhook'
-import { Route as ApiAuthWorkspaceRouteImport } from './routes/api/auth/workspace'
-import { Route as ApiAuthProfileRouteImport } from './routes/api/auth/profile'
-import { Route as ApiAuthMeRouteImport } from './routes/api/auth/me'
-import { Route as ApiAuthSplatRouteImport } from './routes/api/auth/$'
-import { Route as ApiAgentOverviewRouteImport } from './routes/api/agent/overview'
-import { Route as AppSitesSplatRouteImport } from './routes/_app/sites/$'
-import { Route as AppSettingsSplatRouteImport } from './routes/_app/settings/$'
 import { Route as DotwellKnownOauthProtectedResourceSplatRouteImport } from './routes/[.]well-known/oauth-protected-resource/$'
-import { Route as ApiYandexConnectionsIndexRouteImport } from './routes/api/yandex/connections/index'
-import { Route as ApiWorkspaceIssuesIndexRouteImport } from './routes/api/workspace/issues/index'
-import { Route as ApiWidgetThreadsIndexRouteImport } from './routes/api/widget/threads/index'
-import { Route as ApiStripeConnectionsIndexRouteImport } from './routes/api/stripe/connections/index'
-import { Route as ApiGscConnectionsIndexRouteImport } from './routes/api/gsc/connections/index'
-import { Route as ApiGithubConnectionsIndexRouteImport } from './routes/api/github/connections/index'
-import { Route as ApiEmailConnectionsIndexRouteImport } from './routes/api/email/connections/index'
-import { Route as ApiBingConnectionsIndexRouteImport } from './routes/api/bing/connections/index'
-import { Route as ApiAuthTokensIndexRouteImport } from './routes/api/auth/tokens/index'
-import { Route as ApiAuthApiKeysIndexRouteImport } from './routes/api/auth/api-keys/index'
-import { Route as ApiAuditEventsIndexRouteImport } from './routes/api/audit/events/index'
-import { Route as ApiActionsIdIndexRouteImport } from './routes/api/actions/$id/index'
-import { Route as ApiYandexConnectionsApiTokenRouteImport } from './routes/api/yandex/connections/api-token'
-import { Route as ApiWorkspaceToolsUsageRouteImport } from './routes/api/workspace/tools/usage'
-import { Route as ApiWebhookEndpointsIdTestRouteImport } from './routes/api/webhook-endpoints/$id/test'
-import { Route as ApiWebhookEndpointsIdDeliveriesRouteImport } from './routes/api/webhook-endpoints/$id/deliveries'
-import { Route as ApiStripeWebhookSiteIdRouteImport } from './routes/api/stripe/webhook/$siteId'
-import { Route as ApiSitesIdSummaryRouteImport } from './routes/api/sites/$id/summary'
-import { Route as ApiSitesIdStripeReclassifyRouteImport } from './routes/api/sites/$id/stripe-reclassify'
-import { Route as ApiSitesIdStripeDiagnoseRouteImport } from './routes/api/sites/$id/stripe-diagnose'
-import { Route as ApiSitesIdStripeRouteImport } from './routes/api/sites/$id/stripe'
-import { Route as ApiSitesIdSourceMappingRouteImport } from './routes/api/sites/$id/source-mapping'
-import { Route as ApiSitesIdSocialPreviewRouteImport } from './routes/api/sites/$id/social-preview'
-import { Route as ApiSitesIdSocialMediaRouteImport } from './routes/api/sites/$id/social-media'
-import { Route as ApiSitesIdSocialRouteImport } from './routes/api/sites/$id/social'
-import { Route as ApiSitesIdSnippetRouteImport } from './routes/api/sites/$id/snippet'
-import { Route as ApiSitesIdShareLinksRouteImport } from './routes/api/sites/$id/share-links'
-import { Route as ApiSitesIdSeoAuditRouteImport } from './routes/api/sites/$id/seo-audit'
-import { Route as ApiSitesIdOnboardingRouteImport } from './routes/api/sites/$id/onboarding'
-import { Route as ApiSitesIdMoveRouteImport } from './routes/api/sites/$id/move'
-import { Route as ApiSitesIdLearnedRulesRouteImport } from './routes/api/sites/$id/learned-rules'
-import { Route as ApiSitesIdGithubRouteImport } from './routes/api/sites/$id/github'
-import { Route as ApiSitesIdBillingRouteImport } from './routes/api/sites/$id/billing'
-import { Route as ApiSitesIdAuditRouteImport } from './routes/api/sites/$id/audit'
-import { Route as ApiSitesIdAttributionRepairRouteImport } from './routes/api/sites/$id/attribution-repair'
-import { Route as ApiSitesIdAttributionDiagRouteImport } from './routes/api/sites/$id/attribution-diag'
-import { Route as ApiSitesIdAttributionBackfillRouteImport } from './routes/api/sites/$id/attribution-backfill'
-import { Route as ApiSitesIdAttentionRecordsRouteImport } from './routes/api/sites/$id/attention-records'
-import { Route as ApiSitesIdApprovalMetricsRouteImport } from './routes/api/sites/$id/approval-metrics'
-import { Route as ApiSitesIdAgentPolicyRouteImport } from './routes/api/sites/$id/agent-policy'
-import { Route as ApiSitesIdAgentKnowledgeRouteImport } from './routes/api/sites/$id/agent-knowledge'
-import { Route as ApiPublicSharedReportsTokenRouteImport } from './routes/api/public/shared-reports/$token'
-import { Route as ApiPaymentsWebhookSiteIdRouteImport } from './routes/api/payments/webhook/$siteId'
-import { Route as ApiIntegrationsProviderDoctorRouteImport } from './routes/api/integrations/$provider/doctor'
-import { Route as ApiInboxWebhookGenericRouteImport } from './routes/api/inbox/webhook/generic'
-import { Route as ApiInboxWebhookSiteIdRouteImport } from './routes/api/inbox/webhook/$siteId'
-import { Route as ApiInboxThreadsThreadIdRouteImport } from './routes/api/inbox/threads/$threadId'
-import { Route as ApiIdentityGithubReposRouteImport } from './routes/api/identity/github/repos'
-import { Route as ApiGscOauthCleanupsRetryRouteImport } from './routes/api/gsc/oauth-cleanups/retry'
-import { Route as ApiGscConnectionsConnectRouteImport } from './routes/api/gsc/connections/connect'
-import { Route as ApiGithubConnectionsConnectRouteImport } from './routes/api/github/connections/connect'
-import { Route as ApiEventDeliveriesIdReplayRouteImport } from './routes/api/event-deliveries/$id/replay'
-import { Route as ApiEmailOauthCleanupsRetryRouteImport } from './routes/api/email/oauth-cleanups/retry'
-import { Route as ApiBingOauthCallbackRouteImport } from './routes/api/bing/oauth/callback'
-import { Route as ApiBingConnectionsConnectRouteImport } from './routes/api/bing/connections/connect'
-import { Route as ApiBingConnectionsApiTokenRouteImport } from './routes/api/bing/connections/api-token'
-import { Route as ApiAuthWorkspaceLogoRouteImport } from './routes/api/auth/workspace/logo'
-import { Route as ApiAuthTokensIdRouteImport } from './routes/api/auth/tokens/$id'
-import { Route as ApiAuthProfileAvatarRouteImport } from './routes/api/auth/profile/avatar'
-import { Route as ApiAuthGoogleCallbackRouteImport } from './routes/api/auth/google/callback'
-import { Route as ApiAuthApiKeysIdRouteImport } from './routes/api/auth/api-keys/$id'
-import { Route as ApiAuthAccountDeletionPreviewRouteImport } from './routes/api/auth/account-deletion/preview'
-import { Route as ApiAuthAccountDeletionConfirmRouteImport } from './routes/api/auth/account-deletion/confirm'
-import { Route as ApiAttentionRecordsRecordUidResolveRouteImport } from './routes/api/attention-records/$recordUid/resolve'
-import { Route as ApiAnalyticsSiteIdVisitorJourneyRouteImport } from './routes/api/analytics/$siteId/visitor-journey'
-import { Route as ApiAnalyticsSiteIdRevenueJourneyRouteImport } from './routes/api/analytics/$siteId/revenue-journey'
-import { Route as ApiAnalyticsSiteIdRevenueRouteImport } from './routes/api/analytics/$siteId/revenue'
-import { Route as ApiAnalyticsSiteIdRecentVisitorsRouteImport } from './routes/api/analytics/$siteId/recent-visitors'
-import { Route as ApiAnalyticsSiteIdRealtimeRouteImport } from './routes/api/analytics/$siteId/realtime'
-import { Route as ApiAnalyticsSiteIdOverviewRouteImport } from './routes/api/analytics/$siteId/overview'
-import { Route as ApiAnalyticsSiteIdFlowRouteImport } from './routes/api/analytics/$siteId/flow'
-import { Route as ApiAnalyticsSiteIdAttributionHealthRouteImport } from './routes/api/analytics/$siteId/attribution-health'
-import { Route as ApiAgentRuntimesHeartbeatRouteImport } from './routes/api/agent/runtimes/heartbeat'
-import { Route as ApiAgentJobsClaimRouteImport } from './routes/api/agent/jobs/claim'
-import { Route as ApiActionsIdRunRouteImport } from './routes/api/actions/$id/run'
-import { Route as ApiActionsIdRetryRouteImport } from './routes/api/actions/$id/retry'
-import { Route as ApiActionsIdRejectRouteImport } from './routes/api/actions/$id/reject'
-import { Route as ApiActionsIdApproveRouteImport } from './routes/api/actions/$id/approve'
-import { Route as AppWWorkspaceSlugSocialRouteImport } from './routes/_app/w/$workspaceSlug/social'
-import { Route as AppWWorkspaceSlugSitesRouteImport } from './routes/_app/w/$workspaceSlug/sites'
-import { Route as AppWWorkspaceSlugSettingsRouteImport } from './routes/_app/w/$workspaceSlug/settings'
-import { Route as AppWWorkspaceSlugProductsRouteImport } from './routes/_app/w/$workspaceSlug/products'
-import { Route as AppWWorkspaceSlugOverviewRouteImport } from './routes/_app/w/$workspaceSlug/overview'
-import { Route as AppWWorkspaceSlugMailRouteImport } from './routes/_app/w/$workspaceSlug/mail'
-import { Route as AppWWorkspaceSlugInboxRouteImport } from './routes/_app/w/$workspaceSlug/inbox'
-import { Route as AppWWorkspaceSlugAnalyticsRouteImport } from './routes/_app/w/$workspaceSlug/analytics'
+import { Route as AppSettingsIndexRouteImport } from './routes/_app/settings/index'
+import { Route as AppSettingsSplatRouteImport } from './routes/_app/settings/$'
+import { Route as AppSitesIndexRouteImport } from './routes/_app/sites/index'
+import { Route as AppSitesSplatRouteImport } from './routes/_app/sites/$'
+import { Route as ApiActionsIndexRouteImport } from './routes/api/actions/index'
+import { Route as ApiAgentOverviewRouteImport } from './routes/api/agent/overview'
+import { Route as ApiAuditIndexRouteImport } from './routes/api/audit/index'
+import { Route as ApiAuthSplatRouteImport } from './routes/api/auth/$'
+import { Route as ApiAuthMeRouteImport } from './routes/api/auth/me'
+import { Route as ApiAuthProfileRouteImport } from './routes/api/auth/profile'
+import { Route as ApiAuthWorkspaceRouteImport } from './routes/api/auth/workspace'
+import { Route as ApiBillingWebhookRouteImport } from './routes/api/billing/webhook'
+import { Route as ApiBillingWorkspaceRouteImport } from './routes/api/billing/workspace'
+import { Route as ApiDirectoriesIndexRouteImport } from './routes/api/directories/index'
+import { Route as ApiDirectoriesIdRouteImport } from './routes/api/directories/$id'
+import { Route as ApiEmailLegacySourcesRouteImport } from './routes/api/email/legacy-sources'
+import { Route as ApiEventsIndexRouteImport } from './routes/api/events/index'
+import { Route as ApiEventsIdRouteImport } from './routes/api/events/$id'
+import { Route as ApiGithubCallbackRouteImport } from './routes/api/github/callback'
+import { Route as ApiGithubWebhookRouteImport } from './routes/api/github/webhook'
+import { Route as ApiInboxEventsRouteImport } from './routes/api/inbox/events'
+import { Route as ApiInboxThreadsRouteImport } from './routes/api/inbox/threads'
+import { Route as ApiInboxWebhookRouteImport } from './routes/api/inbox/webhook'
+import { Route as ApiIntegrationsIndexRouteImport } from './routes/api/integrations/index'
+import { Route as ApiInvitesIndexRouteImport } from './routes/api/invites/index'
+import { Route as ApiInvitesIdRouteImport } from './routes/api/invites/$id'
+import { Route as ApiInvitesStatsRouteImport } from './routes/api/invites/stats'
+import { Route as ApiManagedToolsExecuteRouteImport } from './routes/api/managed-tools/execute'
+import { Route as ApiMcpConnectorRouteImport } from './routes/api/mcp/connector'
+import { Route as ApiOrgsIndexRouteImport } from './routes/api/orgs/index'
+import { Route as ApiOrgsAttentionRecordsRouteImport } from './routes/api/orgs/attention-records'
+import { Route as ApiOverviewDirectoriesRouteImport } from './routes/api/overview/directories'
+import { Route as ApiOverviewInboxRouteImport } from './routes/api/overview/inbox'
+import { Route as ApiSitesIndexRouteImport } from './routes/api/sites/index'
+import { Route as ApiSitesIdRouteImport } from './routes/api/sites/$id'
+import { Route as ApiWebhookEndpointsIndexRouteImport } from './routes/api/webhook-endpoints/index'
+import { Route as ApiWebhookEndpointsIdRouteImport } from './routes/api/webhook-endpoints/$id'
+import { Route as ApiWidgetEventsRouteImport } from './routes/api/widget/events'
+import { Route as ApiWidgetGuestSessionRouteImport } from './routes/api/widget/guest-session'
+import { Route as ApiWidgetLogoRouteImport } from './routes/api/widget/logo'
+import { Route as ApiWidgetSessionRouteImport } from './routes/api/widget/session'
+import { Route as ApiWorkspacePortfolioOverviewRouteImport } from './routes/api/workspace/portfolio-overview'
 import { Route as AppWWorkspaceSlugAgentsRouteImport } from './routes/_app/w/$workspaceSlug/agents'
-import { Route as ApiWorkspaceIssuesIssueIdIndexRouteImport } from './routes/api/workspace/issues/$issueId/index'
-import { Route as ApiWidgetThreadsThreadIdIndexRouteImport } from './routes/api/widget/threads/$threadId/index'
-import { Route as ApiSitesIdWidgetIndexRouteImport } from './routes/api/sites/$id/widget/index'
-import { Route as ApiSitesIdSubmissionsIndexRouteImport } from './routes/api/sites/$id/submissions/index'
-import { Route as ApiSitesIdProfileIndexRouteImport } from './routes/api/sites/$id/profile/index'
-import { Route as ApiSitesIdGscIndexRouteImport } from './routes/api/sites/$id/gsc/index'
-import { Route as ApiSitesIdFunnelsIndexRouteImport } from './routes/api/sites/$id/funnels/index'
-import { Route as ApiSitesIdFactsIndexRouteImport } from './routes/api/sites/$id/facts/index'
-import { Route as ApiSitesIdEventsIndexRouteImport } from './routes/api/sites/$id/events/index'
-import { Route as ApiSitesIdCustomersIndexRouteImport } from './routes/api/sites/$id/customers/index'
-import { Route as ApiSitesIdContextIndexRouteImport } from './routes/api/sites/$id/context/index'
-import { Route as ApiSitesIdCampaignsIndexRouteImport } from './routes/api/sites/$id/campaigns/index'
-import { Route as AppWWorkspaceSlugSitesIndexRouteImport } from './routes/_app/w/$workspaceSlug/sites/index'
+import { Route as AppWWorkspaceSlugAnalyticsRouteImport } from './routes/_app/w/$workspaceSlug/analytics'
+import { Route as AppWWorkspaceSlugInboxRouteImport } from './routes/_app/w/$workspaceSlug/inbox'
+import { Route as AppWWorkspaceSlugMailRouteImport } from './routes/_app/w/$workspaceSlug/mail'
+import { Route as AppWWorkspaceSlugOverviewRouteImport } from './routes/_app/w/$workspaceSlug/overview'
+import { Route as AppWWorkspaceSlugProductsRouteImport } from './routes/_app/w/$workspaceSlug/products'
+import { Route as AppWWorkspaceSlugSettingsRouteImport } from './routes/_app/w/$workspaceSlug/settings'
+import { Route as AppWWorkspaceSlugSitesRouteImport } from './routes/_app/w/$workspaceSlug/sites'
+import { Route as AppWWorkspaceSlugSocialRouteImport } from './routes/_app/w/$workspaceSlug/social'
+import { Route as ApiActionsIdIndexRouteImport } from './routes/api/actions/$id/index'
+import { Route as ApiActionsIdApproveRouteImport } from './routes/api/actions/$id/approve'
+import { Route as ApiActionsIdRejectRouteImport } from './routes/api/actions/$id/reject'
+import { Route as ApiActionsIdRetryRouteImport } from './routes/api/actions/$id/retry'
+import { Route as ApiActionsIdRunRouteImport } from './routes/api/actions/$id/run'
+import { Route as ApiAgentJobsClaimRouteImport } from './routes/api/agent/jobs/claim'
+import { Route as ApiAgentRuntimesHeartbeatRouteImport } from './routes/api/agent/runtimes/heartbeat'
+import { Route as ApiAnalyticsSiteIdAttributionHealthRouteImport } from './routes/api/analytics/$siteId/attribution-health'
+import { Route as ApiAnalyticsSiteIdFlowRouteImport } from './routes/api/analytics/$siteId/flow'
+import { Route as ApiAnalyticsSiteIdOverviewRouteImport } from './routes/api/analytics/$siteId/overview'
+import { Route as ApiAnalyticsSiteIdRealtimeRouteImport } from './routes/api/analytics/$siteId/realtime'
+import { Route as ApiAnalyticsSiteIdRecentVisitorsRouteImport } from './routes/api/analytics/$siteId/recent-visitors'
+import { Route as ApiAnalyticsSiteIdRevenueRouteImport } from './routes/api/analytics/$siteId/revenue'
+import { Route as ApiAnalyticsSiteIdRevenueJourneyRouteImport } from './routes/api/analytics/$siteId/revenue-journey'
+import { Route as ApiAnalyticsSiteIdVisitorJourneyRouteImport } from './routes/api/analytics/$siteId/visitor-journey'
+import { Route as ApiAttentionRecordsRecordUidResolveRouteImport } from './routes/api/attention-records/$recordUid/resolve'
+import { Route as ApiAuditEventsIndexRouteImport } from './routes/api/audit/events/index'
+import { Route as ApiAuthAccountDeletionConfirmRouteImport } from './routes/api/auth/account-deletion/confirm'
+import { Route as ApiAuthAccountDeletionPreviewRouteImport } from './routes/api/auth/account-deletion/preview'
+import { Route as ApiAuthApiKeysIndexRouteImport } from './routes/api/auth/api-keys/index'
+import { Route as ApiAuthApiKeysIdRouteImport } from './routes/api/auth/api-keys/$id'
+import { Route as ApiAuthGoogleCallbackRouteImport } from './routes/api/auth/google/callback'
+import { Route as ApiAuthProfileAvatarRouteImport } from './routes/api/auth/profile/avatar'
+import { Route as ApiAuthTokensIndexRouteImport } from './routes/api/auth/tokens/index'
+import { Route as ApiAuthTokensIdRouteImport } from './routes/api/auth/tokens/$id'
+import { Route as ApiAuthWorkspaceLogoRouteImport } from './routes/api/auth/workspace/logo'
+import { Route as ApiBingConnectionsIndexRouteImport } from './routes/api/bing/connections/index'
+import { Route as ApiBingConnectionsApiTokenRouteImport } from './routes/api/bing/connections/api-token'
+import { Route as ApiBingConnectionsConnectRouteImport } from './routes/api/bing/connections/connect'
+import { Route as ApiBingOauthCallbackRouteImport } from './routes/api/bing/oauth/callback'
+import { Route as ApiEmailConnectionsIndexRouteImport } from './routes/api/email/connections/index'
+import { Route as ApiEmailOauthCleanupsRetryRouteImport } from './routes/api/email/oauth-cleanups/retry'
+import { Route as ApiEventDeliveriesIdReplayRouteImport } from './routes/api/event-deliveries/$id/replay'
+import { Route as ApiGithubConnectionsIndexRouteImport } from './routes/api/github/connections/index'
+import { Route as ApiGithubConnectionsConnectRouteImport } from './routes/api/github/connections/connect'
+import { Route as ApiGscConnectionsIndexRouteImport } from './routes/api/gsc/connections/index'
+import { Route as ApiGscConnectionsConnectRouteImport } from './routes/api/gsc/connections/connect'
+import { Route as ApiGscOauthCleanupsRetryRouteImport } from './routes/api/gsc/oauth-cleanups/retry'
+import { Route as ApiIdentityGithubReposRouteImport } from './routes/api/identity/github/repos'
+import { Route as ApiInboxThreadsThreadIdRouteImport } from './routes/api/inbox/threads/$threadId'
+import { Route as ApiInboxWebhookSiteIdRouteImport } from './routes/api/inbox/webhook/$siteId'
+import { Route as ApiInboxWebhookGenericRouteImport } from './routes/api/inbox/webhook/generic'
+import { Route as ApiIntegrationsProviderDoctorRouteImport } from './routes/api/integrations/$provider/doctor'
+import { Route as ApiPaymentsWebhookSiteIdRouteImport } from './routes/api/payments/webhook/$siteId'
+import { Route as ApiPublicSharedReportsTokenRouteImport } from './routes/api/public/shared-reports/$token'
+import { Route as ApiSitesIdAgentKnowledgeRouteImport } from './routes/api/sites/$id/agent-knowledge'
+import { Route as ApiSitesIdAgentPolicyRouteImport } from './routes/api/sites/$id/agent-policy'
+import { Route as ApiSitesIdApprovalMetricsRouteImport } from './routes/api/sites/$id/approval-metrics'
+import { Route as ApiSitesIdAttentionRecordsRouteImport } from './routes/api/sites/$id/attention-records'
+import { Route as ApiSitesIdAttributionBackfillRouteImport } from './routes/api/sites/$id/attribution-backfill'
+import { Route as ApiSitesIdAttributionDiagRouteImport } from './routes/api/sites/$id/attribution-diag'
+import { Route as ApiSitesIdAttributionRepairRouteImport } from './routes/api/sites/$id/attribution-repair'
+import { Route as ApiSitesIdAuditRouteImport } from './routes/api/sites/$id/audit'
+import { Route as ApiSitesIdBillingRouteImport } from './routes/api/sites/$id/billing'
+import { Route as ApiSitesIdGithubRouteImport } from './routes/api/sites/$id/github'
+import { Route as ApiSitesIdLearnedRulesRouteImport } from './routes/api/sites/$id/learned-rules'
+import { Route as ApiSitesIdMoveRouteImport } from './routes/api/sites/$id/move'
+import { Route as ApiSitesIdOnboardingRouteImport } from './routes/api/sites/$id/onboarding'
+import { Route as ApiSitesIdSeoAuditRouteImport } from './routes/api/sites/$id/seo-audit'
+import { Route as ApiSitesIdShareLinksRouteImport } from './routes/api/sites/$id/share-links'
+import { Route as ApiSitesIdSnippetRouteImport } from './routes/api/sites/$id/snippet'
+import { Route as ApiSitesIdSocialRouteImport } from './routes/api/sites/$id/social'
+import { Route as ApiSitesIdSocialMediaRouteImport } from './routes/api/sites/$id/social-media'
+import { Route as ApiSitesIdSocialPreviewRouteImport } from './routes/api/sites/$id/social-preview'
+import { Route as ApiSitesIdSourceMappingRouteImport } from './routes/api/sites/$id/source-mapping'
+import { Route as ApiSitesIdStripeRouteImport } from './routes/api/sites/$id/stripe'
+import { Route as ApiSitesIdStripeDiagnoseRouteImport } from './routes/api/sites/$id/stripe-diagnose'
+import { Route as ApiSitesIdStripeReclassifyRouteImport } from './routes/api/sites/$id/stripe-reclassify'
+import { Route as ApiSitesIdSummaryRouteImport } from './routes/api/sites/$id/summary'
+import { Route as ApiStripeConnectionsIndexRouteImport } from './routes/api/stripe/connections/index'
+import { Route as ApiStripeWebhookSiteIdRouteImport } from './routes/api/stripe/webhook/$siteId'
+import { Route as ApiWebhookEndpointsIdDeliveriesRouteImport } from './routes/api/webhook-endpoints/$id/deliveries'
+import { Route as ApiWebhookEndpointsIdTestRouteImport } from './routes/api/webhook-endpoints/$id/test'
+import { Route as ApiWidgetThreadsIndexRouteImport } from './routes/api/widget/threads/index'
+import { Route as ApiWorkspaceIssuesIndexRouteImport } from './routes/api/workspace/issues/index'
+import { Route as ApiWorkspaceToolsUsageRouteImport } from './routes/api/workspace/tools/usage'
+import { Route as ApiYandexConnectionsIndexRouteImport } from './routes/api/yandex/connections/index'
+import { Route as ApiYandexConnectionsApiTokenRouteImport } from './routes/api/yandex/connections/api-token'
 import { Route as AppWWorkspaceSlugSettingsIndexRouteImport } from './routes/_app/w/$workspaceSlug/settings/index'
-import { Route as ApiYandexConnectionsConnectionUidDisconnectRouteImport } from './routes/api/yandex/connections/$connectionUid/disconnect'
-import { Route as ApiWorkspaceIssuesIssueIdVerifyRouteImport } from './routes/api/workspace/issues/$issueId/verify'
-import { Route as ApiWorkspaceIssuesIssueIdSubmitRouteImport } from './routes/api/workspace/issues/$issueId/submit'
-import { Route as ApiWorkspaceIssuesIssueIdDispatchRouteImport } from './routes/api/workspace/issues/$issueId/dispatch'
-import { Route as ApiWorkspaceIssuesIssueIdDismissRouteImport } from './routes/api/workspace/issues/$issueId/dismiss'
-import { Route as ApiWorkspaceIssuesIssueIdClaimRouteImport } from './routes/api/workspace/issues/$issueId/claim'
-import { Route as ApiWorkspaceAgentRuntimesRuntimeIdPolicyRouteImport } from './routes/api/workspace/agent-runtimes/$runtimeId/policy'
-import { Route as ApiWidgetThreadsThreadIdMessagesRouteImport } from './routes/api/widget/threads/$threadId/messages'
-import { Route as ApiSitesIdYandexRecrawlRouteImport } from './routes/api/sites/$id/yandex/recrawl'
-import { Route as ApiSitesIdYandexQuotaRouteImport } from './routes/api/sites/$id/yandex/quota'
-import { Route as ApiSitesIdYandexPropertiesRouteImport } from './routes/api/sites/$id/yandex/properties'
-import { Route as ApiSitesIdYandexLinkRouteImport } from './routes/api/sites/$id/yandex/link'
-import { Route as ApiSitesIdYandexDoctorRouteImport } from './routes/api/sites/$id/yandex/doctor'
-import { Route as ApiSitesIdYandexDataRouteImport } from './routes/api/sites/$id/yandex/data'
-import { Route as ApiSitesIdWidgetRotateSecretRouteImport } from './routes/api/sites/$id/widget/rotate-secret'
-import { Route as ApiSitesIdTelegramLinkTokenRouteImport } from './routes/api/sites/$id/telegram/link-token'
-import { Route as ApiSitesIdSubmissionsSubmissionIdRouteImport } from './routes/api/sites/$id/submissions/$submissionId'
-import { Route as ApiSitesIdSourceMappingReleaseContractRouteImport } from './routes/api/sites/$id/source-mapping/release-contract'
-import { Route as ApiSitesIdSourceMappingArchiveRouteImport } from './routes/api/sites/$id/source-mapping/archive'
-import { Route as ApiSitesIdPaymentsIngestRouteImport } from './routes/api/sites/$id/payments/ingest'
-import { Route as ApiSitesIdLearnedRulesRuleUidRouteImport } from './routes/api/sites/$id/learned-rules/$ruleUid'
-import { Route as ApiSitesIdIndexnowSubmitRouteImport } from './routes/api/sites/$id/indexnow/submit'
-import { Route as ApiSitesIdIndexnowDoctorRouteImport } from './routes/api/sites/$id/indexnow/doctor'
-import { Route as ApiSitesIdIndexnowCredentialsRouteImport } from './routes/api/sites/$id/indexnow/credentials'
-import { Route as ApiSitesIdInboxUnreadCountRouteImport } from './routes/api/sites/$id/inbox/unread-count'
-import { Route as ApiSitesIdInboxSendRouteImport } from './routes/api/sites/$id/inbox/send'
-import { Route as ApiSitesIdInboxEventsRouteImport } from './routes/api/sites/$id/inbox/events'
-import { Route as ApiSitesIdInboxDecisionPolicyRouteImport } from './routes/api/sites/$id/inbox/decision-policy'
-import { Route as ApiSitesIdInboxBlocklistRouteImport } from './routes/api/sites/$id/inbox/blocklist'
-import { Route as ApiSitesIdGscSyncRouteImport } from './routes/api/sites/$id/gsc/sync'
-import { Route as ApiSitesIdGscSitemapsRouteImport } from './routes/api/sites/$id/gsc/sitemaps'
-import { Route as ApiSitesIdGscPropertiesRouteImport } from './routes/api/sites/$id/gsc/properties'
-import { Route as ApiSitesIdGscPageQueriesRouteImport } from './routes/api/sites/$id/gsc/page-queries'
-import { Route as ApiSitesIdGscLinkRouteImport } from './routes/api/sites/$id/gsc/link'
-import { Route as ApiSitesIdGscKeywordRouteImport } from './routes/api/sites/$id/gsc/keyword'
-import { Route as ApiSitesIdGscIndexHealthRouteImport } from './routes/api/sites/$id/gsc/index-health'
-import { Route as ApiSitesIdGscDoctorRouteImport } from './routes/api/sites/$id/gsc/doctor'
-import { Route as ApiSitesIdGscDisconnectRouteImport } from './routes/api/sites/$id/gsc/disconnect'
-import { Route as ApiSitesIdGscDataRouteImport } from './routes/api/sites/$id/gsc/data'
-import { Route as ApiSitesIdGscConnectRouteImport } from './routes/api/sites/$id/gsc/connect'
-import { Route as ApiSitesIdGscAnomaliesRouteImport } from './routes/api/sites/$id/gsc/anomalies'
-import { Route as ApiSitesIdGrowthIdentityRouteImport } from './routes/api/sites/$id/growth/identity'
-import { Route as ApiSitesIdGithubSetupSuggestionRouteImport } from './routes/api/sites/$id/github/setup-suggestion'
-import { Route as ApiSitesIdGithubConfirmSetupRouteImport } from './routes/api/sites/$id/github/confirm-setup'
-import { Route as ApiSitesIdGeoReferralsRouteImport } from './routes/api/sites/$id/geo/referrals'
-import { Route as ApiSitesIdGeoOverviewRouteImport } from './routes/api/sites/$id/geo/overview'
-import { Route as ApiSitesIdGeoCrawlersRouteImport } from './routes/api/sites/$id/geo/crawlers'
-import { Route as ApiSitesIdGeoCrawlerIngestRouteImport } from './routes/api/sites/$id/geo/crawler-ingest'
-import { Route as ApiSitesIdFunnelsSuggestRouteImport } from './routes/api/sites/$id/funnels/suggest'
-import { Route as ApiSitesIdFunnelsFunnelIdRouteImport } from './routes/api/sites/$id/funnels/$funnelId'
-import { Route as ApiSitesIdFactsPushRouteImport } from './routes/api/sites/$id/facts/push'
-import { Route as ApiSitesIdEvidenceOverviewRouteImport } from './routes/api/sites/$id/evidence/overview'
-import { Route as ApiSitesIdEventsNamesRouteImport } from './routes/api/sites/$id/events/names'
-import { Route as ApiSitesIdCampaignsUnknownRouteImport } from './routes/api/sites/$id/campaigns/unknown'
-import { Route as ApiSitesIdCampaignsCampaignIdRouteImport } from './routes/api/sites/$id/campaigns/$campaignId'
-import { Route as ApiSitesIdBingSubmitRouteImport } from './routes/api/sites/$id/bing/submit'
-import { Route as ApiSitesIdBingQuotaRouteImport } from './routes/api/sites/$id/bing/quota'
-import { Route as ApiSitesIdBingPropertiesRouteImport } from './routes/api/sites/$id/bing/properties'
-import { Route as ApiSitesIdBingLinkRouteImport } from './routes/api/sites/$id/bing/link'
-import { Route as ApiSitesIdBingDoctorRouteImport } from './routes/api/sites/$id/bing/doctor'
-import { Route as ApiSitesIdBingDataRouteImport } from './routes/api/sites/$id/bing/data'
-import { Route as ApiSitesIdBillingPortalRouteImport } from './routes/api/sites/$id/billing/portal'
-import { Route as ApiSitesIdBillingInvoicesRouteImport } from './routes/api/sites/$id/billing/invoices'
-import { Route as ApiSitesIdBillingConfirmRouteImport } from './routes/api/sites/$id/billing/confirm'
-import { Route as ApiSitesIdBillingCheckoutRouteImport } from './routes/api/sites/$id/billing/checkout'
-import { Route as ApiSitesIdAuthoritySnapshotsRouteImport } from './routes/api/sites/$id/authority/snapshots'
-import { Route as ApiSitesIdAuthorityPlacementsRouteImport } from './routes/api/sites/$id/authority/placements'
-import { Route as ApiSitesIdAnalyticsTrafficRouteImport } from './routes/api/sites/$id/analytics/traffic'
-import { Route as ApiSitesIdAnalyticsRevenueRouteImport } from './routes/api/sites/$id/analytics/revenue'
-import { Route as ApiSitesIdAgentRuntimesRouteImport } from './routes/api/sites/$id/agent/runtimes'
-import { Route as ApiSettingsIntegrationsGscStatusRouteImport } from './routes/api/settings/integrations/gsc/status'
-import { Route as ApiSettingsIntegrationsGscDisconnectRouteImport } from './routes/api/settings/integrations/gsc/disconnect'
-import { Route as ApiSettingsIntegrationsGscCredentialsRouteImport } from './routes/api/settings/integrations/gsc/credentials'
-import { Route as ApiSettingsIntegrationsGscConnectRouteImport } from './routes/api/settings/integrations/gsc/connect'
-import { Route as ApiSettingsIntegrationsBingCredentialsRouteImport } from './routes/api/settings/integrations/bing/credentials'
-import { Route as ApiInboxTelegramWebhookBotUidRouteImport } from './routes/api/inbox/telegram/webhook/$botUid'
-import { Route as ApiGscConnectionsConnectionUidHealthRouteImport } from './routes/api/gsc/connections/$connectionUid/health'
-import { Route as ApiGscConnectionsConnectionUidDoctorRouteImport } from './routes/api/gsc/connections/$connectionUid/doctor'
-import { Route as ApiGscConnectionsConnectionUidDisconnectRouteImport } from './routes/api/gsc/connections/$connectionUid/disconnect'
-import { Route as ApiGithubConnectionsConnectionUidRepositoriesRouteImport } from './routes/api/github/connections/$connectionUid/repositories'
-import { Route as ApiEmailWebhooksResendConnectionUidRouteImport } from './routes/api/email/webhooks/resend/$connectionUid'
-import { Route as ApiEmailWebhooksCloudflareConnectionUidRouteImport } from './routes/api/email/webhooks/cloudflare/$connectionUid'
-import { Route as ApiEmailOauthProviderCallbackRouteImport } from './routes/api/email/oauth/$provider/callback'
-import { Route as ApiEmailConnectionsProviderConnectRouteImport } from './routes/api/email/connections/$provider/connect'
-import { Route as ApiEmailConnectionsProviderAdoptLegacyRouteImport } from './routes/api/email/connections/$provider/adopt-legacy'
-import { Route as ApiEmailConnectionsConnectionUidResourcesRouteImport } from './routes/api/email/connections/$connectionUid/resources'
-import { Route as ApiEmailConnectionsConnectionUidHealthRouteImport } from './routes/api/email/connections/$connectionUid/health'
-import { Route as ApiEmailConnectionsConnectionUidDisconnectRouteImport } from './routes/api/email/connections/$connectionUid/disconnect'
-import { Route as ApiBingConnectionsConnectionUidDisconnectRouteImport } from './routes/api/bing/connections/$connectionUid/disconnect'
-import { Route as ApiAgentJobsJobUidLogsRouteImport } from './routes/api/agent/jobs/$jobUid/logs'
-import { Route as ApiAgentJobsJobUidCompleteRouteImport } from './routes/api/agent/jobs/$jobUid/complete'
-import { Route as AppWWorkspaceSlugSitesIdRouteImport } from './routes/_app/w/$workspaceSlug/sites/$id'
 import { Route as AppWWorkspaceSlugSettingsSectionRouteImport } from './routes/_app/w/$workspaceSlug/settings/$section'
-import { Route as ApiSitesIdToolsAuthorityIndexRouteImport } from './routes/api/sites/$id/tools/authority/index'
-import { Route as ApiSitesIdTelegramBotsIndexRouteImport } from './routes/api/sites/$id/telegram/bots/index'
-import { Route as ApiSitesIdInboxThreadsIndexRouteImport } from './routes/api/sites/$id/inbox/threads/index'
-import { Route as ApiSitesIdGeoPromptsIndexRouteImport } from './routes/api/sites/$id/geo/prompts/index'
-import { Route as ApiSitesIdGeoCitationGapsIndexRouteImport } from './routes/api/sites/$id/geo/citation-gaps/index'
-import { Route as ApiSitesIdEmailChannelsIndexRouteImport } from './routes/api/sites/$id/email/channels/index'
-import { Route as ApiSitesIdDiscordBotsIndexRouteImport } from './routes/api/sites/$id/discord/bots/index'
-import { Route as ApiSitesIdContextNodesIndexRouteImport } from './routes/api/sites/$id/context/nodes/index'
-import { Route as ApiSitesIdToolsSeoSerpRouteImport } from './routes/api/sites/$id/tools/seo/serp'
-import { Route as ApiSitesIdToolsSeoKeywordsRouteImport } from './routes/api/sites/$id/tools/seo/keywords'
-import { Route as ApiSitesIdToolsAuthorityRefreshRouteImport } from './routes/api/sites/$id/tools/authority/refresh'
-import { Route as ApiSitesIdTelegramModerationActionsRouteImport } from './routes/api/sites/$id/telegram/moderation/actions'
-import { Route as ApiSitesIdIntegrationsProviderDoctorRouteImport } from './routes/api/sites/$id/integrations/$provider/doctor'
-import { Route as ApiSitesIdInboxThreadsMarkAllReadRouteImport } from './routes/api/sites/$id/inbox/threads/mark-all-read'
-import { Route as ApiSitesIdInboxDeliveriesDeliveryUidRouteImport } from './routes/api/sites/$id/inbox/deliveries/$deliveryUid'
-import { Route as ApiSitesIdGeoRunsImportRouteImport } from './routes/api/sites/$id/geo/runs/import'
-import { Route as ApiSitesIdGeoPromptsRunRouteImport } from './routes/api/sites/$id/geo/prompts/run'
-import { Route as ApiSitesIdGeoPromptsPromptIdRouteImport } from './routes/api/sites/$id/geo/prompts/$promptId'
-import { Route as ApiSitesIdFactsPoliciesSlugRouteImport } from './routes/api/sites/$id/facts/policies/$slug'
-import { Route as ApiSitesIdDiscordModerationActionsRouteImport } from './routes/api/sites/$id/discord/moderation/actions'
-import { Route as ApiSitesIdContextNodesNodeIdRouteImport } from './routes/api/sites/$id/context/nodes/$nodeId'
-import { Route as ApiSitesIdAgentRuntimesBindRouteImport } from './routes/api/sites/$id/agent/runtimes/bind'
-import { Route as ApiAgentJobsJobUidAttachmentsAttachmentIdRouteImport } from './routes/api/agent/jobs/$jobUid/attachments/$attachmentId'
-import { Route as AppWWorkspaceSlugSitesIdViewRouteImport } from './routes/_app/w/$workspaceSlug/sites/$id/$view'
+import { Route as AppWWorkspaceSlugSitesIndexRouteImport } from './routes/_app/w/$workspaceSlug/sites/index'
+import { Route as AppWWorkspaceSlugSitesIdRouteImport } from './routes/_app/w/$workspaceSlug/sites/$id'
+import { Route as ApiAgentJobsJobUidCompleteRouteImport } from './routes/api/agent/jobs/$jobUid/complete'
+import { Route as ApiAgentJobsJobUidLogsRouteImport } from './routes/api/agent/jobs/$jobUid/logs'
+import { Route as ApiBingConnectionsConnectionUidDisconnectRouteImport } from './routes/api/bing/connections/$connectionUid/disconnect'
+import { Route as ApiEmailConnectionsConnectionUidDisconnectRouteImport } from './routes/api/email/connections/$connectionUid/disconnect'
+import { Route as ApiEmailConnectionsConnectionUidHealthRouteImport } from './routes/api/email/connections/$connectionUid/health'
+import { Route as ApiEmailConnectionsConnectionUidResourcesRouteImport } from './routes/api/email/connections/$connectionUid/resources'
+import { Route as ApiEmailConnectionsProviderAdoptLegacyRouteImport } from './routes/api/email/connections/$provider/adopt-legacy'
+import { Route as ApiEmailConnectionsProviderConnectRouteImport } from './routes/api/email/connections/$provider/connect'
+import { Route as ApiEmailOauthProviderCallbackRouteImport } from './routes/api/email/oauth/$provider/callback'
+import { Route as ApiEmailWebhooksCloudflareConnectionUidRouteImport } from './routes/api/email/webhooks/cloudflare/$connectionUid'
+import { Route as ApiEmailWebhooksResendConnectionUidRouteImport } from './routes/api/email/webhooks/resend/$connectionUid'
+import { Route as ApiGithubConnectionsConnectionUidRepositoriesRouteImport } from './routes/api/github/connections/$connectionUid/repositories'
+import { Route as ApiGscConnectionsConnectionUidDisconnectRouteImport } from './routes/api/gsc/connections/$connectionUid/disconnect'
+import { Route as ApiGscConnectionsConnectionUidDoctorRouteImport } from './routes/api/gsc/connections/$connectionUid/doctor'
+import { Route as ApiGscConnectionsConnectionUidHealthRouteImport } from './routes/api/gsc/connections/$connectionUid/health'
+import { Route as ApiInboxTelegramWebhookBotUidRouteImport } from './routes/api/inbox/telegram/webhook/$botUid'
+import { Route as ApiSettingsIntegrationsBingCredentialsRouteImport } from './routes/api/settings/integrations/bing/credentials'
+import { Route as ApiSettingsIntegrationsGscConnectRouteImport } from './routes/api/settings/integrations/gsc/connect'
+import { Route as ApiSettingsIntegrationsGscCredentialsRouteImport } from './routes/api/settings/integrations/gsc/credentials'
+import { Route as ApiSettingsIntegrationsGscDisconnectRouteImport } from './routes/api/settings/integrations/gsc/disconnect'
+import { Route as ApiSettingsIntegrationsGscStatusRouteImport } from './routes/api/settings/integrations/gsc/status'
+import { Route as ApiSitesIdAgentRuntimesRouteImport } from './routes/api/sites/$id/agent/runtimes'
+import { Route as ApiSitesIdAnalyticsRevenueRouteImport } from './routes/api/sites/$id/analytics/revenue'
+import { Route as ApiSitesIdAnalyticsTrafficRouteImport } from './routes/api/sites/$id/analytics/traffic'
+import { Route as ApiSitesIdAuthorityPlacementsRouteImport } from './routes/api/sites/$id/authority/placements'
+import { Route as ApiSitesIdAuthoritySnapshotsRouteImport } from './routes/api/sites/$id/authority/snapshots'
+import { Route as ApiSitesIdBillingCheckoutRouteImport } from './routes/api/sites/$id/billing/checkout'
+import { Route as ApiSitesIdBillingConfirmRouteImport } from './routes/api/sites/$id/billing/confirm'
+import { Route as ApiSitesIdBillingInvoicesRouteImport } from './routes/api/sites/$id/billing/invoices'
+import { Route as ApiSitesIdBillingPortalRouteImport } from './routes/api/sites/$id/billing/portal'
+import { Route as ApiSitesIdBingDataRouteImport } from './routes/api/sites/$id/bing/data'
+import { Route as ApiSitesIdBingDoctorRouteImport } from './routes/api/sites/$id/bing/doctor'
+import { Route as ApiSitesIdBingLinkRouteImport } from './routes/api/sites/$id/bing/link'
+import { Route as ApiSitesIdBingPropertiesRouteImport } from './routes/api/sites/$id/bing/properties'
+import { Route as ApiSitesIdBingQuotaRouteImport } from './routes/api/sites/$id/bing/quota'
+import { Route as ApiSitesIdBingSubmitRouteImport } from './routes/api/sites/$id/bing/submit'
+import { Route as ApiSitesIdCampaignsIndexRouteImport } from './routes/api/sites/$id/campaigns/index'
+import { Route as ApiSitesIdCampaignsCampaignIdRouteImport } from './routes/api/sites/$id/campaigns/$campaignId'
+import { Route as ApiSitesIdCampaignsUnknownRouteImport } from './routes/api/sites/$id/campaigns/unknown'
+import { Route as ApiSitesIdContextIndexRouteImport } from './routes/api/sites/$id/context/index'
+import { Route as ApiSitesIdCustomersIndexRouteImport } from './routes/api/sites/$id/customers/index'
+import { Route as ApiSitesIdEventsIndexRouteImport } from './routes/api/sites/$id/events/index'
+import { Route as ApiSitesIdEventsNamesRouteImport } from './routes/api/sites/$id/events/names'
+import { Route as ApiSitesIdEvidenceOverviewRouteImport } from './routes/api/sites/$id/evidence/overview'
+import { Route as ApiSitesIdFactsIndexRouteImport } from './routes/api/sites/$id/facts/index'
+import { Route as ApiSitesIdFactsPushRouteImport } from './routes/api/sites/$id/facts/push'
+import { Route as ApiSitesIdFunnelsIndexRouteImport } from './routes/api/sites/$id/funnels/index'
+import { Route as ApiSitesIdFunnelsFunnelIdRouteImport } from './routes/api/sites/$id/funnels/$funnelId'
+import { Route as ApiSitesIdFunnelsSuggestRouteImport } from './routes/api/sites/$id/funnels/suggest'
+import { Route as ApiSitesIdGeoCrawlerIngestRouteImport } from './routes/api/sites/$id/geo/crawler-ingest'
+import { Route as ApiSitesIdGeoCrawlersRouteImport } from './routes/api/sites/$id/geo/crawlers'
+import { Route as ApiSitesIdGeoOverviewRouteImport } from './routes/api/sites/$id/geo/overview'
+import { Route as ApiSitesIdGeoReferralsRouteImport } from './routes/api/sites/$id/geo/referrals'
+import { Route as ApiSitesIdGithubConfirmSetupRouteImport } from './routes/api/sites/$id/github/confirm-setup'
+import { Route as ApiSitesIdGithubSetupSuggestionRouteImport } from './routes/api/sites/$id/github/setup-suggestion'
+import { Route as ApiSitesIdGrowthIdentityRouteImport } from './routes/api/sites/$id/growth/identity'
+import { Route as ApiSitesIdGscIndexRouteImport } from './routes/api/sites/$id/gsc/index'
+import { Route as ApiSitesIdGscAnomaliesRouteImport } from './routes/api/sites/$id/gsc/anomalies'
+import { Route as ApiSitesIdGscConnectRouteImport } from './routes/api/sites/$id/gsc/connect'
+import { Route as ApiSitesIdGscDataRouteImport } from './routes/api/sites/$id/gsc/data'
+import { Route as ApiSitesIdGscDisconnectRouteImport } from './routes/api/sites/$id/gsc/disconnect'
+import { Route as ApiSitesIdGscDoctorRouteImport } from './routes/api/sites/$id/gsc/doctor'
+import { Route as ApiSitesIdGscIndexHealthRouteImport } from './routes/api/sites/$id/gsc/index-health'
+import { Route as ApiSitesIdGscKeywordRouteImport } from './routes/api/sites/$id/gsc/keyword'
+import { Route as ApiSitesIdGscLinkRouteImport } from './routes/api/sites/$id/gsc/link'
+import { Route as ApiSitesIdGscPageQueriesRouteImport } from './routes/api/sites/$id/gsc/page-queries'
+import { Route as ApiSitesIdGscPropertiesRouteImport } from './routes/api/sites/$id/gsc/properties'
+import { Route as ApiSitesIdGscSitemapsRouteImport } from './routes/api/sites/$id/gsc/sitemaps'
+import { Route as ApiSitesIdGscSyncRouteImport } from './routes/api/sites/$id/gsc/sync'
+import { Route as ApiSitesIdInboxBlocklistRouteImport } from './routes/api/sites/$id/inbox/blocklist'
+import { Route as ApiSitesIdInboxDecisionPolicyRouteImport } from './routes/api/sites/$id/inbox/decision-policy'
+import { Route as ApiSitesIdInboxEventsRouteImport } from './routes/api/sites/$id/inbox/events'
+import { Route as ApiSitesIdInboxSendRouteImport } from './routes/api/sites/$id/inbox/send'
+import { Route as ApiSitesIdInboxUnreadCountRouteImport } from './routes/api/sites/$id/inbox/unread-count'
+import { Route as ApiSitesIdIndexnowCredentialsRouteImport } from './routes/api/sites/$id/indexnow/credentials'
+import { Route as ApiSitesIdIndexnowDoctorRouteImport } from './routes/api/sites/$id/indexnow/doctor'
+import { Route as ApiSitesIdIndexnowSubmitRouteImport } from './routes/api/sites/$id/indexnow/submit'
+import { Route as ApiSitesIdLearnedRulesRuleUidRouteImport } from './routes/api/sites/$id/learned-rules/$ruleUid'
+import { Route as ApiSitesIdPaymentsIngestRouteImport } from './routes/api/sites/$id/payments/ingest'
+import { Route as ApiSitesIdProfileIndexRouteImport } from './routes/api/sites/$id/profile/index'
+import { Route as ApiSitesIdSourceMappingArchiveRouteImport } from './routes/api/sites/$id/source-mapping/archive'
+import { Route as ApiSitesIdSourceMappingReleaseContractRouteImport } from './routes/api/sites/$id/source-mapping/release-contract'
+import { Route as ApiSitesIdSubmissionsIndexRouteImport } from './routes/api/sites/$id/submissions/index'
+import { Route as ApiSitesIdSubmissionsSubmissionIdRouteImport } from './routes/api/sites/$id/submissions/$submissionId'
+import { Route as ApiSitesIdTelegramLinkTokenRouteImport } from './routes/api/sites/$id/telegram/link-token'
+import { Route as ApiSitesIdWidgetIndexRouteImport } from './routes/api/sites/$id/widget/index'
+import { Route as ApiSitesIdWidgetRotateSecretRouteImport } from './routes/api/sites/$id/widget/rotate-secret'
+import { Route as ApiSitesIdYandexDataRouteImport } from './routes/api/sites/$id/yandex/data'
+import { Route as ApiSitesIdYandexDoctorRouteImport } from './routes/api/sites/$id/yandex/doctor'
+import { Route as ApiSitesIdYandexLinkRouteImport } from './routes/api/sites/$id/yandex/link'
+import { Route as ApiSitesIdYandexPropertiesRouteImport } from './routes/api/sites/$id/yandex/properties'
+import { Route as ApiSitesIdYandexQuotaRouteImport } from './routes/api/sites/$id/yandex/quota'
+import { Route as ApiSitesIdYandexRecrawlRouteImport } from './routes/api/sites/$id/yandex/recrawl'
+import { Route as ApiWidgetThreadsThreadIdIndexRouteImport } from './routes/api/widget/threads/$threadId/index'
+import { Route as ApiWidgetThreadsThreadIdMessagesRouteImport } from './routes/api/widget/threads/$threadId/messages'
+import { Route as ApiWorkspaceAgentRuntimesRuntimeIdPolicyRouteImport } from './routes/api/workspace/agent-runtimes/$runtimeId/policy'
+import { Route as ApiWorkspaceIssuesIssueIdIndexRouteImport } from './routes/api/workspace/issues/$issueId/index'
+import { Route as ApiWorkspaceIssuesIssueIdClaimRouteImport } from './routes/api/workspace/issues/$issueId/claim'
+import { Route as ApiWorkspaceIssuesIssueIdDismissRouteImport } from './routes/api/workspace/issues/$issueId/dismiss'
+import { Route as ApiWorkspaceIssuesIssueIdDispatchRouteImport } from './routes/api/workspace/issues/$issueId/dispatch'
+import { Route as ApiWorkspaceIssuesIssueIdSubmitRouteImport } from './routes/api/workspace/issues/$issueId/submit'
+import { Route as ApiWorkspaceIssuesIssueIdVerifyRouteImport } from './routes/api/workspace/issues/$issueId/verify'
+import { Route as ApiYandexConnectionsConnectionUidDisconnectRouteImport } from './routes/api/yandex/connections/$connectionUid/disconnect'
 import { Route as AppWWorkspaceSlugSettingsIntegrationsProviderRouteImport } from './routes/_app/w/$workspaceSlug/settings/integrations/$provider'
-import { Route as ApiSitesIdTelegramBotsBotIdIndexRouteImport } from './routes/api/sites/$id/telegram/bots/$botId/index'
-import { Route as ApiSitesIdInboxThreadsThreadIdIndexRouteImport } from './routes/api/sites/$id/inbox/threads/$threadId/index'
-import { Route as ApiSitesIdGeoCitationGapsGapIdIndexRouteImport } from './routes/api/sites/$id/geo/citation-gaps/$gapId/index'
-import { Route as ApiSitesIdEmailChannelsDirectionIndexRouteImport } from './routes/api/sites/$id/email/channels/$direction/index'
-import { Route as ApiSitesIdDiscordBotsBotIdIndexRouteImport } from './routes/api/sites/$id/discord/bots/$botId/index'
+import { Route as AppWWorkspaceSlugSitesIdViewRouteImport } from './routes/_app/w/$workspaceSlug/sites/$id/$view'
+import { Route as ApiAgentJobsJobUidAttachmentsAttachmentIdRouteImport } from './routes/api/agent/jobs/$jobUid/attachments/$attachmentId'
+import { Route as ApiSitesIdAgentRuntimesBindRouteImport } from './routes/api/sites/$id/agent/runtimes/bind'
+import { Route as ApiSitesIdContextNodesIndexRouteImport } from './routes/api/sites/$id/context/nodes/index'
+import { Route as ApiSitesIdContextNodesNodeIdRouteImport } from './routes/api/sites/$id/context/nodes/$nodeId'
+import { Route as ApiSitesIdDiscordBotsIndexRouteImport } from './routes/api/sites/$id/discord/bots/index'
+import { Route as ApiSitesIdDiscordModerationActionsRouteImport } from './routes/api/sites/$id/discord/moderation/actions'
+import { Route as ApiSitesIdEmailChannelsIndexRouteImport } from './routes/api/sites/$id/email/channels/index'
+import { Route as ApiSitesIdFactsPoliciesSlugRouteImport } from './routes/api/sites/$id/facts/policies/$slug'
+import { Route as ApiSitesIdGeoCitationGapsIndexRouteImport } from './routes/api/sites/$id/geo/citation-gaps/index'
+import { Route as ApiSitesIdGeoPromptsIndexRouteImport } from './routes/api/sites/$id/geo/prompts/index'
+import { Route as ApiSitesIdGeoPromptsPromptIdRouteImport } from './routes/api/sites/$id/geo/prompts/$promptId'
+import { Route as ApiSitesIdGeoPromptsRunRouteImport } from './routes/api/sites/$id/geo/prompts/run'
+import { Route as ApiSitesIdGeoRunsImportRouteImport } from './routes/api/sites/$id/geo/runs/import'
+import { Route as ApiSitesIdInboxDeliveriesDeliveryUidRouteImport } from './routes/api/sites/$id/inbox/deliveries/$deliveryUid'
+import { Route as ApiSitesIdInboxThreadsIndexRouteImport } from './routes/api/sites/$id/inbox/threads/index'
+import { Route as ApiSitesIdInboxThreadsMarkAllReadRouteImport } from './routes/api/sites/$id/inbox/threads/mark-all-read'
+import { Route as ApiSitesIdIntegrationsProviderDoctorRouteImport } from './routes/api/sites/$id/integrations/$provider/doctor'
+import { Route as ApiSitesIdTelegramBotsIndexRouteImport } from './routes/api/sites/$id/telegram/bots/index'
+import { Route as ApiSitesIdTelegramModerationActionsRouteImport } from './routes/api/sites/$id/telegram/moderation/actions'
+import { Route as ApiSitesIdToolsAuthorityIndexRouteImport } from './routes/api/sites/$id/tools/authority/index'
+import { Route as ApiSitesIdToolsAuthorityRefreshRouteImport } from './routes/api/sites/$id/tools/authority/refresh'
+import { Route as ApiSitesIdToolsSeoKeywordsRouteImport } from './routes/api/sites/$id/tools/seo/keywords'
+import { Route as ApiSitesIdToolsSeoSerpRouteImport } from './routes/api/sites/$id/tools/seo/serp'
 import { Route as AppWWorkspaceSlugSitesIdIntegrationsIndexRouteImport } from './routes/_app/w/$workspaceSlug/sites/$id/integrations/index'
-import { Route as ApiSitesIdTelegramBotsBotIdPermissionsRouteImport } from './routes/api/sites/$id/telegram/bots/$botId/permissions'
-import { Route as ApiSitesIdTelegramBotsBotIdActivateRouteImport } from './routes/api/sites/$id/telegram/bots/$botId/activate'
-import { Route as ApiSitesIdInboxThreadsThreadIdSpamRouteImport } from './routes/api/sites/$id/inbox/threads/$threadId/spam'
-import { Route as ApiSitesIdInboxThreadsThreadIdSnoozeRouteImport } from './routes/api/sites/$id/inbox/threads/$threadId/snooze'
-import { Route as ApiSitesIdInboxThreadsThreadIdReplyRouteImport } from './routes/api/sites/$id/inbox/threads/$threadId/reply'
-import { Route as ApiSitesIdInboxThreadsThreadIdOpenRouteImport } from './routes/api/sites/$id/inbox/threads/$threadId/open'
-import { Route as ApiSitesIdInboxThreadsThreadIdMarkUnreadRouteImport } from './routes/api/sites/$id/inbox/threads/$threadId/mark-unread'
-import { Route as ApiSitesIdInboxThreadsThreadIdMarkReadRouteImport } from './routes/api/sites/$id/inbox/threads/$threadId/mark-read'
-import { Route as ApiSitesIdInboxThreadsThreadIdDraftsRouteImport } from './routes/api/sites/$id/inbox/threads/$threadId/drafts'
-import { Route as ApiSitesIdInboxThreadsThreadIdDraftJobsRouteImport } from './routes/api/sites/$id/inbox/threads/$threadId/draft-jobs'
-import { Route as ApiSitesIdInboxThreadsThreadIdDraftJobRouteImport } from './routes/api/sites/$id/inbox/threads/$threadId/draft-job'
-import { Route as ApiSitesIdInboxThreadsThreadIdContextRouteImport } from './routes/api/sites/$id/inbox/threads/$threadId/context'
-import { Route as ApiSitesIdInboxThreadsThreadIdCloseRouteImport } from './routes/api/sites/$id/inbox/threads/$threadId/close'
-import { Route as ApiSitesIdInboxThreadsThreadIdAssignRouteImport } from './routes/api/sites/$id/inbox/threads/$threadId/assign'
-import { Route as ApiSitesIdInboxMessagesMessageIdBodyRouteImport } from './routes/api/sites/$id/inbox/messages/$messageId/body'
-import { Route as ApiSitesIdInboxDeliveriesDeliveryUidRetryRouteImport } from './routes/api/sites/$id/inbox/deliveries/$deliveryUid/retry'
-import { Route as ApiSitesIdGeoCitationGapsGapIdPromoteRouteImport } from './routes/api/sites/$id/geo/citation-gaps/$gapId/promote'
-import { Route as ApiSitesIdEmailChannelsDirectionProvisionRouteImport } from './routes/api/sites/$id/email/channels/$direction/provision'
-import { Route as ApiSitesIdEmailChannelsDirectionPlanRouteImport } from './routes/api/sites/$id/email/channels/$direction/plan'
-import { Route as ApiSitesIdEmailChannelsDirectionHealthRouteImport } from './routes/api/sites/$id/email/channels/$direction/health'
-import { Route as ApiSitesIdEmailChannelsDirectionDisableRouteImport } from './routes/api/sites/$id/email/channels/$direction/disable'
-import { Route as ApiSitesIdDiscordBotsBotIdTicketPanelRouteImport } from './routes/api/sites/$id/discord/bots/$botId/ticket-panel'
-import { Route as ApiSitesIdDiscordBotsBotIdPermissionsRouteImport } from './routes/api/sites/$id/discord/bots/$botId/permissions'
-import { Route as ApiSitesIdDiscordBotsBotIdChannelsRouteImport } from './routes/api/sites/$id/discord/bots/$botId/channels'
-import { Route as ApiSitesIdDiscordBotsBotIdActivateRouteImport } from './routes/api/sites/$id/discord/bots/$botId/activate'
 import { Route as AppWWorkspaceSlugSitesIdIntegrationsIntegrationRouteImport } from './routes/_app/w/$workspaceSlug/sites/$id/integrations/$integration'
+import { Route as ApiSitesIdDiscordBotsBotIdIndexRouteImport } from './routes/api/sites/$id/discord/bots/$botId/index'
+import { Route as ApiSitesIdDiscordBotsBotIdActivateRouteImport } from './routes/api/sites/$id/discord/bots/$botId/activate'
+import { Route as ApiSitesIdDiscordBotsBotIdChannelsRouteImport } from './routes/api/sites/$id/discord/bots/$botId/channels'
+import { Route as ApiSitesIdDiscordBotsBotIdPermissionsRouteImport } from './routes/api/sites/$id/discord/bots/$botId/permissions'
+import { Route as ApiSitesIdDiscordBotsBotIdTicketPanelRouteImport } from './routes/api/sites/$id/discord/bots/$botId/ticket-panel'
+import { Route as ApiSitesIdEmailChannelsDirectionIndexRouteImport } from './routes/api/sites/$id/email/channels/$direction/index'
+import { Route as ApiSitesIdEmailChannelsDirectionDisableRouteImport } from './routes/api/sites/$id/email/channels/$direction/disable'
+import { Route as ApiSitesIdEmailChannelsDirectionHealthRouteImport } from './routes/api/sites/$id/email/channels/$direction/health'
+import { Route as ApiSitesIdEmailChannelsDirectionPlanRouteImport } from './routes/api/sites/$id/email/channels/$direction/plan'
+import { Route as ApiSitesIdEmailChannelsDirectionProvisionRouteImport } from './routes/api/sites/$id/email/channels/$direction/provision'
+import { Route as ApiSitesIdGeoCitationGapsGapIdIndexRouteImport } from './routes/api/sites/$id/geo/citation-gaps/$gapId/index'
+import { Route as ApiSitesIdGeoCitationGapsGapIdPromoteRouteImport } from './routes/api/sites/$id/geo/citation-gaps/$gapId/promote'
+import { Route as ApiSitesIdInboxDeliveriesDeliveryUidRetryRouteImport } from './routes/api/sites/$id/inbox/deliveries/$deliveryUid/retry'
+import { Route as ApiSitesIdInboxMessagesMessageIdBodyRouteImport } from './routes/api/sites/$id/inbox/messages/$messageId/body'
+import { Route as ApiSitesIdInboxThreadsThreadIdIndexRouteImport } from './routes/api/sites/$id/inbox/threads/$threadId/index'
+import { Route as ApiSitesIdInboxThreadsThreadIdAssignRouteImport } from './routes/api/sites/$id/inbox/threads/$threadId/assign'
+import { Route as ApiSitesIdInboxThreadsThreadIdCloseRouteImport } from './routes/api/sites/$id/inbox/threads/$threadId/close'
+import { Route as ApiSitesIdInboxThreadsThreadIdContextRouteImport } from './routes/api/sites/$id/inbox/threads/$threadId/context'
+import { Route as ApiSitesIdInboxThreadsThreadIdDraftJobRouteImport } from './routes/api/sites/$id/inbox/threads/$threadId/draft-job'
+import { Route as ApiSitesIdInboxThreadsThreadIdDraftJobsRouteImport } from './routes/api/sites/$id/inbox/threads/$threadId/draft-jobs'
+import { Route as ApiSitesIdInboxThreadsThreadIdDraftsRouteImport } from './routes/api/sites/$id/inbox/threads/$threadId/drafts'
+import { Route as ApiSitesIdInboxThreadsThreadIdMarkReadRouteImport } from './routes/api/sites/$id/inbox/threads/$threadId/mark-read'
+import { Route as ApiSitesIdInboxThreadsThreadIdMarkUnreadRouteImport } from './routes/api/sites/$id/inbox/threads/$threadId/mark-unread'
+import { Route as ApiSitesIdInboxThreadsThreadIdOpenRouteImport } from './routes/api/sites/$id/inbox/threads/$threadId/open'
+import { Route as ApiSitesIdInboxThreadsThreadIdReplyRouteImport } from './routes/api/sites/$id/inbox/threads/$threadId/reply'
+import { Route as ApiSitesIdInboxThreadsThreadIdSnoozeRouteImport } from './routes/api/sites/$id/inbox/threads/$threadId/snooze'
+import { Route as ApiSitesIdInboxThreadsThreadIdSpamRouteImport } from './routes/api/sites/$id/inbox/threads/$threadId/spam'
+import { Route as ApiSitesIdTelegramBotsBotIdIndexRouteImport } from './routes/api/sites/$id/telegram/bots/$botId/index'
+import { Route as ApiSitesIdTelegramBotsBotIdActivateRouteImport } from './routes/api/sites/$id/telegram/bots/$botId/activate'
+import { Route as ApiSitesIdTelegramBotsBotIdPermissionsRouteImport } from './routes/api/sites/$id/telegram/bots/$botId/permissions'
 import { Route as ApiSitesIdEmailChannelsReceiveAddressesIndexRouteImport } from './routes/api/sites/$id/email/channels/receive/addresses/index'
-import { Route as ApiWidgetThreadsThreadIdMessagesMessageIdAttachmentsIdxRouteImport } from './routes/api/widget/threads/$threadId/messages/$messageId/attachments/$idx'
-import { Route as ApiSitesIdInboxThreadsThreadIdDraftsDraftIdRouteImport } from './routes/api/sites/$id/inbox/threads/$threadId/drafts/$draftId'
-import { Route as ApiSitesIdInboxMessagesMessageIdAttachmentsIdxRouteImport } from './routes/api/sites/$id/inbox/messages/$messageId/attachments/$idx'
 import { Route as ApiSitesIdEmailChannelsReceiveAddressesAddressUidRouteImport } from './routes/api/sites/$id/email/channels/receive/addresses/$addressUid'
-import { Route as ApiSitesIdInboxThreadsThreadIdDraftsDraftIdSendRouteImport } from './routes/api/sites/$id/inbox/threads/$threadId/drafts/$draftId/send'
-import { Route as ApiSitesIdInboxThreadsThreadIdDraftsDraftIdRejectRouteImport } from './routes/api/sites/$id/inbox/threads/$threadId/drafts/$draftId/reject'
+import { Route as ApiSitesIdInboxMessagesMessageIdAttachmentsIdxRouteImport } from './routes/api/sites/$id/inbox/messages/$messageId/attachments/$idx'
+import { Route as ApiSitesIdInboxThreadsThreadIdDraftsDraftIdRouteImport } from './routes/api/sites/$id/inbox/threads/$threadId/drafts/$draftId'
+import { Route as ApiWidgetThreadsThreadIdMessagesMessageIdAttachmentsIdxRouteImport } from './routes/api/widget/threads/$threadId/messages/$messageId/attachments/$idx'
 import { Route as ApiSitesIdInboxThreadsThreadIdDraftsDraftIdApproveRouteImport } from './routes/api/sites/$id/inbox/threads/$threadId/drafts/$draftId/approve'
+import { Route as ApiSitesIdInboxThreadsThreadIdDraftsDraftIdRejectRouteImport } from './routes/api/sites/$id/inbox/threads/$threadId/drafts/$draftId/reject'
+import { Route as ApiSitesIdInboxThreadsThreadIdDraftsDraftIdSendRouteImport } from './routes/api/sites/$id/inbox/threads/$threadId/drafts/$draftId/send'
 
-const TermsOfServiceRoute = TermsOfServiceRouteImport.update({
-  id: '/terms-of-service',
-  path: '/terms-of-service',
+const IndexRoute = IndexRouteImport.update({
+  id: '/',
+  path: '/',
   getParentRoute: () => rootRouteImport,
 } as any)
-const TermsRoute = TermsRouteImport.update({
-  id: '/terms',
-  path: '/terms',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const SitemapDotxmlRoute = SitemapDotxmlRouteImport.update({
-  id: '/sitemap.xml',
-  path: '/sitemap.xml',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const SelectWorkspaceRoute = SelectWorkspaceRouteImport.update({
-  id: '/select-workspace',
-  path: '/select-workspace',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const RobotsDottxtRoute = RobotsDottxtRouteImport.update({
-  id: '/robots.txt',
-  path: '/robots.txt',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const PrivacyPolicyRoute = PrivacyPolicyRouteImport.update({
-  id: '/privacy-policy',
-  path: '/privacy-policy',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const PricingRoute = PricingRouteImport.update({
-  id: '/pricing',
-  path: '/pricing',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const OnboardingRoute = OnboardingRouteImport.update({
-  id: '/onboarding',
-  path: '/onboarding',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const McpRoute = McpRouteImport.update({
-  id: '/mcp',
-  path: '/mcp',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const LoginRoute = LoginRouteImport.update({
-  id: '/login',
-  path: '/login',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const LlmsDottxtRoute = LlmsDottxtRouteImport.update({
-  id: '/llms.txt',
-  path: '/llms.txt',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const LlmsFullDottxtRoute = LlmsFullDottxtRouteImport.update({
-  id: '/llms-full.txt',
-  path: '/llms-full.txt',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const HealthzRoute = HealthzRouteImport.update({
-  id: '/healthz',
-  path: '/healthz',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const DocsRoute = DocsRouteImport.update({
-  id: '/docs',
-  path: '/docs',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const DataProcessingAddendumRoute = DataProcessingAddendumRouteImport.update({
-  id: '/data-processing-addendum',
-  path: '/data-processing-addendum',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const AgentInstallDottxtRoute = AgentInstallDottxtRouteImport.update({
-  id: '/agent-install.txt',
-  path: '/agent-install.txt',
+const AppRoute = AppRouteImport.update({
+  id: '/_app',
   getParentRoute: () => rootRouteImport,
 } as any)
 const AcceptInvitationRoute = AcceptInvitationRouteImport.update({
@@ -443,129 +372,95 @@ const AcceptInvitationRoute = AcceptInvitationRouteImport.update({
   path: '/accept-invitation',
   getParentRoute: () => rootRouteImport,
 } as any)
-const AppRoute = AppRouteImport.update({
-  id: '/_app',
+const AgentInstallDottxtRoute = AgentInstallDottxtRouteImport.update({
+  id: '/agent-install.txt',
+  path: '/agent-install.txt',
   getParentRoute: () => rootRouteImport,
 } as any)
-const IndexRoute = IndexRouteImport.update({
-  id: '/',
-  path: '/',
+const DataProcessingAddendumRoute = DataProcessingAddendumRouteImport.update({
+  id: '/data-processing-addendum',
+  path: '/data-processing-addendum',
   getParentRoute: () => rootRouteImport,
 } as any)
-const DocsIndexRoute = DocsIndexRouteImport.update({
-  id: '/',
-  path: '/',
-  getParentRoute: () => DocsRoute,
-} as any)
-const WidgetFrameRoute = WidgetFrameRouteImport.update({
-  id: '/widget/frame',
-  path: '/widget/frame',
+const DocsRoute = DocsRouteImport.update({
+  id: '/docs',
+  path: '/docs',
   getParentRoute: () => rootRouteImport,
 } as any)
-const SitemapsCoreDotxmlRoute = SitemapsCoreDotxmlRouteImport.update({
-  id: '/sitemaps/core.xml',
-  path: '/sitemaps/core.xml',
+const HealthzRoute = HealthzRouteImport.update({
+  id: '/healthz',
+  path: '/healthz',
   getParentRoute: () => rootRouteImport,
 } as any)
-const STokenRoute = STokenRouteImport.update({
-  id: '/s/$token',
-  path: '/s/$token',
+const LlmsFullDottxtRoute = LlmsFullDottxtRouteImport.update({
+  id: '/llms-full.txt',
+  path: '/llms-full.txt',
   getParentRoute: () => rootRouteImport,
 } as any)
-const OauthUserinfoRoute = OauthUserinfoRouteImport.update({
-  id: '/oauth/userinfo',
-  path: '/oauth/userinfo',
+const LlmsDottxtRoute = LlmsDottxtRouteImport.update({
+  id: '/llms.txt',
+  path: '/llms.txt',
   getParentRoute: () => rootRouteImport,
 } as any)
-const OauthTokenRoute = OauthTokenRouteImport.update({
-  id: '/oauth/token',
-  path: '/oauth/token',
+const LoginRoute = LoginRouteImport.update({
+  id: '/login',
+  path: '/login',
   getParentRoute: () => rootRouteImport,
 } as any)
-const OauthRevokeRoute = OauthRevokeRouteImport.update({
-  id: '/oauth/revoke',
-  path: '/oauth/revoke',
+const McpRoute = McpRouteImport.update({
+  id: '/mcp',
+  path: '/mcp',
   getParentRoute: () => rootRouteImport,
 } as any)
-const OauthRegisterRoute = OauthRegisterRouteImport.update({
-  id: '/oauth/register',
-  path: '/oauth/register',
+const OnboardingRoute = OnboardingRouteImport.update({
+  id: '/onboarding',
+  path: '/onboarding',
   getParentRoute: () => rootRouteImport,
 } as any)
-const OauthAuthorizeRoute = OauthAuthorizeRouteImport.update({
-  id: '/oauth/authorize',
-  path: '/oauth/authorize',
+const PricingRoute = PricingRouteImport.update({
+  id: '/pricing',
+  path: '/pricing',
   getParentRoute: () => rootRouteImport,
 } as any)
-const HealthzOperationsRoute = HealthzOperationsRouteImport.update({
-  id: '/operations',
-  path: '/operations',
-  getParentRoute: () => HealthzRoute,
-} as any)
-const DocsConnectorRoute = DocsConnectorRouteImport.update({
-  id: '/connector',
-  path: '/connector',
-  getParentRoute: () => DocsRoute,
-} as any)
-const DocsSlugRoute = DocsSlugRouteImport.update({
-  id: '/$slug',
-  path: '/$slug',
-  getParentRoute: () => DocsRoute,
-} as any)
-const AuthContinueRoute = AuthContinueRouteImport.update({
-  id: '/auth/continue',
-  path: '/auth/continue',
+const PrivacyPolicyRoute = PrivacyPolicyRouteImport.update({
+  id: '/privacy-policy',
+  path: '/privacy-policy',
   getParentRoute: () => rootRouteImport,
 } as any)
-const ApiOverviewRoute = ApiOverviewRouteImport.update({
-  id: '/api/overview',
-  path: '/api/overview',
+const RobotsDottxtRoute = RobotsDottxtRouteImport.update({
+  id: '/robots.txt',
+  path: '/robots.txt',
   getParentRoute: () => rootRouteImport,
 } as any)
-const ApiMcpRoute = ApiMcpRouteImport.update({
-  id: '/api/mcp',
-  path: '/api/mcp',
+const SelectWorkspaceRoute = SelectWorkspaceRouteImport.update({
+  id: '/select-workspace',
+  path: '/select-workspace',
   getParentRoute: () => rootRouteImport,
 } as any)
-const ApiCollectRoute = ApiCollectRouteImport.update({
-  id: '/api/collect',
-  path: '/api/collect',
+const SitemapDotxmlRoute = SitemapDotxmlRouteImport.update({
+  id: '/sitemap.xml',
+  path: '/sitemap.xml',
   getParentRoute: () => rootRouteImport,
 } as any)
-const ApiSplatRoute = ApiSplatRouteImport.update({
-  id: '/api/$',
-  path: '/api/$',
+const TermsRoute = TermsRouteImport.update({
+  id: '/terms',
+  path: '/terms',
   getParentRoute: () => rootRouteImport,
 } as any)
-const AppSitesRoute = AppSitesRouteImport.update({
-  id: '/sites',
-  path: '/sites',
-  getParentRoute: () => AppRoute,
+const TermsOfServiceRoute = TermsOfServiceRouteImport.update({
+  id: '/terms-of-service',
+  path: '/terms-of-service',
+  getParentRoute: () => rootRouteImport,
 } as any)
-const AppSettingsRoute = AppSettingsRouteImport.update({
-  id: '/settings',
-  path: '/settings',
-  getParentRoute: () => AppRoute,
+const DotwellKnownJwksDotjsonRoute = DotwellKnownJwksDotjsonRouteImport.update({
+  id: '/.well-known/jwks.json',
+  path: '/.well-known/jwks.json',
+  getParentRoute: () => rootRouteImport,
 } as any)
-const AppOverviewRoute = AppOverviewRouteImport.update({
-  id: '/overview',
-  path: '/overview',
-  getParentRoute: () => AppRoute,
-} as any)
-const AppInboxRoute = AppInboxRouteImport.update({
-  id: '/inbox',
-  path: '/inbox',
-  getParentRoute: () => AppRoute,
-} as any)
-const AppAccountRoute = AppAccountRouteImport.update({
-  id: '/account',
-  path: '/account',
-  getParentRoute: () => AppRoute,
-} as any)
-const DotwellKnownOpenidConfigurationRoute =
-  DotwellKnownOpenidConfigurationRouteImport.update({
-    id: '/.well-known/openid-configuration',
-    path: '/.well-known/openid-configuration',
+const DotwellKnownOauthAuthorizationServerRoute =
+  DotwellKnownOauthAuthorizationServerRouteImport.update({
+    id: '/.well-known/oauth-authorization-server',
+    path: '/.well-known/oauth-authorization-server',
     getParentRoute: () => rootRouteImport,
   } as any)
 const DotwellKnownOpenaiAppsChallengeRoute =
@@ -574,15 +469,307 @@ const DotwellKnownOpenaiAppsChallengeRoute =
     path: '/.well-known/openai-apps-challenge',
     getParentRoute: () => rootRouteImport,
   } as any)
-const DotwellKnownOauthAuthorizationServerRoute =
-  DotwellKnownOauthAuthorizationServerRouteImport.update({
-    id: '/.well-known/oauth-authorization-server',
-    path: '/.well-known/oauth-authorization-server',
+const DotwellKnownOpenidConfigurationRoute =
+  DotwellKnownOpenidConfigurationRouteImport.update({
+    id: '/.well-known/openid-configuration',
+    path: '/.well-known/openid-configuration',
     getParentRoute: () => rootRouteImport,
   } as any)
-const DotwellKnownJwksDotjsonRoute = DotwellKnownJwksDotjsonRouteImport.update({
-  id: '/.well-known/jwks.json',
-  path: '/.well-known/jwks.json',
+const AppAccountRoute = AppAccountRouteImport.update({
+  id: '/account',
+  path: '/account',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppInboxRoute = AppInboxRouteImport.update({
+  id: '/inbox',
+  path: '/inbox',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppOverviewRoute = AppOverviewRouteImport.update({
+  id: '/overview',
+  path: '/overview',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppSettingsRoute = AppSettingsRouteImport.update({
+  id: '/settings',
+  path: '/settings',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppSitesRoute = AppSitesRouteImport.update({
+  id: '/sites',
+  path: '/sites',
+  getParentRoute: () => AppRoute,
+} as any)
+const ApiSplatRoute = ApiSplatRouteImport.update({
+  id: '/api/$',
+  path: '/api/$',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiCollectRoute = ApiCollectRouteImport.update({
+  id: '/api/collect',
+  path: '/api/collect',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiMcpRoute = ApiMcpRouteImport.update({
+  id: '/api/mcp',
+  path: '/api/mcp',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiOverviewRoute = ApiOverviewRouteImport.update({
+  id: '/api/overview',
+  path: '/api/overview',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AuthContinueRoute = AuthContinueRouteImport.update({
+  id: '/auth/continue',
+  path: '/auth/continue',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const DocsIndexRoute = DocsIndexRouteImport.update({
+  id: '/',
+  path: '/',
+  getParentRoute: () => DocsRoute,
+} as any)
+const DocsSlugRoute = DocsSlugRouteImport.update({
+  id: '/$slug',
+  path: '/$slug',
+  getParentRoute: () => DocsRoute,
+} as any)
+const DocsConnectorRoute = DocsConnectorRouteImport.update({
+  id: '/connector',
+  path: '/connector',
+  getParentRoute: () => DocsRoute,
+} as any)
+const HealthzOperationsRoute = HealthzOperationsRouteImport.update({
+  id: '/operations',
+  path: '/operations',
+  getParentRoute: () => HealthzRoute,
+} as any)
+const OauthAuthorizeRoute = OauthAuthorizeRouteImport.update({
+  id: '/oauth/authorize',
+  path: '/oauth/authorize',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const OauthRegisterRoute = OauthRegisterRouteImport.update({
+  id: '/oauth/register',
+  path: '/oauth/register',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const OauthRevokeRoute = OauthRevokeRouteImport.update({
+  id: '/oauth/revoke',
+  path: '/oauth/revoke',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const OauthTokenRoute = OauthTokenRouteImport.update({
+  id: '/oauth/token',
+  path: '/oauth/token',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const OauthUserinfoRoute = OauthUserinfoRouteImport.update({
+  id: '/oauth/userinfo',
+  path: '/oauth/userinfo',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const STokenRoute = STokenRouteImport.update({
+  id: '/s/$token',
+  path: '/s/$token',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const SitemapsCoreDotxmlRoute = SitemapsCoreDotxmlRouteImport.update({
+  id: '/sitemaps/core.xml',
+  path: '/sitemaps/core.xml',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const WidgetFrameRoute = WidgetFrameRouteImport.update({
+  id: '/widget/frame',
+  path: '/widget/frame',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const DotwellKnownOauthProtectedResourceIndexRoute =
+  DotwellKnownOauthProtectedResourceIndexRouteImport.update({
+    id: '/.well-known/oauth-protected-resource/',
+    path: '/.well-known/oauth-protected-resource/',
+    getParentRoute: () => rootRouteImport,
+  } as any)
+const DotwellKnownOauthProtectedResourceSplatRoute =
+  DotwellKnownOauthProtectedResourceSplatRouteImport.update({
+    id: '/.well-known/oauth-protected-resource/$',
+    path: '/.well-known/oauth-protected-resource/$',
+    getParentRoute: () => rootRouteImport,
+  } as any)
+const AppSettingsIndexRoute = AppSettingsIndexRouteImport.update({
+  id: '/',
+  path: '/',
+  getParentRoute: () => AppSettingsRoute,
+} as any)
+const AppSettingsSplatRoute = AppSettingsSplatRouteImport.update({
+  id: '/$',
+  path: '/$',
+  getParentRoute: () => AppSettingsRoute,
+} as any)
+const AppSitesIndexRoute = AppSitesIndexRouteImport.update({
+  id: '/',
+  path: '/',
+  getParentRoute: () => AppSitesRoute,
+} as any)
+const AppSitesSplatRoute = AppSitesSplatRouteImport.update({
+  id: '/$',
+  path: '/$',
+  getParentRoute: () => AppSitesRoute,
+} as any)
+const ApiActionsIndexRoute = ApiActionsIndexRouteImport.update({
+  id: '/api/actions/',
+  path: '/api/actions/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiAgentOverviewRoute = ApiAgentOverviewRouteImport.update({
+  id: '/api/agent/overview',
+  path: '/api/agent/overview',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiAuditIndexRoute = ApiAuditIndexRouteImport.update({
+  id: '/api/audit/',
+  path: '/api/audit/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiAuthSplatRoute = ApiAuthSplatRouteImport.update({
+  id: '/api/auth/$',
+  path: '/api/auth/$',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiAuthMeRoute = ApiAuthMeRouteImport.update({
+  id: '/api/auth/me',
+  path: '/api/auth/me',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiAuthProfileRoute = ApiAuthProfileRouteImport.update({
+  id: '/api/auth/profile',
+  path: '/api/auth/profile',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiAuthWorkspaceRoute = ApiAuthWorkspaceRouteImport.update({
+  id: '/api/auth/workspace',
+  path: '/api/auth/workspace',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiBillingWebhookRoute = ApiBillingWebhookRouteImport.update({
+  id: '/api/billing/webhook',
+  path: '/api/billing/webhook',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiBillingWorkspaceRoute = ApiBillingWorkspaceRouteImport.update({
+  id: '/api/billing/workspace',
+  path: '/api/billing/workspace',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiDirectoriesIndexRoute = ApiDirectoriesIndexRouteImport.update({
+  id: '/api/directories/',
+  path: '/api/directories/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiDirectoriesIdRoute = ApiDirectoriesIdRouteImport.update({
+  id: '/api/directories/$id',
+  path: '/api/directories/$id',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiEmailLegacySourcesRoute = ApiEmailLegacySourcesRouteImport.update({
+  id: '/api/email/legacy-sources',
+  path: '/api/email/legacy-sources',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiEventsIndexRoute = ApiEventsIndexRouteImport.update({
+  id: '/api/events/',
+  path: '/api/events/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiEventsIdRoute = ApiEventsIdRouteImport.update({
+  id: '/api/events/$id',
+  path: '/api/events/$id',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiGithubCallbackRoute = ApiGithubCallbackRouteImport.update({
+  id: '/api/github/callback',
+  path: '/api/github/callback',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiGithubWebhookRoute = ApiGithubWebhookRouteImport.update({
+  id: '/api/github/webhook',
+  path: '/api/github/webhook',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiInboxEventsRoute = ApiInboxEventsRouteImport.update({
+  id: '/api/inbox/events',
+  path: '/api/inbox/events',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiInboxThreadsRoute = ApiInboxThreadsRouteImport.update({
+  id: '/api/inbox/threads',
+  path: '/api/inbox/threads',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiInboxWebhookRoute = ApiInboxWebhookRouteImport.update({
+  id: '/api/inbox/webhook',
+  path: '/api/inbox/webhook',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiIntegrationsIndexRoute = ApiIntegrationsIndexRouteImport.update({
+  id: '/api/integrations/',
+  path: '/api/integrations/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiInvitesIndexRoute = ApiInvitesIndexRouteImport.update({
+  id: '/api/invites/',
+  path: '/api/invites/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiInvitesIdRoute = ApiInvitesIdRouteImport.update({
+  id: '/api/invites/$id',
+  path: '/api/invites/$id',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiInvitesStatsRoute = ApiInvitesStatsRouteImport.update({
+  id: '/api/invites/stats',
+  path: '/api/invites/stats',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiManagedToolsExecuteRoute = ApiManagedToolsExecuteRouteImport.update({
+  id: '/api/managed-tools/execute',
+  path: '/api/managed-tools/execute',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiMcpConnectorRoute = ApiMcpConnectorRouteImport.update({
+  id: '/connector',
+  path: '/connector',
+  getParentRoute: () => ApiMcpRoute,
+} as any)
+const ApiOrgsIndexRoute = ApiOrgsIndexRouteImport.update({
+  id: '/api/orgs/',
+  path: '/api/orgs/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiOrgsAttentionRecordsRoute = ApiOrgsAttentionRecordsRouteImport.update({
+  id: '/api/orgs/attention-records',
+  path: '/api/orgs/attention-records',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiOverviewDirectoriesRoute = ApiOverviewDirectoriesRouteImport.update({
+  id: '/directories',
+  path: '/directories',
+  getParentRoute: () => ApiOverviewRoute,
+} as any)
+const ApiOverviewInboxRoute = ApiOverviewInboxRouteImport.update({
+  id: '/inbox',
+  path: '/inbox',
+  getParentRoute: () => ApiOverviewRoute,
+} as any)
+const ApiSitesIndexRoute = ApiSitesIndexRouteImport.update({
+  id: '/api/sites/',
+  path: '/api/sites/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiSitesIdRoute = ApiSitesIdRouteImport.update({
+  id: '/api/sites/$id',
+  path: '/api/sites/$id',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiWebhookEndpointsIndexRoute =
@@ -591,81 +778,9 @@ const ApiWebhookEndpointsIndexRoute =
     path: '/api/webhook-endpoints/',
     getParentRoute: () => rootRouteImport,
   } as any)
-const ApiSitesIndexRoute = ApiSitesIndexRouteImport.update({
-  id: '/api/sites/',
-  path: '/api/sites/',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const ApiOrgsIndexRoute = ApiOrgsIndexRouteImport.update({
-  id: '/api/orgs/',
-  path: '/api/orgs/',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const ApiInvitesIndexRoute = ApiInvitesIndexRouteImport.update({
-  id: '/api/invites/',
-  path: '/api/invites/',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const ApiIntegrationsIndexRoute = ApiIntegrationsIndexRouteImport.update({
-  id: '/api/integrations/',
-  path: '/api/integrations/',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const ApiEventsIndexRoute = ApiEventsIndexRouteImport.update({
-  id: '/api/events/',
-  path: '/api/events/',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const ApiDirectoriesIndexRoute = ApiDirectoriesIndexRouteImport.update({
-  id: '/api/directories/',
-  path: '/api/directories/',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const ApiAuditIndexRoute = ApiAuditIndexRouteImport.update({
-  id: '/api/audit/',
-  path: '/api/audit/',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const ApiActionsIndexRoute = ApiActionsIndexRouteImport.update({
-  id: '/api/actions/',
-  path: '/api/actions/',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const AppSitesIndexRoute = AppSitesIndexRouteImport.update({
-  id: '/',
-  path: '/',
-  getParentRoute: () => AppSitesRoute,
-} as any)
-const AppSettingsIndexRoute = AppSettingsIndexRouteImport.update({
-  id: '/',
-  path: '/',
-  getParentRoute: () => AppSettingsRoute,
-} as any)
-const DotwellKnownOauthProtectedResourceIndexRoute =
-  DotwellKnownOauthProtectedResourceIndexRouteImport.update({
-    id: '/.well-known/oauth-protected-resource/',
-    path: '/.well-known/oauth-protected-resource/',
-    getParentRoute: () => rootRouteImport,
-  } as any)
-const ApiWorkspacePortfolioOverviewRoute =
-  ApiWorkspacePortfolioOverviewRouteImport.update({
-    id: '/api/workspace/portfolio-overview',
-    path: '/api/workspace/portfolio-overview',
-    getParentRoute: () => rootRouteImport,
-  } as any)
-const ApiWidgetSessionRoute = ApiWidgetSessionRouteImport.update({
-  id: '/api/widget/session',
-  path: '/api/widget/session',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const ApiWidgetLogoRoute = ApiWidgetLogoRouteImport.update({
-  id: '/api/widget/logo',
-  path: '/api/widget/logo',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const ApiWidgetGuestSessionRoute = ApiWidgetGuestSessionRouteImport.update({
-  id: '/api/widget/guest-session',
-  path: '/api/widget/guest-session',
+const ApiWebhookEndpointsIdRoute = ApiWebhookEndpointsIdRouteImport.update({
+  id: '/api/webhook-endpoints/$id',
+  path: '/api/webhook-endpoints/$id',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiWidgetEventsRoute = ApiWidgetEventsRouteImport.update({
@@ -673,604 +788,30 @@ const ApiWidgetEventsRoute = ApiWidgetEventsRouteImport.update({
   path: '/api/widget/events',
   getParentRoute: () => rootRouteImport,
 } as any)
-const ApiWebhookEndpointsIdRoute = ApiWebhookEndpointsIdRouteImport.update({
-  id: '/api/webhook-endpoints/$id',
-  path: '/api/webhook-endpoints/$id',
+const ApiWidgetGuestSessionRoute = ApiWidgetGuestSessionRouteImport.update({
+  id: '/api/widget/guest-session',
+  path: '/api/widget/guest-session',
   getParentRoute: () => rootRouteImport,
 } as any)
-const ApiSitesIdRoute = ApiSitesIdRouteImport.update({
-  id: '/api/sites/$id',
-  path: '/api/sites/$id',
+const ApiWidgetLogoRoute = ApiWidgetLogoRouteImport.update({
+  id: '/api/widget/logo',
+  path: '/api/widget/logo',
   getParentRoute: () => rootRouteImport,
 } as any)
-const ApiOverviewInboxRoute = ApiOverviewInboxRouteImport.update({
-  id: '/inbox',
-  path: '/inbox',
-  getParentRoute: () => ApiOverviewRoute,
-} as any)
-const ApiOverviewDirectoriesRoute = ApiOverviewDirectoriesRouteImport.update({
-  id: '/directories',
-  path: '/directories',
-  getParentRoute: () => ApiOverviewRoute,
-} as any)
-const ApiOrgsAttentionRecordsRoute = ApiOrgsAttentionRecordsRouteImport.update({
-  id: '/api/orgs/attention-records',
-  path: '/api/orgs/attention-records',
+const ApiWidgetSessionRoute = ApiWidgetSessionRouteImport.update({
+  id: '/api/widget/session',
+  path: '/api/widget/session',
   getParentRoute: () => rootRouteImport,
 } as any)
-const ApiMcpConnectorRoute = ApiMcpConnectorRouteImport.update({
-  id: '/connector',
-  path: '/connector',
-  getParentRoute: () => ApiMcpRoute,
-} as any)
-const ApiManagedToolsExecuteRoute = ApiManagedToolsExecuteRouteImport.update({
-  id: '/api/managed-tools/execute',
-  path: '/api/managed-tools/execute',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const ApiInvitesStatsRoute = ApiInvitesStatsRouteImport.update({
-  id: '/api/invites/stats',
-  path: '/api/invites/stats',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const ApiInvitesIdRoute = ApiInvitesIdRouteImport.update({
-  id: '/api/invites/$id',
-  path: '/api/invites/$id',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const ApiInboxWebhookRoute = ApiInboxWebhookRouteImport.update({
-  id: '/api/inbox/webhook',
-  path: '/api/inbox/webhook',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const ApiInboxThreadsRoute = ApiInboxThreadsRouteImport.update({
-  id: '/api/inbox/threads',
-  path: '/api/inbox/threads',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const ApiInboxEventsRoute = ApiInboxEventsRouteImport.update({
-  id: '/api/inbox/events',
-  path: '/api/inbox/events',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const ApiGithubWebhookRoute = ApiGithubWebhookRouteImport.update({
-  id: '/api/github/webhook',
-  path: '/api/github/webhook',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const ApiGithubCallbackRoute = ApiGithubCallbackRouteImport.update({
-  id: '/api/github/callback',
-  path: '/api/github/callback',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const ApiEventsIdRoute = ApiEventsIdRouteImport.update({
-  id: '/api/events/$id',
-  path: '/api/events/$id',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const ApiEmailLegacySourcesRoute = ApiEmailLegacySourcesRouteImport.update({
-  id: '/api/email/legacy-sources',
-  path: '/api/email/legacy-sources',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const ApiDirectoriesIdRoute = ApiDirectoriesIdRouteImport.update({
-  id: '/api/directories/$id',
-  path: '/api/directories/$id',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const ApiBillingWorkspaceRoute = ApiBillingWorkspaceRouteImport.update({
-  id: '/api/billing/workspace',
-  path: '/api/billing/workspace',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const ApiBillingWebhookRoute = ApiBillingWebhookRouteImport.update({
-  id: '/api/billing/webhook',
-  path: '/api/billing/webhook',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const ApiAuthWorkspaceRoute = ApiAuthWorkspaceRouteImport.update({
-  id: '/api/auth/workspace',
-  path: '/api/auth/workspace',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const ApiAuthProfileRoute = ApiAuthProfileRouteImport.update({
-  id: '/api/auth/profile',
-  path: '/api/auth/profile',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const ApiAuthMeRoute = ApiAuthMeRouteImport.update({
-  id: '/api/auth/me',
-  path: '/api/auth/me',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const ApiAuthSplatRoute = ApiAuthSplatRouteImport.update({
-  id: '/api/auth/$',
-  path: '/api/auth/$',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const ApiAgentOverviewRoute = ApiAgentOverviewRouteImport.update({
-  id: '/api/agent/overview',
-  path: '/api/agent/overview',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const AppSitesSplatRoute = AppSitesSplatRouteImport.update({
-  id: '/$',
-  path: '/$',
-  getParentRoute: () => AppSitesRoute,
-} as any)
-const AppSettingsSplatRoute = AppSettingsSplatRouteImport.update({
-  id: '/$',
-  path: '/$',
-  getParentRoute: () => AppSettingsRoute,
-} as any)
-const DotwellKnownOauthProtectedResourceSplatRoute =
-  DotwellKnownOauthProtectedResourceSplatRouteImport.update({
-    id: '/.well-known/oauth-protected-resource/$',
-    path: '/.well-known/oauth-protected-resource/$',
+const ApiWorkspacePortfolioOverviewRoute =
+  ApiWorkspacePortfolioOverviewRouteImport.update({
+    id: '/api/workspace/portfolio-overview',
+    path: '/api/workspace/portfolio-overview',
     getParentRoute: () => rootRouteImport,
   } as any)
-const ApiYandexConnectionsIndexRoute =
-  ApiYandexConnectionsIndexRouteImport.update({
-    id: '/api/yandex/connections/',
-    path: '/api/yandex/connections/',
-    getParentRoute: () => rootRouteImport,
-  } as any)
-const ApiWorkspaceIssuesIndexRoute = ApiWorkspaceIssuesIndexRouteImport.update({
-  id: '/api/workspace/issues/',
-  path: '/api/workspace/issues/',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const ApiWidgetThreadsIndexRoute = ApiWidgetThreadsIndexRouteImport.update({
-  id: '/api/widget/threads/',
-  path: '/api/widget/threads/',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const ApiStripeConnectionsIndexRoute =
-  ApiStripeConnectionsIndexRouteImport.update({
-    id: '/api/stripe/connections/',
-    path: '/api/stripe/connections/',
-    getParentRoute: () => rootRouteImport,
-  } as any)
-const ApiGscConnectionsIndexRoute = ApiGscConnectionsIndexRouteImport.update({
-  id: '/api/gsc/connections/',
-  path: '/api/gsc/connections/',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const ApiGithubConnectionsIndexRoute =
-  ApiGithubConnectionsIndexRouteImport.update({
-    id: '/api/github/connections/',
-    path: '/api/github/connections/',
-    getParentRoute: () => rootRouteImport,
-  } as any)
-const ApiEmailConnectionsIndexRoute =
-  ApiEmailConnectionsIndexRouteImport.update({
-    id: '/api/email/connections/',
-    path: '/api/email/connections/',
-    getParentRoute: () => rootRouteImport,
-  } as any)
-const ApiBingConnectionsIndexRoute = ApiBingConnectionsIndexRouteImport.update({
-  id: '/api/bing/connections/',
-  path: '/api/bing/connections/',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const ApiAuthTokensIndexRoute = ApiAuthTokensIndexRouteImport.update({
-  id: '/api/auth/tokens/',
-  path: '/api/auth/tokens/',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const ApiAuthApiKeysIndexRoute = ApiAuthApiKeysIndexRouteImport.update({
-  id: '/api/auth/api-keys/',
-  path: '/api/auth/api-keys/',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const ApiAuditEventsIndexRoute = ApiAuditEventsIndexRouteImport.update({
-  id: '/api/audit/events/',
-  path: '/api/audit/events/',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const ApiActionsIdIndexRoute = ApiActionsIdIndexRouteImport.update({
-  id: '/api/actions/$id/',
-  path: '/api/actions/$id/',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const ApiYandexConnectionsApiTokenRoute =
-  ApiYandexConnectionsApiTokenRouteImport.update({
-    id: '/api/yandex/connections/api-token',
-    path: '/api/yandex/connections/api-token',
-    getParentRoute: () => rootRouteImport,
-  } as any)
-const ApiWorkspaceToolsUsageRoute = ApiWorkspaceToolsUsageRouteImport.update({
-  id: '/api/workspace/tools/usage',
-  path: '/api/workspace/tools/usage',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const ApiWebhookEndpointsIdTestRoute =
-  ApiWebhookEndpointsIdTestRouteImport.update({
-    id: '/test',
-    path: '/test',
-    getParentRoute: () => ApiWebhookEndpointsIdRoute,
-  } as any)
-const ApiWebhookEndpointsIdDeliveriesRoute =
-  ApiWebhookEndpointsIdDeliveriesRouteImport.update({
-    id: '/deliveries',
-    path: '/deliveries',
-    getParentRoute: () => ApiWebhookEndpointsIdRoute,
-  } as any)
-const ApiStripeWebhookSiteIdRoute = ApiStripeWebhookSiteIdRouteImport.update({
-  id: '/api/stripe/webhook/$siteId',
-  path: '/api/stripe/webhook/$siteId',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const ApiSitesIdSummaryRoute = ApiSitesIdSummaryRouteImport.update({
-  id: '/summary',
-  path: '/summary',
-  getParentRoute: () => ApiSitesIdRoute,
-} as any)
-const ApiSitesIdStripeReclassifyRoute =
-  ApiSitesIdStripeReclassifyRouteImport.update({
-    id: '/stripe-reclassify',
-    path: '/stripe-reclassify',
-    getParentRoute: () => ApiSitesIdRoute,
-  } as any)
-const ApiSitesIdStripeDiagnoseRoute =
-  ApiSitesIdStripeDiagnoseRouteImport.update({
-    id: '/stripe-diagnose',
-    path: '/stripe-diagnose',
-    getParentRoute: () => ApiSitesIdRoute,
-  } as any)
-const ApiSitesIdStripeRoute = ApiSitesIdStripeRouteImport.update({
-  id: '/stripe',
-  path: '/stripe',
-  getParentRoute: () => ApiSitesIdRoute,
-} as any)
-const ApiSitesIdSourceMappingRoute = ApiSitesIdSourceMappingRouteImport.update({
-  id: '/source-mapping',
-  path: '/source-mapping',
-  getParentRoute: () => ApiSitesIdRoute,
-} as any)
-const ApiSitesIdSocialPreviewRoute = ApiSitesIdSocialPreviewRouteImport.update({
-  id: '/social-preview',
-  path: '/social-preview',
-  getParentRoute: () => ApiSitesIdRoute,
-} as any)
-const ApiSitesIdSocialMediaRoute = ApiSitesIdSocialMediaRouteImport.update({
-  id: '/social-media',
-  path: '/social-media',
-  getParentRoute: () => ApiSitesIdRoute,
-} as any)
-const ApiSitesIdSocialRoute = ApiSitesIdSocialRouteImport.update({
-  id: '/social',
-  path: '/social',
-  getParentRoute: () => ApiSitesIdRoute,
-} as any)
-const ApiSitesIdSnippetRoute = ApiSitesIdSnippetRouteImport.update({
-  id: '/snippet',
-  path: '/snippet',
-  getParentRoute: () => ApiSitesIdRoute,
-} as any)
-const ApiSitesIdShareLinksRoute = ApiSitesIdShareLinksRouteImport.update({
-  id: '/share-links',
-  path: '/share-links',
-  getParentRoute: () => ApiSitesIdRoute,
-} as any)
-const ApiSitesIdSeoAuditRoute = ApiSitesIdSeoAuditRouteImport.update({
-  id: '/seo-audit',
-  path: '/seo-audit',
-  getParentRoute: () => ApiSitesIdRoute,
-} as any)
-const ApiSitesIdOnboardingRoute = ApiSitesIdOnboardingRouteImport.update({
-  id: '/onboarding',
-  path: '/onboarding',
-  getParentRoute: () => ApiSitesIdRoute,
-} as any)
-const ApiSitesIdMoveRoute = ApiSitesIdMoveRouteImport.update({
-  id: '/move',
-  path: '/move',
-  getParentRoute: () => ApiSitesIdRoute,
-} as any)
-const ApiSitesIdLearnedRulesRoute = ApiSitesIdLearnedRulesRouteImport.update({
-  id: '/learned-rules',
-  path: '/learned-rules',
-  getParentRoute: () => ApiSitesIdRoute,
-} as any)
-const ApiSitesIdGithubRoute = ApiSitesIdGithubRouteImport.update({
-  id: '/github',
-  path: '/github',
-  getParentRoute: () => ApiSitesIdRoute,
-} as any)
-const ApiSitesIdBillingRoute = ApiSitesIdBillingRouteImport.update({
-  id: '/billing',
-  path: '/billing',
-  getParentRoute: () => ApiSitesIdRoute,
-} as any)
-const ApiSitesIdAuditRoute = ApiSitesIdAuditRouteImport.update({
-  id: '/audit',
-  path: '/audit',
-  getParentRoute: () => ApiSitesIdRoute,
-} as any)
-const ApiSitesIdAttributionRepairRoute =
-  ApiSitesIdAttributionRepairRouteImport.update({
-    id: '/attribution-repair',
-    path: '/attribution-repair',
-    getParentRoute: () => ApiSitesIdRoute,
-  } as any)
-const ApiSitesIdAttributionDiagRoute =
-  ApiSitesIdAttributionDiagRouteImport.update({
-    id: '/attribution-diag',
-    path: '/attribution-diag',
-    getParentRoute: () => ApiSitesIdRoute,
-  } as any)
-const ApiSitesIdAttributionBackfillRoute =
-  ApiSitesIdAttributionBackfillRouteImport.update({
-    id: '/attribution-backfill',
-    path: '/attribution-backfill',
-    getParentRoute: () => ApiSitesIdRoute,
-  } as any)
-const ApiSitesIdAttentionRecordsRoute =
-  ApiSitesIdAttentionRecordsRouteImport.update({
-    id: '/attention-records',
-    path: '/attention-records',
-    getParentRoute: () => ApiSitesIdRoute,
-  } as any)
-const ApiSitesIdApprovalMetricsRoute =
-  ApiSitesIdApprovalMetricsRouteImport.update({
-    id: '/approval-metrics',
-    path: '/approval-metrics',
-    getParentRoute: () => ApiSitesIdRoute,
-  } as any)
-const ApiSitesIdAgentPolicyRoute = ApiSitesIdAgentPolicyRouteImport.update({
-  id: '/agent-policy',
-  path: '/agent-policy',
-  getParentRoute: () => ApiSitesIdRoute,
-} as any)
-const ApiSitesIdAgentKnowledgeRoute =
-  ApiSitesIdAgentKnowledgeRouteImport.update({
-    id: '/agent-knowledge',
-    path: '/agent-knowledge',
-    getParentRoute: () => ApiSitesIdRoute,
-  } as any)
-const ApiPublicSharedReportsTokenRoute =
-  ApiPublicSharedReportsTokenRouteImport.update({
-    id: '/api/public/shared-reports/$token',
-    path: '/api/public/shared-reports/$token',
-    getParentRoute: () => rootRouteImport,
-  } as any)
-const ApiPaymentsWebhookSiteIdRoute =
-  ApiPaymentsWebhookSiteIdRouteImport.update({
-    id: '/api/payments/webhook/$siteId',
-    path: '/api/payments/webhook/$siteId',
-    getParentRoute: () => rootRouteImport,
-  } as any)
-const ApiIntegrationsProviderDoctorRoute =
-  ApiIntegrationsProviderDoctorRouteImport.update({
-    id: '/api/integrations/$provider/doctor',
-    path: '/api/integrations/$provider/doctor',
-    getParentRoute: () => rootRouteImport,
-  } as any)
-const ApiInboxWebhookGenericRoute = ApiInboxWebhookGenericRouteImport.update({
-  id: '/generic',
-  path: '/generic',
-  getParentRoute: () => ApiInboxWebhookRoute,
-} as any)
-const ApiInboxWebhookSiteIdRoute = ApiInboxWebhookSiteIdRouteImport.update({
-  id: '/$siteId',
-  path: '/$siteId',
-  getParentRoute: () => ApiInboxWebhookRoute,
-} as any)
-const ApiInboxThreadsThreadIdRoute = ApiInboxThreadsThreadIdRouteImport.update({
-  id: '/$threadId',
-  path: '/$threadId',
-  getParentRoute: () => ApiInboxThreadsRoute,
-} as any)
-const ApiIdentityGithubReposRoute = ApiIdentityGithubReposRouteImport.update({
-  id: '/api/identity/github/repos',
-  path: '/api/identity/github/repos',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const ApiGscOauthCleanupsRetryRoute =
-  ApiGscOauthCleanupsRetryRouteImport.update({
-    id: '/api/gsc/oauth-cleanups/retry',
-    path: '/api/gsc/oauth-cleanups/retry',
-    getParentRoute: () => rootRouteImport,
-  } as any)
-const ApiGscConnectionsConnectRoute =
-  ApiGscConnectionsConnectRouteImport.update({
-    id: '/api/gsc/connections/connect',
-    path: '/api/gsc/connections/connect',
-    getParentRoute: () => rootRouteImport,
-  } as any)
-const ApiGithubConnectionsConnectRoute =
-  ApiGithubConnectionsConnectRouteImport.update({
-    id: '/api/github/connections/connect',
-    path: '/api/github/connections/connect',
-    getParentRoute: () => rootRouteImport,
-  } as any)
-const ApiEventDeliveriesIdReplayRoute =
-  ApiEventDeliveriesIdReplayRouteImport.update({
-    id: '/api/event-deliveries/$id/replay',
-    path: '/api/event-deliveries/$id/replay',
-    getParentRoute: () => rootRouteImport,
-  } as any)
-const ApiEmailOauthCleanupsRetryRoute =
-  ApiEmailOauthCleanupsRetryRouteImport.update({
-    id: '/api/email/oauth-cleanups/retry',
-    path: '/api/email/oauth-cleanups/retry',
-    getParentRoute: () => rootRouteImport,
-  } as any)
-const ApiBingOauthCallbackRoute = ApiBingOauthCallbackRouteImport.update({
-  id: '/api/bing/oauth/callback',
-  path: '/api/bing/oauth/callback',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const ApiBingConnectionsConnectRoute =
-  ApiBingConnectionsConnectRouteImport.update({
-    id: '/api/bing/connections/connect',
-    path: '/api/bing/connections/connect',
-    getParentRoute: () => rootRouteImport,
-  } as any)
-const ApiBingConnectionsApiTokenRoute =
-  ApiBingConnectionsApiTokenRouteImport.update({
-    id: '/api/bing/connections/api-token',
-    path: '/api/bing/connections/api-token',
-    getParentRoute: () => rootRouteImport,
-  } as any)
-const ApiAuthWorkspaceLogoRoute = ApiAuthWorkspaceLogoRouteImport.update({
-  id: '/logo',
-  path: '/logo',
-  getParentRoute: () => ApiAuthWorkspaceRoute,
-} as any)
-const ApiAuthTokensIdRoute = ApiAuthTokensIdRouteImport.update({
-  id: '/api/auth/tokens/$id',
-  path: '/api/auth/tokens/$id',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const ApiAuthProfileAvatarRoute = ApiAuthProfileAvatarRouteImport.update({
-  id: '/avatar',
-  path: '/avatar',
-  getParentRoute: () => ApiAuthProfileRoute,
-} as any)
-const ApiAuthGoogleCallbackRoute = ApiAuthGoogleCallbackRouteImport.update({
-  id: '/api/auth/google/callback',
-  path: '/api/auth/google/callback',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const ApiAuthApiKeysIdRoute = ApiAuthApiKeysIdRouteImport.update({
-  id: '/api/auth/api-keys/$id',
-  path: '/api/auth/api-keys/$id',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const ApiAuthAccountDeletionPreviewRoute =
-  ApiAuthAccountDeletionPreviewRouteImport.update({
-    id: '/api/auth/account-deletion/preview',
-    path: '/api/auth/account-deletion/preview',
-    getParentRoute: () => rootRouteImport,
-  } as any)
-const ApiAuthAccountDeletionConfirmRoute =
-  ApiAuthAccountDeletionConfirmRouteImport.update({
-    id: '/api/auth/account-deletion/confirm',
-    path: '/api/auth/account-deletion/confirm',
-    getParentRoute: () => rootRouteImport,
-  } as any)
-const ApiAttentionRecordsRecordUidResolveRoute =
-  ApiAttentionRecordsRecordUidResolveRouteImport.update({
-    id: '/api/attention-records/$recordUid/resolve',
-    path: '/api/attention-records/$recordUid/resolve',
-    getParentRoute: () => rootRouteImport,
-  } as any)
-const ApiAnalyticsSiteIdVisitorJourneyRoute =
-  ApiAnalyticsSiteIdVisitorJourneyRouteImport.update({
-    id: '/api/analytics/$siteId/visitor-journey',
-    path: '/api/analytics/$siteId/visitor-journey',
-    getParentRoute: () => rootRouteImport,
-  } as any)
-const ApiAnalyticsSiteIdRevenueJourneyRoute =
-  ApiAnalyticsSiteIdRevenueJourneyRouteImport.update({
-    id: '/api/analytics/$siteId/revenue-journey',
-    path: '/api/analytics/$siteId/revenue-journey',
-    getParentRoute: () => rootRouteImport,
-  } as any)
-const ApiAnalyticsSiteIdRevenueRoute =
-  ApiAnalyticsSiteIdRevenueRouteImport.update({
-    id: '/api/analytics/$siteId/revenue',
-    path: '/api/analytics/$siteId/revenue',
-    getParentRoute: () => rootRouteImport,
-  } as any)
-const ApiAnalyticsSiteIdRecentVisitorsRoute =
-  ApiAnalyticsSiteIdRecentVisitorsRouteImport.update({
-    id: '/api/analytics/$siteId/recent-visitors',
-    path: '/api/analytics/$siteId/recent-visitors',
-    getParentRoute: () => rootRouteImport,
-  } as any)
-const ApiAnalyticsSiteIdRealtimeRoute =
-  ApiAnalyticsSiteIdRealtimeRouteImport.update({
-    id: '/api/analytics/$siteId/realtime',
-    path: '/api/analytics/$siteId/realtime',
-    getParentRoute: () => rootRouteImport,
-  } as any)
-const ApiAnalyticsSiteIdOverviewRoute =
-  ApiAnalyticsSiteIdOverviewRouteImport.update({
-    id: '/api/analytics/$siteId/overview',
-    path: '/api/analytics/$siteId/overview',
-    getParentRoute: () => rootRouteImport,
-  } as any)
-const ApiAnalyticsSiteIdFlowRoute = ApiAnalyticsSiteIdFlowRouteImport.update({
-  id: '/api/analytics/$siteId/flow',
-  path: '/api/analytics/$siteId/flow',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const ApiAnalyticsSiteIdAttributionHealthRoute =
-  ApiAnalyticsSiteIdAttributionHealthRouteImport.update({
-    id: '/api/analytics/$siteId/attribution-health',
-    path: '/api/analytics/$siteId/attribution-health',
-    getParentRoute: () => rootRouteImport,
-  } as any)
-const ApiAgentRuntimesHeartbeatRoute =
-  ApiAgentRuntimesHeartbeatRouteImport.update({
-    id: '/api/agent/runtimes/heartbeat',
-    path: '/api/agent/runtimes/heartbeat',
-    getParentRoute: () => rootRouteImport,
-  } as any)
-const ApiAgentJobsClaimRoute = ApiAgentJobsClaimRouteImport.update({
-  id: '/api/agent/jobs/claim',
-  path: '/api/agent/jobs/claim',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const ApiActionsIdRunRoute = ApiActionsIdRunRouteImport.update({
-  id: '/api/actions/$id/run',
-  path: '/api/actions/$id/run',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const ApiActionsIdRetryRoute = ApiActionsIdRetryRouteImport.update({
-  id: '/api/actions/$id/retry',
-  path: '/api/actions/$id/retry',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const ApiActionsIdRejectRoute = ApiActionsIdRejectRouteImport.update({
-  id: '/api/actions/$id/reject',
-  path: '/api/actions/$id/reject',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const ApiActionsIdApproveRoute = ApiActionsIdApproveRouteImport.update({
-  id: '/api/actions/$id/approve',
-  path: '/api/actions/$id/approve',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const AppWWorkspaceSlugSocialRoute = AppWWorkspaceSlugSocialRouteImport.update({
-  id: '/w/$workspaceSlug/social',
-  path: '/w/$workspaceSlug/social',
-  getParentRoute: () => AppRoute,
-} as any)
-const AppWWorkspaceSlugSitesRoute = AppWWorkspaceSlugSitesRouteImport.update({
-  id: '/w/$workspaceSlug/sites',
-  path: '/w/$workspaceSlug/sites',
-  getParentRoute: () => AppRoute,
-} as any)
-const AppWWorkspaceSlugSettingsRoute =
-  AppWWorkspaceSlugSettingsRouteImport.update({
-    id: '/w/$workspaceSlug/settings',
-    path: '/w/$workspaceSlug/settings',
-    getParentRoute: () => AppRoute,
-  } as any)
-const AppWWorkspaceSlugProductsRoute =
-  AppWWorkspaceSlugProductsRouteImport.update({
-    id: '/w/$workspaceSlug/products',
-    path: '/w/$workspaceSlug/products',
-    getParentRoute: () => AppRoute,
-  } as any)
-const AppWWorkspaceSlugOverviewRoute =
-  AppWWorkspaceSlugOverviewRouteImport.update({
-    id: '/w/$workspaceSlug/overview',
-    path: '/w/$workspaceSlug/overview',
-    getParentRoute: () => AppRoute,
-  } as any)
-const AppWWorkspaceSlugMailRoute = AppWWorkspaceSlugMailRouteImport.update({
-  id: '/w/$workspaceSlug/mail',
-  path: '/w/$workspaceSlug/mail',
-  getParentRoute: () => AppRoute,
-} as any)
-const AppWWorkspaceSlugInboxRoute = AppWWorkspaceSlugInboxRouteImport.update({
-  id: '/w/$workspaceSlug/inbox',
-  path: '/w/$workspaceSlug/inbox',
+const AppWWorkspaceSlugAgentsRoute = AppWWorkspaceSlugAgentsRouteImport.update({
+  id: '/w/$workspaceSlug/agents',
+  path: '/w/$workspaceSlug/agents',
   getParentRoute: () => AppRoute,
 } as any)
 const AppWWorkspaceSlugAnalyticsRoute =
@@ -1279,81 +820,469 @@ const AppWWorkspaceSlugAnalyticsRoute =
     path: '/w/$workspaceSlug/analytics',
     getParentRoute: () => AppRoute,
   } as any)
-const AppWWorkspaceSlugAgentsRoute = AppWWorkspaceSlugAgentsRouteImport.update({
-  id: '/w/$workspaceSlug/agents',
-  path: '/w/$workspaceSlug/agents',
+const AppWWorkspaceSlugInboxRoute = AppWWorkspaceSlugInboxRouteImport.update({
+  id: '/w/$workspaceSlug/inbox',
+  path: '/w/$workspaceSlug/inbox',
   getParentRoute: () => AppRoute,
 } as any)
-const ApiWorkspaceIssuesIssueIdIndexRoute =
-  ApiWorkspaceIssuesIssueIdIndexRouteImport.update({
-    id: '/api/workspace/issues/$issueId/',
-    path: '/api/workspace/issues/$issueId/',
+const AppWWorkspaceSlugMailRoute = AppWWorkspaceSlugMailRouteImport.update({
+  id: '/w/$workspaceSlug/mail',
+  path: '/w/$workspaceSlug/mail',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppWWorkspaceSlugOverviewRoute =
+  AppWWorkspaceSlugOverviewRouteImport.update({
+    id: '/w/$workspaceSlug/overview',
+    path: '/w/$workspaceSlug/overview',
+    getParentRoute: () => AppRoute,
+  } as any)
+const AppWWorkspaceSlugProductsRoute =
+  AppWWorkspaceSlugProductsRouteImport.update({
+    id: '/w/$workspaceSlug/products',
+    path: '/w/$workspaceSlug/products',
+    getParentRoute: () => AppRoute,
+  } as any)
+const AppWWorkspaceSlugSettingsRoute =
+  AppWWorkspaceSlugSettingsRouteImport.update({
+    id: '/w/$workspaceSlug/settings',
+    path: '/w/$workspaceSlug/settings',
+    getParentRoute: () => AppRoute,
+  } as any)
+const AppWWorkspaceSlugSitesRoute = AppWWorkspaceSlugSitesRouteImport.update({
+  id: '/w/$workspaceSlug/sites',
+  path: '/w/$workspaceSlug/sites',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppWWorkspaceSlugSocialRoute = AppWWorkspaceSlugSocialRouteImport.update({
+  id: '/w/$workspaceSlug/social',
+  path: '/w/$workspaceSlug/social',
+  getParentRoute: () => AppRoute,
+} as any)
+const ApiActionsIdIndexRoute = ApiActionsIdIndexRouteImport.update({
+  id: '/api/actions/$id/',
+  path: '/api/actions/$id/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiActionsIdApproveRoute = ApiActionsIdApproveRouteImport.update({
+  id: '/api/actions/$id/approve',
+  path: '/api/actions/$id/approve',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiActionsIdRejectRoute = ApiActionsIdRejectRouteImport.update({
+  id: '/api/actions/$id/reject',
+  path: '/api/actions/$id/reject',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiActionsIdRetryRoute = ApiActionsIdRetryRouteImport.update({
+  id: '/api/actions/$id/retry',
+  path: '/api/actions/$id/retry',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiActionsIdRunRoute = ApiActionsIdRunRouteImport.update({
+  id: '/api/actions/$id/run',
+  path: '/api/actions/$id/run',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiAgentJobsClaimRoute = ApiAgentJobsClaimRouteImport.update({
+  id: '/api/agent/jobs/claim',
+  path: '/api/agent/jobs/claim',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiAgentRuntimesHeartbeatRoute =
+  ApiAgentRuntimesHeartbeatRouteImport.update({
+    id: '/api/agent/runtimes/heartbeat',
+    path: '/api/agent/runtimes/heartbeat',
     getParentRoute: () => rootRouteImport,
   } as any)
-const ApiWidgetThreadsThreadIdIndexRoute =
-  ApiWidgetThreadsThreadIdIndexRouteImport.update({
-    id: '/api/widget/threads/$threadId/',
-    path: '/api/widget/threads/$threadId/',
+const ApiAnalyticsSiteIdAttributionHealthRoute =
+  ApiAnalyticsSiteIdAttributionHealthRouteImport.update({
+    id: '/api/analytics/$siteId/attribution-health',
+    path: '/api/analytics/$siteId/attribution-health',
     getParentRoute: () => rootRouteImport,
   } as any)
-const ApiSitesIdWidgetIndexRoute = ApiSitesIdWidgetIndexRouteImport.update({
-  id: '/widget/',
-  path: '/widget/',
-  getParentRoute: () => ApiSitesIdRoute,
+const ApiAnalyticsSiteIdFlowRoute = ApiAnalyticsSiteIdFlowRouteImport.update({
+  id: '/api/analytics/$siteId/flow',
+  path: '/api/analytics/$siteId/flow',
+  getParentRoute: () => rootRouteImport,
 } as any)
-const ApiSitesIdSubmissionsIndexRoute =
-  ApiSitesIdSubmissionsIndexRouteImport.update({
-    id: '/submissions/',
-    path: '/submissions/',
+const ApiAnalyticsSiteIdOverviewRoute =
+  ApiAnalyticsSiteIdOverviewRouteImport.update({
+    id: '/api/analytics/$siteId/overview',
+    path: '/api/analytics/$siteId/overview',
+    getParentRoute: () => rootRouteImport,
+  } as any)
+const ApiAnalyticsSiteIdRealtimeRoute =
+  ApiAnalyticsSiteIdRealtimeRouteImport.update({
+    id: '/api/analytics/$siteId/realtime',
+    path: '/api/analytics/$siteId/realtime',
+    getParentRoute: () => rootRouteImport,
+  } as any)
+const ApiAnalyticsSiteIdRecentVisitorsRoute =
+  ApiAnalyticsSiteIdRecentVisitorsRouteImport.update({
+    id: '/api/analytics/$siteId/recent-visitors',
+    path: '/api/analytics/$siteId/recent-visitors',
+    getParentRoute: () => rootRouteImport,
+  } as any)
+const ApiAnalyticsSiteIdRevenueRoute =
+  ApiAnalyticsSiteIdRevenueRouteImport.update({
+    id: '/api/analytics/$siteId/revenue',
+    path: '/api/analytics/$siteId/revenue',
+    getParentRoute: () => rootRouteImport,
+  } as any)
+const ApiAnalyticsSiteIdRevenueJourneyRoute =
+  ApiAnalyticsSiteIdRevenueJourneyRouteImport.update({
+    id: '/api/analytics/$siteId/revenue-journey',
+    path: '/api/analytics/$siteId/revenue-journey',
+    getParentRoute: () => rootRouteImport,
+  } as any)
+const ApiAnalyticsSiteIdVisitorJourneyRoute =
+  ApiAnalyticsSiteIdVisitorJourneyRouteImport.update({
+    id: '/api/analytics/$siteId/visitor-journey',
+    path: '/api/analytics/$siteId/visitor-journey',
+    getParentRoute: () => rootRouteImport,
+  } as any)
+const ApiAttentionRecordsRecordUidResolveRoute =
+  ApiAttentionRecordsRecordUidResolveRouteImport.update({
+    id: '/api/attention-records/$recordUid/resolve',
+    path: '/api/attention-records/$recordUid/resolve',
+    getParentRoute: () => rootRouteImport,
+  } as any)
+const ApiAuditEventsIndexRoute = ApiAuditEventsIndexRouteImport.update({
+  id: '/api/audit/events/',
+  path: '/api/audit/events/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiAuthAccountDeletionConfirmRoute =
+  ApiAuthAccountDeletionConfirmRouteImport.update({
+    id: '/api/auth/account-deletion/confirm',
+    path: '/api/auth/account-deletion/confirm',
+    getParentRoute: () => rootRouteImport,
+  } as any)
+const ApiAuthAccountDeletionPreviewRoute =
+  ApiAuthAccountDeletionPreviewRouteImport.update({
+    id: '/api/auth/account-deletion/preview',
+    path: '/api/auth/account-deletion/preview',
+    getParentRoute: () => rootRouteImport,
+  } as any)
+const ApiAuthApiKeysIndexRoute = ApiAuthApiKeysIndexRouteImport.update({
+  id: '/api/auth/api-keys/',
+  path: '/api/auth/api-keys/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiAuthApiKeysIdRoute = ApiAuthApiKeysIdRouteImport.update({
+  id: '/api/auth/api-keys/$id',
+  path: '/api/auth/api-keys/$id',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiAuthGoogleCallbackRoute = ApiAuthGoogleCallbackRouteImport.update({
+  id: '/api/auth/google/callback',
+  path: '/api/auth/google/callback',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiAuthProfileAvatarRoute = ApiAuthProfileAvatarRouteImport.update({
+  id: '/avatar',
+  path: '/avatar',
+  getParentRoute: () => ApiAuthProfileRoute,
+} as any)
+const ApiAuthTokensIndexRoute = ApiAuthTokensIndexRouteImport.update({
+  id: '/api/auth/tokens/',
+  path: '/api/auth/tokens/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiAuthTokensIdRoute = ApiAuthTokensIdRouteImport.update({
+  id: '/api/auth/tokens/$id',
+  path: '/api/auth/tokens/$id',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiAuthWorkspaceLogoRoute = ApiAuthWorkspaceLogoRouteImport.update({
+  id: '/logo',
+  path: '/logo',
+  getParentRoute: () => ApiAuthWorkspaceRoute,
+} as any)
+const ApiBingConnectionsIndexRoute = ApiBingConnectionsIndexRouteImport.update({
+  id: '/api/bing/connections/',
+  path: '/api/bing/connections/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiBingConnectionsApiTokenRoute =
+  ApiBingConnectionsApiTokenRouteImport.update({
+    id: '/api/bing/connections/api-token',
+    path: '/api/bing/connections/api-token',
+    getParentRoute: () => rootRouteImport,
+  } as any)
+const ApiBingConnectionsConnectRoute =
+  ApiBingConnectionsConnectRouteImport.update({
+    id: '/api/bing/connections/connect',
+    path: '/api/bing/connections/connect',
+    getParentRoute: () => rootRouteImport,
+  } as any)
+const ApiBingOauthCallbackRoute = ApiBingOauthCallbackRouteImport.update({
+  id: '/api/bing/oauth/callback',
+  path: '/api/bing/oauth/callback',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiEmailConnectionsIndexRoute =
+  ApiEmailConnectionsIndexRouteImport.update({
+    id: '/api/email/connections/',
+    path: '/api/email/connections/',
+    getParentRoute: () => rootRouteImport,
+  } as any)
+const ApiEmailOauthCleanupsRetryRoute =
+  ApiEmailOauthCleanupsRetryRouteImport.update({
+    id: '/api/email/oauth-cleanups/retry',
+    path: '/api/email/oauth-cleanups/retry',
+    getParentRoute: () => rootRouteImport,
+  } as any)
+const ApiEventDeliveriesIdReplayRoute =
+  ApiEventDeliveriesIdReplayRouteImport.update({
+    id: '/api/event-deliveries/$id/replay',
+    path: '/api/event-deliveries/$id/replay',
+    getParentRoute: () => rootRouteImport,
+  } as any)
+const ApiGithubConnectionsIndexRoute =
+  ApiGithubConnectionsIndexRouteImport.update({
+    id: '/api/github/connections/',
+    path: '/api/github/connections/',
+    getParentRoute: () => rootRouteImport,
+  } as any)
+const ApiGithubConnectionsConnectRoute =
+  ApiGithubConnectionsConnectRouteImport.update({
+    id: '/api/github/connections/connect',
+    path: '/api/github/connections/connect',
+    getParentRoute: () => rootRouteImport,
+  } as any)
+const ApiGscConnectionsIndexRoute = ApiGscConnectionsIndexRouteImport.update({
+  id: '/api/gsc/connections/',
+  path: '/api/gsc/connections/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiGscConnectionsConnectRoute =
+  ApiGscConnectionsConnectRouteImport.update({
+    id: '/api/gsc/connections/connect',
+    path: '/api/gsc/connections/connect',
+    getParentRoute: () => rootRouteImport,
+  } as any)
+const ApiGscOauthCleanupsRetryRoute =
+  ApiGscOauthCleanupsRetryRouteImport.update({
+    id: '/api/gsc/oauth-cleanups/retry',
+    path: '/api/gsc/oauth-cleanups/retry',
+    getParentRoute: () => rootRouteImport,
+  } as any)
+const ApiIdentityGithubReposRoute = ApiIdentityGithubReposRouteImport.update({
+  id: '/api/identity/github/repos',
+  path: '/api/identity/github/repos',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiInboxThreadsThreadIdRoute = ApiInboxThreadsThreadIdRouteImport.update({
+  id: '/$threadId',
+  path: '/$threadId',
+  getParentRoute: () => ApiInboxThreadsRoute,
+} as any)
+const ApiInboxWebhookSiteIdRoute = ApiInboxWebhookSiteIdRouteImport.update({
+  id: '/$siteId',
+  path: '/$siteId',
+  getParentRoute: () => ApiInboxWebhookRoute,
+} as any)
+const ApiInboxWebhookGenericRoute = ApiInboxWebhookGenericRouteImport.update({
+  id: '/generic',
+  path: '/generic',
+  getParentRoute: () => ApiInboxWebhookRoute,
+} as any)
+const ApiIntegrationsProviderDoctorRoute =
+  ApiIntegrationsProviderDoctorRouteImport.update({
+    id: '/api/integrations/$provider/doctor',
+    path: '/api/integrations/$provider/doctor',
+    getParentRoute: () => rootRouteImport,
+  } as any)
+const ApiPaymentsWebhookSiteIdRoute =
+  ApiPaymentsWebhookSiteIdRouteImport.update({
+    id: '/api/payments/webhook/$siteId',
+    path: '/api/payments/webhook/$siteId',
+    getParentRoute: () => rootRouteImport,
+  } as any)
+const ApiPublicSharedReportsTokenRoute =
+  ApiPublicSharedReportsTokenRouteImport.update({
+    id: '/api/public/shared-reports/$token',
+    path: '/api/public/shared-reports/$token',
+    getParentRoute: () => rootRouteImport,
+  } as any)
+const ApiSitesIdAgentKnowledgeRoute =
+  ApiSitesIdAgentKnowledgeRouteImport.update({
+    id: '/agent-knowledge',
+    path: '/agent-knowledge',
     getParentRoute: () => ApiSitesIdRoute,
   } as any)
-const ApiSitesIdProfileIndexRoute = ApiSitesIdProfileIndexRouteImport.update({
-  id: '/profile/',
-  path: '/profile/',
+const ApiSitesIdAgentPolicyRoute = ApiSitesIdAgentPolicyRouteImport.update({
+  id: '/agent-policy',
+  path: '/agent-policy',
   getParentRoute: () => ApiSitesIdRoute,
 } as any)
-const ApiSitesIdGscIndexRoute = ApiSitesIdGscIndexRouteImport.update({
-  id: '/gsc/',
-  path: '/gsc/',
-  getParentRoute: () => ApiSitesIdRoute,
-} as any)
-const ApiSitesIdFunnelsIndexRoute = ApiSitesIdFunnelsIndexRouteImport.update({
-  id: '/funnels/',
-  path: '/funnels/',
-  getParentRoute: () => ApiSitesIdRoute,
-} as any)
-const ApiSitesIdFactsIndexRoute = ApiSitesIdFactsIndexRouteImport.update({
-  id: '/facts/',
-  path: '/facts/',
-  getParentRoute: () => ApiSitesIdRoute,
-} as any)
-const ApiSitesIdEventsIndexRoute = ApiSitesIdEventsIndexRouteImport.update({
-  id: '/events/',
-  path: '/events/',
-  getParentRoute: () => ApiSitesIdRoute,
-} as any)
-const ApiSitesIdCustomersIndexRoute =
-  ApiSitesIdCustomersIndexRouteImport.update({
-    id: '/customers/',
-    path: '/customers/',
+const ApiSitesIdApprovalMetricsRoute =
+  ApiSitesIdApprovalMetricsRouteImport.update({
+    id: '/approval-metrics',
+    path: '/approval-metrics',
     getParentRoute: () => ApiSitesIdRoute,
   } as any)
-const ApiSitesIdContextIndexRoute = ApiSitesIdContextIndexRouteImport.update({
-  id: '/context/',
-  path: '/context/',
-  getParentRoute: () => ApiSitesIdRoute,
-} as any)
-const ApiSitesIdCampaignsIndexRoute =
-  ApiSitesIdCampaignsIndexRouteImport.update({
-    id: '/campaigns/',
-    path: '/campaigns/',
+const ApiSitesIdAttentionRecordsRoute =
+  ApiSitesIdAttentionRecordsRouteImport.update({
+    id: '/attention-records',
+    path: '/attention-records',
     getParentRoute: () => ApiSitesIdRoute,
   } as any)
-const AppWWorkspaceSlugSitesIndexRoute =
-  AppWWorkspaceSlugSitesIndexRouteImport.update({
-    id: '/',
-    path: '/',
-    getParentRoute: () => AppWWorkspaceSlugSitesRoute,
+const ApiSitesIdAttributionBackfillRoute =
+  ApiSitesIdAttributionBackfillRouteImport.update({
+    id: '/attribution-backfill',
+    path: '/attribution-backfill',
+    getParentRoute: () => ApiSitesIdRoute,
+  } as any)
+const ApiSitesIdAttributionDiagRoute =
+  ApiSitesIdAttributionDiagRouteImport.update({
+    id: '/attribution-diag',
+    path: '/attribution-diag',
+    getParentRoute: () => ApiSitesIdRoute,
+  } as any)
+const ApiSitesIdAttributionRepairRoute =
+  ApiSitesIdAttributionRepairRouteImport.update({
+    id: '/attribution-repair',
+    path: '/attribution-repair',
+    getParentRoute: () => ApiSitesIdRoute,
+  } as any)
+const ApiSitesIdAuditRoute = ApiSitesIdAuditRouteImport.update({
+  id: '/audit',
+  path: '/audit',
+  getParentRoute: () => ApiSitesIdRoute,
+} as any)
+const ApiSitesIdBillingRoute = ApiSitesIdBillingRouteImport.update({
+  id: '/billing',
+  path: '/billing',
+  getParentRoute: () => ApiSitesIdRoute,
+} as any)
+const ApiSitesIdGithubRoute = ApiSitesIdGithubRouteImport.update({
+  id: '/github',
+  path: '/github',
+  getParentRoute: () => ApiSitesIdRoute,
+} as any)
+const ApiSitesIdLearnedRulesRoute = ApiSitesIdLearnedRulesRouteImport.update({
+  id: '/learned-rules',
+  path: '/learned-rules',
+  getParentRoute: () => ApiSitesIdRoute,
+} as any)
+const ApiSitesIdMoveRoute = ApiSitesIdMoveRouteImport.update({
+  id: '/move',
+  path: '/move',
+  getParentRoute: () => ApiSitesIdRoute,
+} as any)
+const ApiSitesIdOnboardingRoute = ApiSitesIdOnboardingRouteImport.update({
+  id: '/onboarding',
+  path: '/onboarding',
+  getParentRoute: () => ApiSitesIdRoute,
+} as any)
+const ApiSitesIdSeoAuditRoute = ApiSitesIdSeoAuditRouteImport.update({
+  id: '/seo-audit',
+  path: '/seo-audit',
+  getParentRoute: () => ApiSitesIdRoute,
+} as any)
+const ApiSitesIdShareLinksRoute = ApiSitesIdShareLinksRouteImport.update({
+  id: '/share-links',
+  path: '/share-links',
+  getParentRoute: () => ApiSitesIdRoute,
+} as any)
+const ApiSitesIdSnippetRoute = ApiSitesIdSnippetRouteImport.update({
+  id: '/snippet',
+  path: '/snippet',
+  getParentRoute: () => ApiSitesIdRoute,
+} as any)
+const ApiSitesIdSocialRoute = ApiSitesIdSocialRouteImport.update({
+  id: '/social',
+  path: '/social',
+  getParentRoute: () => ApiSitesIdRoute,
+} as any)
+const ApiSitesIdSocialMediaRoute = ApiSitesIdSocialMediaRouteImport.update({
+  id: '/social-media',
+  path: '/social-media',
+  getParentRoute: () => ApiSitesIdRoute,
+} as any)
+const ApiSitesIdSocialPreviewRoute = ApiSitesIdSocialPreviewRouteImport.update({
+  id: '/social-preview',
+  path: '/social-preview',
+  getParentRoute: () => ApiSitesIdRoute,
+} as any)
+const ApiSitesIdSourceMappingRoute = ApiSitesIdSourceMappingRouteImport.update({
+  id: '/source-mapping',
+  path: '/source-mapping',
+  getParentRoute: () => ApiSitesIdRoute,
+} as any)
+const ApiSitesIdStripeRoute = ApiSitesIdStripeRouteImport.update({
+  id: '/stripe',
+  path: '/stripe',
+  getParentRoute: () => ApiSitesIdRoute,
+} as any)
+const ApiSitesIdStripeDiagnoseRoute =
+  ApiSitesIdStripeDiagnoseRouteImport.update({
+    id: '/stripe-diagnose',
+    path: '/stripe-diagnose',
+    getParentRoute: () => ApiSitesIdRoute,
+  } as any)
+const ApiSitesIdStripeReclassifyRoute =
+  ApiSitesIdStripeReclassifyRouteImport.update({
+    id: '/stripe-reclassify',
+    path: '/stripe-reclassify',
+    getParentRoute: () => ApiSitesIdRoute,
+  } as any)
+const ApiSitesIdSummaryRoute = ApiSitesIdSummaryRouteImport.update({
+  id: '/summary',
+  path: '/summary',
+  getParentRoute: () => ApiSitesIdRoute,
+} as any)
+const ApiStripeConnectionsIndexRoute =
+  ApiStripeConnectionsIndexRouteImport.update({
+    id: '/api/stripe/connections/',
+    path: '/api/stripe/connections/',
+    getParentRoute: () => rootRouteImport,
+  } as any)
+const ApiStripeWebhookSiteIdRoute = ApiStripeWebhookSiteIdRouteImport.update({
+  id: '/api/stripe/webhook/$siteId',
+  path: '/api/stripe/webhook/$siteId',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiWebhookEndpointsIdDeliveriesRoute =
+  ApiWebhookEndpointsIdDeliveriesRouteImport.update({
+    id: '/deliveries',
+    path: '/deliveries',
+    getParentRoute: () => ApiWebhookEndpointsIdRoute,
+  } as any)
+const ApiWebhookEndpointsIdTestRoute =
+  ApiWebhookEndpointsIdTestRouteImport.update({
+    id: '/test',
+    path: '/test',
+    getParentRoute: () => ApiWebhookEndpointsIdRoute,
+  } as any)
+const ApiWidgetThreadsIndexRoute = ApiWidgetThreadsIndexRouteImport.update({
+  id: '/api/widget/threads/',
+  path: '/api/widget/threads/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiWorkspaceIssuesIndexRoute = ApiWorkspaceIssuesIndexRouteImport.update({
+  id: '/api/workspace/issues/',
+  path: '/api/workspace/issues/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiWorkspaceToolsUsageRoute = ApiWorkspaceToolsUsageRouteImport.update({
+  id: '/api/workspace/tools/usage',
+  path: '/api/workspace/tools/usage',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiYandexConnectionsIndexRoute =
+  ApiYandexConnectionsIndexRouteImport.update({
+    id: '/api/yandex/connections/',
+    path: '/api/yandex/connections/',
+    getParentRoute: () => rootRouteImport,
+  } as any)
+const ApiYandexConnectionsApiTokenRoute =
+  ApiYandexConnectionsApiTokenRouteImport.update({
+    id: '/api/yandex/connections/api-token',
+    path: '/api/yandex/connections/api-token',
+    getParentRoute: () => rootRouteImport,
   } as any)
 const AppWWorkspaceSlugSettingsIndexRoute =
   AppWWorkspaceSlugSettingsIndexRouteImport.update({
@@ -1361,497 +1290,39 @@ const AppWWorkspaceSlugSettingsIndexRoute =
     path: '/',
     getParentRoute: () => AppWWorkspaceSlugSettingsRoute,
   } as any)
-const ApiYandexConnectionsConnectionUidDisconnectRoute =
-  ApiYandexConnectionsConnectionUidDisconnectRouteImport.update({
-    id: '/api/yandex/connections/$connectionUid/disconnect',
-    path: '/api/yandex/connections/$connectionUid/disconnect',
+const AppWWorkspaceSlugSettingsSectionRoute =
+  AppWWorkspaceSlugSettingsSectionRouteImport.update({
+    id: '/$section',
+    path: '/$section',
+    getParentRoute: () => AppWWorkspaceSlugSettingsRoute,
+  } as any)
+const AppWWorkspaceSlugSitesIndexRoute =
+  AppWWorkspaceSlugSitesIndexRouteImport.update({
+    id: '/',
+    path: '/',
+    getParentRoute: () => AppWWorkspaceSlugSitesRoute,
+  } as any)
+const AppWWorkspaceSlugSitesIdRoute =
+  AppWWorkspaceSlugSitesIdRouteImport.update({
+    id: '/$id',
+    path: '/$id',
+    getParentRoute: () => AppWWorkspaceSlugSitesRoute,
+  } as any)
+const ApiAgentJobsJobUidCompleteRoute =
+  ApiAgentJobsJobUidCompleteRouteImport.update({
+    id: '/api/agent/jobs/$jobUid/complete',
+    path: '/api/agent/jobs/$jobUid/complete',
     getParentRoute: () => rootRouteImport,
   } as any)
-const ApiWorkspaceIssuesIssueIdVerifyRoute =
-  ApiWorkspaceIssuesIssueIdVerifyRouteImport.update({
-    id: '/api/workspace/issues/$issueId/verify',
-    path: '/api/workspace/issues/$issueId/verify',
-    getParentRoute: () => rootRouteImport,
-  } as any)
-const ApiWorkspaceIssuesIssueIdSubmitRoute =
-  ApiWorkspaceIssuesIssueIdSubmitRouteImport.update({
-    id: '/api/workspace/issues/$issueId/submit',
-    path: '/api/workspace/issues/$issueId/submit',
-    getParentRoute: () => rootRouteImport,
-  } as any)
-const ApiWorkspaceIssuesIssueIdDispatchRoute =
-  ApiWorkspaceIssuesIssueIdDispatchRouteImport.update({
-    id: '/api/workspace/issues/$issueId/dispatch',
-    path: '/api/workspace/issues/$issueId/dispatch',
-    getParentRoute: () => rootRouteImport,
-  } as any)
-const ApiWorkspaceIssuesIssueIdDismissRoute =
-  ApiWorkspaceIssuesIssueIdDismissRouteImport.update({
-    id: '/api/workspace/issues/$issueId/dismiss',
-    path: '/api/workspace/issues/$issueId/dismiss',
-    getParentRoute: () => rootRouteImport,
-  } as any)
-const ApiWorkspaceIssuesIssueIdClaimRoute =
-  ApiWorkspaceIssuesIssueIdClaimRouteImport.update({
-    id: '/api/workspace/issues/$issueId/claim',
-    path: '/api/workspace/issues/$issueId/claim',
-    getParentRoute: () => rootRouteImport,
-  } as any)
-const ApiWorkspaceAgentRuntimesRuntimeIdPolicyRoute =
-  ApiWorkspaceAgentRuntimesRuntimeIdPolicyRouteImport.update({
-    id: '/api/workspace/agent-runtimes/$runtimeId/policy',
-    path: '/api/workspace/agent-runtimes/$runtimeId/policy',
-    getParentRoute: () => rootRouteImport,
-  } as any)
-const ApiWidgetThreadsThreadIdMessagesRoute =
-  ApiWidgetThreadsThreadIdMessagesRouteImport.update({
-    id: '/api/widget/threads/$threadId/messages',
-    path: '/api/widget/threads/$threadId/messages',
-    getParentRoute: () => rootRouteImport,
-  } as any)
-const ApiSitesIdYandexRecrawlRoute = ApiSitesIdYandexRecrawlRouteImport.update({
-  id: '/yandex/recrawl',
-  path: '/yandex/recrawl',
-  getParentRoute: () => ApiSitesIdRoute,
+const ApiAgentJobsJobUidLogsRoute = ApiAgentJobsJobUidLogsRouteImport.update({
+  id: '/api/agent/jobs/$jobUid/logs',
+  path: '/api/agent/jobs/$jobUid/logs',
+  getParentRoute: () => rootRouteImport,
 } as any)
-const ApiSitesIdYandexQuotaRoute = ApiSitesIdYandexQuotaRouteImport.update({
-  id: '/yandex/quota',
-  path: '/yandex/quota',
-  getParentRoute: () => ApiSitesIdRoute,
-} as any)
-const ApiSitesIdYandexPropertiesRoute =
-  ApiSitesIdYandexPropertiesRouteImport.update({
-    id: '/yandex/properties',
-    path: '/yandex/properties',
-    getParentRoute: () => ApiSitesIdRoute,
-  } as any)
-const ApiSitesIdYandexLinkRoute = ApiSitesIdYandexLinkRouteImport.update({
-  id: '/yandex/link',
-  path: '/yandex/link',
-  getParentRoute: () => ApiSitesIdRoute,
-} as any)
-const ApiSitesIdYandexDoctorRoute = ApiSitesIdYandexDoctorRouteImport.update({
-  id: '/yandex/doctor',
-  path: '/yandex/doctor',
-  getParentRoute: () => ApiSitesIdRoute,
-} as any)
-const ApiSitesIdYandexDataRoute = ApiSitesIdYandexDataRouteImport.update({
-  id: '/yandex/data',
-  path: '/yandex/data',
-  getParentRoute: () => ApiSitesIdRoute,
-} as any)
-const ApiSitesIdWidgetRotateSecretRoute =
-  ApiSitesIdWidgetRotateSecretRouteImport.update({
-    id: '/widget/rotate-secret',
-    path: '/widget/rotate-secret',
-    getParentRoute: () => ApiSitesIdRoute,
-  } as any)
-const ApiSitesIdTelegramLinkTokenRoute =
-  ApiSitesIdTelegramLinkTokenRouteImport.update({
-    id: '/telegram/link-token',
-    path: '/telegram/link-token',
-    getParentRoute: () => ApiSitesIdRoute,
-  } as any)
-const ApiSitesIdSubmissionsSubmissionIdRoute =
-  ApiSitesIdSubmissionsSubmissionIdRouteImport.update({
-    id: '/submissions/$submissionId',
-    path: '/submissions/$submissionId',
-    getParentRoute: () => ApiSitesIdRoute,
-  } as any)
-const ApiSitesIdSourceMappingReleaseContractRoute =
-  ApiSitesIdSourceMappingReleaseContractRouteImport.update({
-    id: '/release-contract',
-    path: '/release-contract',
-    getParentRoute: () => ApiSitesIdSourceMappingRoute,
-  } as any)
-const ApiSitesIdSourceMappingArchiveRoute =
-  ApiSitesIdSourceMappingArchiveRouteImport.update({
-    id: '/archive',
-    path: '/archive',
-    getParentRoute: () => ApiSitesIdSourceMappingRoute,
-  } as any)
-const ApiSitesIdPaymentsIngestRoute =
-  ApiSitesIdPaymentsIngestRouteImport.update({
-    id: '/payments/ingest',
-    path: '/payments/ingest',
-    getParentRoute: () => ApiSitesIdRoute,
-  } as any)
-const ApiSitesIdLearnedRulesRuleUidRoute =
-  ApiSitesIdLearnedRulesRuleUidRouteImport.update({
-    id: '/$ruleUid',
-    path: '/$ruleUid',
-    getParentRoute: () => ApiSitesIdLearnedRulesRoute,
-  } as any)
-const ApiSitesIdIndexnowSubmitRoute =
-  ApiSitesIdIndexnowSubmitRouteImport.update({
-    id: '/indexnow/submit',
-    path: '/indexnow/submit',
-    getParentRoute: () => ApiSitesIdRoute,
-  } as any)
-const ApiSitesIdIndexnowDoctorRoute =
-  ApiSitesIdIndexnowDoctorRouteImport.update({
-    id: '/indexnow/doctor',
-    path: '/indexnow/doctor',
-    getParentRoute: () => ApiSitesIdRoute,
-  } as any)
-const ApiSitesIdIndexnowCredentialsRoute =
-  ApiSitesIdIndexnowCredentialsRouteImport.update({
-    id: '/indexnow/credentials',
-    path: '/indexnow/credentials',
-    getParentRoute: () => ApiSitesIdRoute,
-  } as any)
-const ApiSitesIdInboxUnreadCountRoute =
-  ApiSitesIdInboxUnreadCountRouteImport.update({
-    id: '/inbox/unread-count',
-    path: '/inbox/unread-count',
-    getParentRoute: () => ApiSitesIdRoute,
-  } as any)
-const ApiSitesIdInboxSendRoute = ApiSitesIdInboxSendRouteImport.update({
-  id: '/inbox/send',
-  path: '/inbox/send',
-  getParentRoute: () => ApiSitesIdRoute,
-} as any)
-const ApiSitesIdInboxEventsRoute = ApiSitesIdInboxEventsRouteImport.update({
-  id: '/inbox/events',
-  path: '/inbox/events',
-  getParentRoute: () => ApiSitesIdRoute,
-} as any)
-const ApiSitesIdInboxDecisionPolicyRoute =
-  ApiSitesIdInboxDecisionPolicyRouteImport.update({
-    id: '/inbox/decision-policy',
-    path: '/inbox/decision-policy',
-    getParentRoute: () => ApiSitesIdRoute,
-  } as any)
-const ApiSitesIdInboxBlocklistRoute =
-  ApiSitesIdInboxBlocklistRouteImport.update({
-    id: '/inbox/blocklist',
-    path: '/inbox/blocklist',
-    getParentRoute: () => ApiSitesIdRoute,
-  } as any)
-const ApiSitesIdGscSyncRoute = ApiSitesIdGscSyncRouteImport.update({
-  id: '/gsc/sync',
-  path: '/gsc/sync',
-  getParentRoute: () => ApiSitesIdRoute,
-} as any)
-const ApiSitesIdGscSitemapsRoute = ApiSitesIdGscSitemapsRouteImport.update({
-  id: '/gsc/sitemaps',
-  path: '/gsc/sitemaps',
-  getParentRoute: () => ApiSitesIdRoute,
-} as any)
-const ApiSitesIdGscPropertiesRoute = ApiSitesIdGscPropertiesRouteImport.update({
-  id: '/gsc/properties',
-  path: '/gsc/properties',
-  getParentRoute: () => ApiSitesIdRoute,
-} as any)
-const ApiSitesIdGscPageQueriesRoute =
-  ApiSitesIdGscPageQueriesRouteImport.update({
-    id: '/gsc/page-queries',
-    path: '/gsc/page-queries',
-    getParentRoute: () => ApiSitesIdRoute,
-  } as any)
-const ApiSitesIdGscLinkRoute = ApiSitesIdGscLinkRouteImport.update({
-  id: '/gsc/link',
-  path: '/gsc/link',
-  getParentRoute: () => ApiSitesIdRoute,
-} as any)
-const ApiSitesIdGscKeywordRoute = ApiSitesIdGscKeywordRouteImport.update({
-  id: '/gsc/keyword',
-  path: '/gsc/keyword',
-  getParentRoute: () => ApiSitesIdRoute,
-} as any)
-const ApiSitesIdGscIndexHealthRoute =
-  ApiSitesIdGscIndexHealthRouteImport.update({
-    id: '/gsc/index-health',
-    path: '/gsc/index-health',
-    getParentRoute: () => ApiSitesIdRoute,
-  } as any)
-const ApiSitesIdGscDoctorRoute = ApiSitesIdGscDoctorRouteImport.update({
-  id: '/gsc/doctor',
-  path: '/gsc/doctor',
-  getParentRoute: () => ApiSitesIdRoute,
-} as any)
-const ApiSitesIdGscDisconnectRoute = ApiSitesIdGscDisconnectRouteImport.update({
-  id: '/gsc/disconnect',
-  path: '/gsc/disconnect',
-  getParentRoute: () => ApiSitesIdRoute,
-} as any)
-const ApiSitesIdGscDataRoute = ApiSitesIdGscDataRouteImport.update({
-  id: '/gsc/data',
-  path: '/gsc/data',
-  getParentRoute: () => ApiSitesIdRoute,
-} as any)
-const ApiSitesIdGscConnectRoute = ApiSitesIdGscConnectRouteImport.update({
-  id: '/gsc/connect',
-  path: '/gsc/connect',
-  getParentRoute: () => ApiSitesIdRoute,
-} as any)
-const ApiSitesIdGscAnomaliesRoute = ApiSitesIdGscAnomaliesRouteImport.update({
-  id: '/gsc/anomalies',
-  path: '/gsc/anomalies',
-  getParentRoute: () => ApiSitesIdRoute,
-} as any)
-const ApiSitesIdGrowthIdentityRoute =
-  ApiSitesIdGrowthIdentityRouteImport.update({
-    id: '/growth/identity',
-    path: '/growth/identity',
-    getParentRoute: () => ApiSitesIdRoute,
-  } as any)
-const ApiSitesIdGithubSetupSuggestionRoute =
-  ApiSitesIdGithubSetupSuggestionRouteImport.update({
-    id: '/setup-suggestion',
-    path: '/setup-suggestion',
-    getParentRoute: () => ApiSitesIdGithubRoute,
-  } as any)
-const ApiSitesIdGithubConfirmSetupRoute =
-  ApiSitesIdGithubConfirmSetupRouteImport.update({
-    id: '/confirm-setup',
-    path: '/confirm-setup',
-    getParentRoute: () => ApiSitesIdGithubRoute,
-  } as any)
-const ApiSitesIdGeoReferralsRoute = ApiSitesIdGeoReferralsRouteImport.update({
-  id: '/geo/referrals',
-  path: '/geo/referrals',
-  getParentRoute: () => ApiSitesIdRoute,
-} as any)
-const ApiSitesIdGeoOverviewRoute = ApiSitesIdGeoOverviewRouteImport.update({
-  id: '/geo/overview',
-  path: '/geo/overview',
-  getParentRoute: () => ApiSitesIdRoute,
-} as any)
-const ApiSitesIdGeoCrawlersRoute = ApiSitesIdGeoCrawlersRouteImport.update({
-  id: '/geo/crawlers',
-  path: '/geo/crawlers',
-  getParentRoute: () => ApiSitesIdRoute,
-} as any)
-const ApiSitesIdGeoCrawlerIngestRoute =
-  ApiSitesIdGeoCrawlerIngestRouteImport.update({
-    id: '/geo/crawler-ingest',
-    path: '/geo/crawler-ingest',
-    getParentRoute: () => ApiSitesIdRoute,
-  } as any)
-const ApiSitesIdFunnelsSuggestRoute =
-  ApiSitesIdFunnelsSuggestRouteImport.update({
-    id: '/funnels/suggest',
-    path: '/funnels/suggest',
-    getParentRoute: () => ApiSitesIdRoute,
-  } as any)
-const ApiSitesIdFunnelsFunnelIdRoute =
-  ApiSitesIdFunnelsFunnelIdRouteImport.update({
-    id: '/funnels/$funnelId',
-    path: '/funnels/$funnelId',
-    getParentRoute: () => ApiSitesIdRoute,
-  } as any)
-const ApiSitesIdFactsPushRoute = ApiSitesIdFactsPushRouteImport.update({
-  id: '/facts/push',
-  path: '/facts/push',
-  getParentRoute: () => ApiSitesIdRoute,
-} as any)
-const ApiSitesIdEvidenceOverviewRoute =
-  ApiSitesIdEvidenceOverviewRouteImport.update({
-    id: '/evidence/overview',
-    path: '/evidence/overview',
-    getParentRoute: () => ApiSitesIdRoute,
-  } as any)
-const ApiSitesIdEventsNamesRoute = ApiSitesIdEventsNamesRouteImport.update({
-  id: '/events/names',
-  path: '/events/names',
-  getParentRoute: () => ApiSitesIdRoute,
-} as any)
-const ApiSitesIdCampaignsUnknownRoute =
-  ApiSitesIdCampaignsUnknownRouteImport.update({
-    id: '/campaigns/unknown',
-    path: '/campaigns/unknown',
-    getParentRoute: () => ApiSitesIdRoute,
-  } as any)
-const ApiSitesIdCampaignsCampaignIdRoute =
-  ApiSitesIdCampaignsCampaignIdRouteImport.update({
-    id: '/campaigns/$campaignId',
-    path: '/campaigns/$campaignId',
-    getParentRoute: () => ApiSitesIdRoute,
-  } as any)
-const ApiSitesIdBingSubmitRoute = ApiSitesIdBingSubmitRouteImport.update({
-  id: '/bing/submit',
-  path: '/bing/submit',
-  getParentRoute: () => ApiSitesIdRoute,
-} as any)
-const ApiSitesIdBingQuotaRoute = ApiSitesIdBingQuotaRouteImport.update({
-  id: '/bing/quota',
-  path: '/bing/quota',
-  getParentRoute: () => ApiSitesIdRoute,
-} as any)
-const ApiSitesIdBingPropertiesRoute =
-  ApiSitesIdBingPropertiesRouteImport.update({
-    id: '/bing/properties',
-    path: '/bing/properties',
-    getParentRoute: () => ApiSitesIdRoute,
-  } as any)
-const ApiSitesIdBingLinkRoute = ApiSitesIdBingLinkRouteImport.update({
-  id: '/bing/link',
-  path: '/bing/link',
-  getParentRoute: () => ApiSitesIdRoute,
-} as any)
-const ApiSitesIdBingDoctorRoute = ApiSitesIdBingDoctorRouteImport.update({
-  id: '/bing/doctor',
-  path: '/bing/doctor',
-  getParentRoute: () => ApiSitesIdRoute,
-} as any)
-const ApiSitesIdBingDataRoute = ApiSitesIdBingDataRouteImport.update({
-  id: '/bing/data',
-  path: '/bing/data',
-  getParentRoute: () => ApiSitesIdRoute,
-} as any)
-const ApiSitesIdBillingPortalRoute = ApiSitesIdBillingPortalRouteImport.update({
-  id: '/portal',
-  path: '/portal',
-  getParentRoute: () => ApiSitesIdBillingRoute,
-} as any)
-const ApiSitesIdBillingInvoicesRoute =
-  ApiSitesIdBillingInvoicesRouteImport.update({
-    id: '/invoices',
-    path: '/invoices',
-    getParentRoute: () => ApiSitesIdBillingRoute,
-  } as any)
-const ApiSitesIdBillingConfirmRoute =
-  ApiSitesIdBillingConfirmRouteImport.update({
-    id: '/confirm',
-    path: '/confirm',
-    getParentRoute: () => ApiSitesIdBillingRoute,
-  } as any)
-const ApiSitesIdBillingCheckoutRoute =
-  ApiSitesIdBillingCheckoutRouteImport.update({
-    id: '/checkout',
-    path: '/checkout',
-    getParentRoute: () => ApiSitesIdBillingRoute,
-  } as any)
-const ApiSitesIdAuthoritySnapshotsRoute =
-  ApiSitesIdAuthoritySnapshotsRouteImport.update({
-    id: '/authority/snapshots',
-    path: '/authority/snapshots',
-    getParentRoute: () => ApiSitesIdRoute,
-  } as any)
-const ApiSitesIdAuthorityPlacementsRoute =
-  ApiSitesIdAuthorityPlacementsRouteImport.update({
-    id: '/authority/placements',
-    path: '/authority/placements',
-    getParentRoute: () => ApiSitesIdRoute,
-  } as any)
-const ApiSitesIdAnalyticsTrafficRoute =
-  ApiSitesIdAnalyticsTrafficRouteImport.update({
-    id: '/analytics/traffic',
-    path: '/analytics/traffic',
-    getParentRoute: () => ApiSitesIdRoute,
-  } as any)
-const ApiSitesIdAnalyticsRevenueRoute =
-  ApiSitesIdAnalyticsRevenueRouteImport.update({
-    id: '/analytics/revenue',
-    path: '/analytics/revenue',
-    getParentRoute: () => ApiSitesIdRoute,
-  } as any)
-const ApiSitesIdAgentRuntimesRoute = ApiSitesIdAgentRuntimesRouteImport.update({
-  id: '/agent/runtimes',
-  path: '/agent/runtimes',
-  getParentRoute: () => ApiSitesIdRoute,
-} as any)
-const ApiSettingsIntegrationsGscStatusRoute =
-  ApiSettingsIntegrationsGscStatusRouteImport.update({
-    id: '/api/settings/integrations/gsc/status',
-    path: '/api/settings/integrations/gsc/status',
-    getParentRoute: () => rootRouteImport,
-  } as any)
-const ApiSettingsIntegrationsGscDisconnectRoute =
-  ApiSettingsIntegrationsGscDisconnectRouteImport.update({
-    id: '/api/settings/integrations/gsc/disconnect',
-    path: '/api/settings/integrations/gsc/disconnect',
-    getParentRoute: () => rootRouteImport,
-  } as any)
-const ApiSettingsIntegrationsGscCredentialsRoute =
-  ApiSettingsIntegrationsGscCredentialsRouteImport.update({
-    id: '/api/settings/integrations/gsc/credentials',
-    path: '/api/settings/integrations/gsc/credentials',
-    getParentRoute: () => rootRouteImport,
-  } as any)
-const ApiSettingsIntegrationsGscConnectRoute =
-  ApiSettingsIntegrationsGscConnectRouteImport.update({
-    id: '/api/settings/integrations/gsc/connect',
-    path: '/api/settings/integrations/gsc/connect',
-    getParentRoute: () => rootRouteImport,
-  } as any)
-const ApiSettingsIntegrationsBingCredentialsRoute =
-  ApiSettingsIntegrationsBingCredentialsRouteImport.update({
-    id: '/api/settings/integrations/bing/credentials',
-    path: '/api/settings/integrations/bing/credentials',
-    getParentRoute: () => rootRouteImport,
-  } as any)
-const ApiInboxTelegramWebhookBotUidRoute =
-  ApiInboxTelegramWebhookBotUidRouteImport.update({
-    id: '/api/inbox/telegram/webhook/$botUid',
-    path: '/api/inbox/telegram/webhook/$botUid',
-    getParentRoute: () => rootRouteImport,
-  } as any)
-const ApiGscConnectionsConnectionUidHealthRoute =
-  ApiGscConnectionsConnectionUidHealthRouteImport.update({
-    id: '/api/gsc/connections/$connectionUid/health',
-    path: '/api/gsc/connections/$connectionUid/health',
-    getParentRoute: () => rootRouteImport,
-  } as any)
-const ApiGscConnectionsConnectionUidDoctorRoute =
-  ApiGscConnectionsConnectionUidDoctorRouteImport.update({
-    id: '/api/gsc/connections/$connectionUid/doctor',
-    path: '/api/gsc/connections/$connectionUid/doctor',
-    getParentRoute: () => rootRouteImport,
-  } as any)
-const ApiGscConnectionsConnectionUidDisconnectRoute =
-  ApiGscConnectionsConnectionUidDisconnectRouteImport.update({
-    id: '/api/gsc/connections/$connectionUid/disconnect',
-    path: '/api/gsc/connections/$connectionUid/disconnect',
-    getParentRoute: () => rootRouteImport,
-  } as any)
-const ApiGithubConnectionsConnectionUidRepositoriesRoute =
-  ApiGithubConnectionsConnectionUidRepositoriesRouteImport.update({
-    id: '/api/github/connections/$connectionUid/repositories',
-    path: '/api/github/connections/$connectionUid/repositories',
-    getParentRoute: () => rootRouteImport,
-  } as any)
-const ApiEmailWebhooksResendConnectionUidRoute =
-  ApiEmailWebhooksResendConnectionUidRouteImport.update({
-    id: '/api/email/webhooks/resend/$connectionUid',
-    path: '/api/email/webhooks/resend/$connectionUid',
-    getParentRoute: () => rootRouteImport,
-  } as any)
-const ApiEmailWebhooksCloudflareConnectionUidRoute =
-  ApiEmailWebhooksCloudflareConnectionUidRouteImport.update({
-    id: '/api/email/webhooks/cloudflare/$connectionUid',
-    path: '/api/email/webhooks/cloudflare/$connectionUid',
-    getParentRoute: () => rootRouteImport,
-  } as any)
-const ApiEmailOauthProviderCallbackRoute =
-  ApiEmailOauthProviderCallbackRouteImport.update({
-    id: '/api/email/oauth/$provider/callback',
-    path: '/api/email/oauth/$provider/callback',
-    getParentRoute: () => rootRouteImport,
-  } as any)
-const ApiEmailConnectionsProviderConnectRoute =
-  ApiEmailConnectionsProviderConnectRouteImport.update({
-    id: '/api/email/connections/$provider/connect',
-    path: '/api/email/connections/$provider/connect',
-    getParentRoute: () => rootRouteImport,
-  } as any)
-const ApiEmailConnectionsProviderAdoptLegacyRoute =
-  ApiEmailConnectionsProviderAdoptLegacyRouteImport.update({
-    id: '/api/email/connections/$provider/adopt-legacy',
-    path: '/api/email/connections/$provider/adopt-legacy',
-    getParentRoute: () => rootRouteImport,
-  } as any)
-const ApiEmailConnectionsConnectionUidResourcesRoute =
-  ApiEmailConnectionsConnectionUidResourcesRouteImport.update({
-    id: '/api/email/connections/$connectionUid/resources',
-    path: '/api/email/connections/$connectionUid/resources',
-    getParentRoute: () => rootRouteImport,
-  } as any)
-const ApiEmailConnectionsConnectionUidHealthRoute =
-  ApiEmailConnectionsConnectionUidHealthRouteImport.update({
-    id: '/api/email/connections/$connectionUid/health',
-    path: '/api/email/connections/$connectionUid/health',
+const ApiBingConnectionsConnectionUidDisconnectRoute =
+  ApiBingConnectionsConnectionUidDisconnectRouteImport.update({
+    id: '/api/bing/connections/$connectionUid/disconnect',
+    path: '/api/bing/connections/$connectionUid/disconnect',
     getParentRoute: () => rootRouteImport,
   } as any)
 const ApiEmailConnectionsConnectionUidDisconnectRoute =
@@ -1860,150 +1331,592 @@ const ApiEmailConnectionsConnectionUidDisconnectRoute =
     path: '/api/email/connections/$connectionUid/disconnect',
     getParentRoute: () => rootRouteImport,
   } as any)
-const ApiBingConnectionsConnectionUidDisconnectRoute =
-  ApiBingConnectionsConnectionUidDisconnectRouteImport.update({
-    id: '/api/bing/connections/$connectionUid/disconnect',
-    path: '/api/bing/connections/$connectionUid/disconnect',
+const ApiEmailConnectionsConnectionUidHealthRoute =
+  ApiEmailConnectionsConnectionUidHealthRouteImport.update({
+    id: '/api/email/connections/$connectionUid/health',
+    path: '/api/email/connections/$connectionUid/health',
     getParentRoute: () => rootRouteImport,
   } as any)
-const ApiAgentJobsJobUidLogsRoute = ApiAgentJobsJobUidLogsRouteImport.update({
-  id: '/api/agent/jobs/$jobUid/logs',
-  path: '/api/agent/jobs/$jobUid/logs',
-  getParentRoute: () => rootRouteImport,
+const ApiEmailConnectionsConnectionUidResourcesRoute =
+  ApiEmailConnectionsConnectionUidResourcesRouteImport.update({
+    id: '/api/email/connections/$connectionUid/resources',
+    path: '/api/email/connections/$connectionUid/resources',
+    getParentRoute: () => rootRouteImport,
+  } as any)
+const ApiEmailConnectionsProviderAdoptLegacyRoute =
+  ApiEmailConnectionsProviderAdoptLegacyRouteImport.update({
+    id: '/api/email/connections/$provider/adopt-legacy',
+    path: '/api/email/connections/$provider/adopt-legacy',
+    getParentRoute: () => rootRouteImport,
+  } as any)
+const ApiEmailConnectionsProviderConnectRoute =
+  ApiEmailConnectionsProviderConnectRouteImport.update({
+    id: '/api/email/connections/$provider/connect',
+    path: '/api/email/connections/$provider/connect',
+    getParentRoute: () => rootRouteImport,
+  } as any)
+const ApiEmailOauthProviderCallbackRoute =
+  ApiEmailOauthProviderCallbackRouteImport.update({
+    id: '/api/email/oauth/$provider/callback',
+    path: '/api/email/oauth/$provider/callback',
+    getParentRoute: () => rootRouteImport,
+  } as any)
+const ApiEmailWebhooksCloudflareConnectionUidRoute =
+  ApiEmailWebhooksCloudflareConnectionUidRouteImport.update({
+    id: '/api/email/webhooks/cloudflare/$connectionUid',
+    path: '/api/email/webhooks/cloudflare/$connectionUid',
+    getParentRoute: () => rootRouteImport,
+  } as any)
+const ApiEmailWebhooksResendConnectionUidRoute =
+  ApiEmailWebhooksResendConnectionUidRouteImport.update({
+    id: '/api/email/webhooks/resend/$connectionUid',
+    path: '/api/email/webhooks/resend/$connectionUid',
+    getParentRoute: () => rootRouteImport,
+  } as any)
+const ApiGithubConnectionsConnectionUidRepositoriesRoute =
+  ApiGithubConnectionsConnectionUidRepositoriesRouteImport.update({
+    id: '/api/github/connections/$connectionUid/repositories',
+    path: '/api/github/connections/$connectionUid/repositories',
+    getParentRoute: () => rootRouteImport,
+  } as any)
+const ApiGscConnectionsConnectionUidDisconnectRoute =
+  ApiGscConnectionsConnectionUidDisconnectRouteImport.update({
+    id: '/api/gsc/connections/$connectionUid/disconnect',
+    path: '/api/gsc/connections/$connectionUid/disconnect',
+    getParentRoute: () => rootRouteImport,
+  } as any)
+const ApiGscConnectionsConnectionUidDoctorRoute =
+  ApiGscConnectionsConnectionUidDoctorRouteImport.update({
+    id: '/api/gsc/connections/$connectionUid/doctor',
+    path: '/api/gsc/connections/$connectionUid/doctor',
+    getParentRoute: () => rootRouteImport,
+  } as any)
+const ApiGscConnectionsConnectionUidHealthRoute =
+  ApiGscConnectionsConnectionUidHealthRouteImport.update({
+    id: '/api/gsc/connections/$connectionUid/health',
+    path: '/api/gsc/connections/$connectionUid/health',
+    getParentRoute: () => rootRouteImport,
+  } as any)
+const ApiInboxTelegramWebhookBotUidRoute =
+  ApiInboxTelegramWebhookBotUidRouteImport.update({
+    id: '/api/inbox/telegram/webhook/$botUid',
+    path: '/api/inbox/telegram/webhook/$botUid',
+    getParentRoute: () => rootRouteImport,
+  } as any)
+const ApiSettingsIntegrationsBingCredentialsRoute =
+  ApiSettingsIntegrationsBingCredentialsRouteImport.update({
+    id: '/api/settings/integrations/bing/credentials',
+    path: '/api/settings/integrations/bing/credentials',
+    getParentRoute: () => rootRouteImport,
+  } as any)
+const ApiSettingsIntegrationsGscConnectRoute =
+  ApiSettingsIntegrationsGscConnectRouteImport.update({
+    id: '/api/settings/integrations/gsc/connect',
+    path: '/api/settings/integrations/gsc/connect',
+    getParentRoute: () => rootRouteImport,
+  } as any)
+const ApiSettingsIntegrationsGscCredentialsRoute =
+  ApiSettingsIntegrationsGscCredentialsRouteImport.update({
+    id: '/api/settings/integrations/gsc/credentials',
+    path: '/api/settings/integrations/gsc/credentials',
+    getParentRoute: () => rootRouteImport,
+  } as any)
+const ApiSettingsIntegrationsGscDisconnectRoute =
+  ApiSettingsIntegrationsGscDisconnectRouteImport.update({
+    id: '/api/settings/integrations/gsc/disconnect',
+    path: '/api/settings/integrations/gsc/disconnect',
+    getParentRoute: () => rootRouteImport,
+  } as any)
+const ApiSettingsIntegrationsGscStatusRoute =
+  ApiSettingsIntegrationsGscStatusRouteImport.update({
+    id: '/api/settings/integrations/gsc/status',
+    path: '/api/settings/integrations/gsc/status',
+    getParentRoute: () => rootRouteImport,
+  } as any)
+const ApiSitesIdAgentRuntimesRoute = ApiSitesIdAgentRuntimesRouteImport.update({
+  id: '/agent/runtimes',
+  path: '/agent/runtimes',
+  getParentRoute: () => ApiSitesIdRoute,
 } as any)
-const ApiAgentJobsJobUidCompleteRoute =
-  ApiAgentJobsJobUidCompleteRouteImport.update({
-    id: '/api/agent/jobs/$jobUid/complete',
-    path: '/api/agent/jobs/$jobUid/complete',
+const ApiSitesIdAnalyticsRevenueRoute =
+  ApiSitesIdAnalyticsRevenueRouteImport.update({
+    id: '/analytics/revenue',
+    path: '/analytics/revenue',
+    getParentRoute: () => ApiSitesIdRoute,
+  } as any)
+const ApiSitesIdAnalyticsTrafficRoute =
+  ApiSitesIdAnalyticsTrafficRouteImport.update({
+    id: '/analytics/traffic',
+    path: '/analytics/traffic',
+    getParentRoute: () => ApiSitesIdRoute,
+  } as any)
+const ApiSitesIdAuthorityPlacementsRoute =
+  ApiSitesIdAuthorityPlacementsRouteImport.update({
+    id: '/authority/placements',
+    path: '/authority/placements',
+    getParentRoute: () => ApiSitesIdRoute,
+  } as any)
+const ApiSitesIdAuthoritySnapshotsRoute =
+  ApiSitesIdAuthoritySnapshotsRouteImport.update({
+    id: '/authority/snapshots',
+    path: '/authority/snapshots',
+    getParentRoute: () => ApiSitesIdRoute,
+  } as any)
+const ApiSitesIdBillingCheckoutRoute =
+  ApiSitesIdBillingCheckoutRouteImport.update({
+    id: '/checkout',
+    path: '/checkout',
+    getParentRoute: () => ApiSitesIdBillingRoute,
+  } as any)
+const ApiSitesIdBillingConfirmRoute =
+  ApiSitesIdBillingConfirmRouteImport.update({
+    id: '/confirm',
+    path: '/confirm',
+    getParentRoute: () => ApiSitesIdBillingRoute,
+  } as any)
+const ApiSitesIdBillingInvoicesRoute =
+  ApiSitesIdBillingInvoicesRouteImport.update({
+    id: '/invoices',
+    path: '/invoices',
+    getParentRoute: () => ApiSitesIdBillingRoute,
+  } as any)
+const ApiSitesIdBillingPortalRoute = ApiSitesIdBillingPortalRouteImport.update({
+  id: '/portal',
+  path: '/portal',
+  getParentRoute: () => ApiSitesIdBillingRoute,
+} as any)
+const ApiSitesIdBingDataRoute = ApiSitesIdBingDataRouteImport.update({
+  id: '/bing/data',
+  path: '/bing/data',
+  getParentRoute: () => ApiSitesIdRoute,
+} as any)
+const ApiSitesIdBingDoctorRoute = ApiSitesIdBingDoctorRouteImport.update({
+  id: '/bing/doctor',
+  path: '/bing/doctor',
+  getParentRoute: () => ApiSitesIdRoute,
+} as any)
+const ApiSitesIdBingLinkRoute = ApiSitesIdBingLinkRouteImport.update({
+  id: '/bing/link',
+  path: '/bing/link',
+  getParentRoute: () => ApiSitesIdRoute,
+} as any)
+const ApiSitesIdBingPropertiesRoute =
+  ApiSitesIdBingPropertiesRouteImport.update({
+    id: '/bing/properties',
+    path: '/bing/properties',
+    getParentRoute: () => ApiSitesIdRoute,
+  } as any)
+const ApiSitesIdBingQuotaRoute = ApiSitesIdBingQuotaRouteImport.update({
+  id: '/bing/quota',
+  path: '/bing/quota',
+  getParentRoute: () => ApiSitesIdRoute,
+} as any)
+const ApiSitesIdBingSubmitRoute = ApiSitesIdBingSubmitRouteImport.update({
+  id: '/bing/submit',
+  path: '/bing/submit',
+  getParentRoute: () => ApiSitesIdRoute,
+} as any)
+const ApiSitesIdCampaignsIndexRoute =
+  ApiSitesIdCampaignsIndexRouteImport.update({
+    id: '/campaigns/',
+    path: '/campaigns/',
+    getParentRoute: () => ApiSitesIdRoute,
+  } as any)
+const ApiSitesIdCampaignsCampaignIdRoute =
+  ApiSitesIdCampaignsCampaignIdRouteImport.update({
+    id: '/campaigns/$campaignId',
+    path: '/campaigns/$campaignId',
+    getParentRoute: () => ApiSitesIdRoute,
+  } as any)
+const ApiSitesIdCampaignsUnknownRoute =
+  ApiSitesIdCampaignsUnknownRouteImport.update({
+    id: '/campaigns/unknown',
+    path: '/campaigns/unknown',
+    getParentRoute: () => ApiSitesIdRoute,
+  } as any)
+const ApiSitesIdContextIndexRoute = ApiSitesIdContextIndexRouteImport.update({
+  id: '/context/',
+  path: '/context/',
+  getParentRoute: () => ApiSitesIdRoute,
+} as any)
+const ApiSitesIdCustomersIndexRoute =
+  ApiSitesIdCustomersIndexRouteImport.update({
+    id: '/customers/',
+    path: '/customers/',
+    getParentRoute: () => ApiSitesIdRoute,
+  } as any)
+const ApiSitesIdEventsIndexRoute = ApiSitesIdEventsIndexRouteImport.update({
+  id: '/events/',
+  path: '/events/',
+  getParentRoute: () => ApiSitesIdRoute,
+} as any)
+const ApiSitesIdEventsNamesRoute = ApiSitesIdEventsNamesRouteImport.update({
+  id: '/events/names',
+  path: '/events/names',
+  getParentRoute: () => ApiSitesIdRoute,
+} as any)
+const ApiSitesIdEvidenceOverviewRoute =
+  ApiSitesIdEvidenceOverviewRouteImport.update({
+    id: '/evidence/overview',
+    path: '/evidence/overview',
+    getParentRoute: () => ApiSitesIdRoute,
+  } as any)
+const ApiSitesIdFactsIndexRoute = ApiSitesIdFactsIndexRouteImport.update({
+  id: '/facts/',
+  path: '/facts/',
+  getParentRoute: () => ApiSitesIdRoute,
+} as any)
+const ApiSitesIdFactsPushRoute = ApiSitesIdFactsPushRouteImport.update({
+  id: '/facts/push',
+  path: '/facts/push',
+  getParentRoute: () => ApiSitesIdRoute,
+} as any)
+const ApiSitesIdFunnelsIndexRoute = ApiSitesIdFunnelsIndexRouteImport.update({
+  id: '/funnels/',
+  path: '/funnels/',
+  getParentRoute: () => ApiSitesIdRoute,
+} as any)
+const ApiSitesIdFunnelsFunnelIdRoute =
+  ApiSitesIdFunnelsFunnelIdRouteImport.update({
+    id: '/funnels/$funnelId',
+    path: '/funnels/$funnelId',
+    getParentRoute: () => ApiSitesIdRoute,
+  } as any)
+const ApiSitesIdFunnelsSuggestRoute =
+  ApiSitesIdFunnelsSuggestRouteImport.update({
+    id: '/funnels/suggest',
+    path: '/funnels/suggest',
+    getParentRoute: () => ApiSitesIdRoute,
+  } as any)
+const ApiSitesIdGeoCrawlerIngestRoute =
+  ApiSitesIdGeoCrawlerIngestRouteImport.update({
+    id: '/geo/crawler-ingest',
+    path: '/geo/crawler-ingest',
+    getParentRoute: () => ApiSitesIdRoute,
+  } as any)
+const ApiSitesIdGeoCrawlersRoute = ApiSitesIdGeoCrawlersRouteImport.update({
+  id: '/geo/crawlers',
+  path: '/geo/crawlers',
+  getParentRoute: () => ApiSitesIdRoute,
+} as any)
+const ApiSitesIdGeoOverviewRoute = ApiSitesIdGeoOverviewRouteImport.update({
+  id: '/geo/overview',
+  path: '/geo/overview',
+  getParentRoute: () => ApiSitesIdRoute,
+} as any)
+const ApiSitesIdGeoReferralsRoute = ApiSitesIdGeoReferralsRouteImport.update({
+  id: '/geo/referrals',
+  path: '/geo/referrals',
+  getParentRoute: () => ApiSitesIdRoute,
+} as any)
+const ApiSitesIdGithubConfirmSetupRoute =
+  ApiSitesIdGithubConfirmSetupRouteImport.update({
+    id: '/confirm-setup',
+    path: '/confirm-setup',
+    getParentRoute: () => ApiSitesIdGithubRoute,
+  } as any)
+const ApiSitesIdGithubSetupSuggestionRoute =
+  ApiSitesIdGithubSetupSuggestionRouteImport.update({
+    id: '/setup-suggestion',
+    path: '/setup-suggestion',
+    getParentRoute: () => ApiSitesIdGithubRoute,
+  } as any)
+const ApiSitesIdGrowthIdentityRoute =
+  ApiSitesIdGrowthIdentityRouteImport.update({
+    id: '/growth/identity',
+    path: '/growth/identity',
+    getParentRoute: () => ApiSitesIdRoute,
+  } as any)
+const ApiSitesIdGscIndexRoute = ApiSitesIdGscIndexRouteImport.update({
+  id: '/gsc/',
+  path: '/gsc/',
+  getParentRoute: () => ApiSitesIdRoute,
+} as any)
+const ApiSitesIdGscAnomaliesRoute = ApiSitesIdGscAnomaliesRouteImport.update({
+  id: '/gsc/anomalies',
+  path: '/gsc/anomalies',
+  getParentRoute: () => ApiSitesIdRoute,
+} as any)
+const ApiSitesIdGscConnectRoute = ApiSitesIdGscConnectRouteImport.update({
+  id: '/gsc/connect',
+  path: '/gsc/connect',
+  getParentRoute: () => ApiSitesIdRoute,
+} as any)
+const ApiSitesIdGscDataRoute = ApiSitesIdGscDataRouteImport.update({
+  id: '/gsc/data',
+  path: '/gsc/data',
+  getParentRoute: () => ApiSitesIdRoute,
+} as any)
+const ApiSitesIdGscDisconnectRoute = ApiSitesIdGscDisconnectRouteImport.update({
+  id: '/gsc/disconnect',
+  path: '/gsc/disconnect',
+  getParentRoute: () => ApiSitesIdRoute,
+} as any)
+const ApiSitesIdGscDoctorRoute = ApiSitesIdGscDoctorRouteImport.update({
+  id: '/gsc/doctor',
+  path: '/gsc/doctor',
+  getParentRoute: () => ApiSitesIdRoute,
+} as any)
+const ApiSitesIdGscIndexHealthRoute =
+  ApiSitesIdGscIndexHealthRouteImport.update({
+    id: '/gsc/index-health',
+    path: '/gsc/index-health',
+    getParentRoute: () => ApiSitesIdRoute,
+  } as any)
+const ApiSitesIdGscKeywordRoute = ApiSitesIdGscKeywordRouteImport.update({
+  id: '/gsc/keyword',
+  path: '/gsc/keyword',
+  getParentRoute: () => ApiSitesIdRoute,
+} as any)
+const ApiSitesIdGscLinkRoute = ApiSitesIdGscLinkRouteImport.update({
+  id: '/gsc/link',
+  path: '/gsc/link',
+  getParentRoute: () => ApiSitesIdRoute,
+} as any)
+const ApiSitesIdGscPageQueriesRoute =
+  ApiSitesIdGscPageQueriesRouteImport.update({
+    id: '/gsc/page-queries',
+    path: '/gsc/page-queries',
+    getParentRoute: () => ApiSitesIdRoute,
+  } as any)
+const ApiSitesIdGscPropertiesRoute = ApiSitesIdGscPropertiesRouteImport.update({
+  id: '/gsc/properties',
+  path: '/gsc/properties',
+  getParentRoute: () => ApiSitesIdRoute,
+} as any)
+const ApiSitesIdGscSitemapsRoute = ApiSitesIdGscSitemapsRouteImport.update({
+  id: '/gsc/sitemaps',
+  path: '/gsc/sitemaps',
+  getParentRoute: () => ApiSitesIdRoute,
+} as any)
+const ApiSitesIdGscSyncRoute = ApiSitesIdGscSyncRouteImport.update({
+  id: '/gsc/sync',
+  path: '/gsc/sync',
+  getParentRoute: () => ApiSitesIdRoute,
+} as any)
+const ApiSitesIdInboxBlocklistRoute =
+  ApiSitesIdInboxBlocklistRouteImport.update({
+    id: '/inbox/blocklist',
+    path: '/inbox/blocklist',
+    getParentRoute: () => ApiSitesIdRoute,
+  } as any)
+const ApiSitesIdInboxDecisionPolicyRoute =
+  ApiSitesIdInboxDecisionPolicyRouteImport.update({
+    id: '/inbox/decision-policy',
+    path: '/inbox/decision-policy',
+    getParentRoute: () => ApiSitesIdRoute,
+  } as any)
+const ApiSitesIdInboxEventsRoute = ApiSitesIdInboxEventsRouteImport.update({
+  id: '/inbox/events',
+  path: '/inbox/events',
+  getParentRoute: () => ApiSitesIdRoute,
+} as any)
+const ApiSitesIdInboxSendRoute = ApiSitesIdInboxSendRouteImport.update({
+  id: '/inbox/send',
+  path: '/inbox/send',
+  getParentRoute: () => ApiSitesIdRoute,
+} as any)
+const ApiSitesIdInboxUnreadCountRoute =
+  ApiSitesIdInboxUnreadCountRouteImport.update({
+    id: '/inbox/unread-count',
+    path: '/inbox/unread-count',
+    getParentRoute: () => ApiSitesIdRoute,
+  } as any)
+const ApiSitesIdIndexnowCredentialsRoute =
+  ApiSitesIdIndexnowCredentialsRouteImport.update({
+    id: '/indexnow/credentials',
+    path: '/indexnow/credentials',
+    getParentRoute: () => ApiSitesIdRoute,
+  } as any)
+const ApiSitesIdIndexnowDoctorRoute =
+  ApiSitesIdIndexnowDoctorRouteImport.update({
+    id: '/indexnow/doctor',
+    path: '/indexnow/doctor',
+    getParentRoute: () => ApiSitesIdRoute,
+  } as any)
+const ApiSitesIdIndexnowSubmitRoute =
+  ApiSitesIdIndexnowSubmitRouteImport.update({
+    id: '/indexnow/submit',
+    path: '/indexnow/submit',
+    getParentRoute: () => ApiSitesIdRoute,
+  } as any)
+const ApiSitesIdLearnedRulesRuleUidRoute =
+  ApiSitesIdLearnedRulesRuleUidRouteImport.update({
+    id: '/$ruleUid',
+    path: '/$ruleUid',
+    getParentRoute: () => ApiSitesIdLearnedRulesRoute,
+  } as any)
+const ApiSitesIdPaymentsIngestRoute =
+  ApiSitesIdPaymentsIngestRouteImport.update({
+    id: '/payments/ingest',
+    path: '/payments/ingest',
+    getParentRoute: () => ApiSitesIdRoute,
+  } as any)
+const ApiSitesIdProfileIndexRoute = ApiSitesIdProfileIndexRouteImport.update({
+  id: '/profile/',
+  path: '/profile/',
+  getParentRoute: () => ApiSitesIdRoute,
+} as any)
+const ApiSitesIdSourceMappingArchiveRoute =
+  ApiSitesIdSourceMappingArchiveRouteImport.update({
+    id: '/archive',
+    path: '/archive',
+    getParentRoute: () => ApiSitesIdSourceMappingRoute,
+  } as any)
+const ApiSitesIdSourceMappingReleaseContractRoute =
+  ApiSitesIdSourceMappingReleaseContractRouteImport.update({
+    id: '/release-contract',
+    path: '/release-contract',
+    getParentRoute: () => ApiSitesIdSourceMappingRoute,
+  } as any)
+const ApiSitesIdSubmissionsIndexRoute =
+  ApiSitesIdSubmissionsIndexRouteImport.update({
+    id: '/submissions/',
+    path: '/submissions/',
+    getParentRoute: () => ApiSitesIdRoute,
+  } as any)
+const ApiSitesIdSubmissionsSubmissionIdRoute =
+  ApiSitesIdSubmissionsSubmissionIdRouteImport.update({
+    id: '/submissions/$submissionId',
+    path: '/submissions/$submissionId',
+    getParentRoute: () => ApiSitesIdRoute,
+  } as any)
+const ApiSitesIdTelegramLinkTokenRoute =
+  ApiSitesIdTelegramLinkTokenRouteImport.update({
+    id: '/telegram/link-token',
+    path: '/telegram/link-token',
+    getParentRoute: () => ApiSitesIdRoute,
+  } as any)
+const ApiSitesIdWidgetIndexRoute = ApiSitesIdWidgetIndexRouteImport.update({
+  id: '/widget/',
+  path: '/widget/',
+  getParentRoute: () => ApiSitesIdRoute,
+} as any)
+const ApiSitesIdWidgetRotateSecretRoute =
+  ApiSitesIdWidgetRotateSecretRouteImport.update({
+    id: '/widget/rotate-secret',
+    path: '/widget/rotate-secret',
+    getParentRoute: () => ApiSitesIdRoute,
+  } as any)
+const ApiSitesIdYandexDataRoute = ApiSitesIdYandexDataRouteImport.update({
+  id: '/yandex/data',
+  path: '/yandex/data',
+  getParentRoute: () => ApiSitesIdRoute,
+} as any)
+const ApiSitesIdYandexDoctorRoute = ApiSitesIdYandexDoctorRouteImport.update({
+  id: '/yandex/doctor',
+  path: '/yandex/doctor',
+  getParentRoute: () => ApiSitesIdRoute,
+} as any)
+const ApiSitesIdYandexLinkRoute = ApiSitesIdYandexLinkRouteImport.update({
+  id: '/yandex/link',
+  path: '/yandex/link',
+  getParentRoute: () => ApiSitesIdRoute,
+} as any)
+const ApiSitesIdYandexPropertiesRoute =
+  ApiSitesIdYandexPropertiesRouteImport.update({
+    id: '/yandex/properties',
+    path: '/yandex/properties',
+    getParentRoute: () => ApiSitesIdRoute,
+  } as any)
+const ApiSitesIdYandexQuotaRoute = ApiSitesIdYandexQuotaRouteImport.update({
+  id: '/yandex/quota',
+  path: '/yandex/quota',
+  getParentRoute: () => ApiSitesIdRoute,
+} as any)
+const ApiSitesIdYandexRecrawlRoute = ApiSitesIdYandexRecrawlRouteImport.update({
+  id: '/yandex/recrawl',
+  path: '/yandex/recrawl',
+  getParentRoute: () => ApiSitesIdRoute,
+} as any)
+const ApiWidgetThreadsThreadIdIndexRoute =
+  ApiWidgetThreadsThreadIdIndexRouteImport.update({
+    id: '/api/widget/threads/$threadId/',
+    path: '/api/widget/threads/$threadId/',
     getParentRoute: () => rootRouteImport,
   } as any)
-const AppWWorkspaceSlugSitesIdRoute =
-  AppWWorkspaceSlugSitesIdRouteImport.update({
-    id: '/$id',
-    path: '/$id',
-    getParentRoute: () => AppWWorkspaceSlugSitesRoute,
+const ApiWidgetThreadsThreadIdMessagesRoute =
+  ApiWidgetThreadsThreadIdMessagesRouteImport.update({
+    id: '/api/widget/threads/$threadId/messages',
+    path: '/api/widget/threads/$threadId/messages',
+    getParentRoute: () => rootRouteImport,
   } as any)
-const AppWWorkspaceSlugSettingsSectionRoute =
-  AppWWorkspaceSlugSettingsSectionRouteImport.update({
-    id: '/$section',
-    path: '/$section',
+const ApiWorkspaceAgentRuntimesRuntimeIdPolicyRoute =
+  ApiWorkspaceAgentRuntimesRuntimeIdPolicyRouteImport.update({
+    id: '/api/workspace/agent-runtimes/$runtimeId/policy',
+    path: '/api/workspace/agent-runtimes/$runtimeId/policy',
+    getParentRoute: () => rootRouteImport,
+  } as any)
+const ApiWorkspaceIssuesIssueIdIndexRoute =
+  ApiWorkspaceIssuesIssueIdIndexRouteImport.update({
+    id: '/api/workspace/issues/$issueId/',
+    path: '/api/workspace/issues/$issueId/',
+    getParentRoute: () => rootRouteImport,
+  } as any)
+const ApiWorkspaceIssuesIssueIdClaimRoute =
+  ApiWorkspaceIssuesIssueIdClaimRouteImport.update({
+    id: '/api/workspace/issues/$issueId/claim',
+    path: '/api/workspace/issues/$issueId/claim',
+    getParentRoute: () => rootRouteImport,
+  } as any)
+const ApiWorkspaceIssuesIssueIdDismissRoute =
+  ApiWorkspaceIssuesIssueIdDismissRouteImport.update({
+    id: '/api/workspace/issues/$issueId/dismiss',
+    path: '/api/workspace/issues/$issueId/dismiss',
+    getParentRoute: () => rootRouteImport,
+  } as any)
+const ApiWorkspaceIssuesIssueIdDispatchRoute =
+  ApiWorkspaceIssuesIssueIdDispatchRouteImport.update({
+    id: '/api/workspace/issues/$issueId/dispatch',
+    path: '/api/workspace/issues/$issueId/dispatch',
+    getParentRoute: () => rootRouteImport,
+  } as any)
+const ApiWorkspaceIssuesIssueIdSubmitRoute =
+  ApiWorkspaceIssuesIssueIdSubmitRouteImport.update({
+    id: '/api/workspace/issues/$issueId/submit',
+    path: '/api/workspace/issues/$issueId/submit',
+    getParentRoute: () => rootRouteImport,
+  } as any)
+const ApiWorkspaceIssuesIssueIdVerifyRoute =
+  ApiWorkspaceIssuesIssueIdVerifyRouteImport.update({
+    id: '/api/workspace/issues/$issueId/verify',
+    path: '/api/workspace/issues/$issueId/verify',
+    getParentRoute: () => rootRouteImport,
+  } as any)
+const ApiYandexConnectionsConnectionUidDisconnectRoute =
+  ApiYandexConnectionsConnectionUidDisconnectRouteImport.update({
+    id: '/api/yandex/connections/$connectionUid/disconnect',
+    path: '/api/yandex/connections/$connectionUid/disconnect',
+    getParentRoute: () => rootRouteImport,
+  } as any)
+const AppWWorkspaceSlugSettingsIntegrationsProviderRoute =
+  AppWWorkspaceSlugSettingsIntegrationsProviderRouteImport.update({
+    id: '/integrations/$provider',
+    path: '/integrations/$provider',
     getParentRoute: () => AppWWorkspaceSlugSettingsRoute,
   } as any)
-const ApiSitesIdToolsAuthorityIndexRoute =
-  ApiSitesIdToolsAuthorityIndexRouteImport.update({
-    id: '/tools/authority/',
-    path: '/tools/authority/',
-    getParentRoute: () => ApiSitesIdRoute,
+const AppWWorkspaceSlugSitesIdViewRoute =
+  AppWWorkspaceSlugSitesIdViewRouteImport.update({
+    id: '/$view',
+    path: '/$view',
+    getParentRoute: () => AppWWorkspaceSlugSitesIdRoute,
   } as any)
-const ApiSitesIdTelegramBotsIndexRoute =
-  ApiSitesIdTelegramBotsIndexRouteImport.update({
-    id: '/telegram/bots/',
-    path: '/telegram/bots/',
-    getParentRoute: () => ApiSitesIdRoute,
+const ApiAgentJobsJobUidAttachmentsAttachmentIdRoute =
+  ApiAgentJobsJobUidAttachmentsAttachmentIdRouteImport.update({
+    id: '/api/agent/jobs/$jobUid/attachments/$attachmentId',
+    path: '/api/agent/jobs/$jobUid/attachments/$attachmentId',
+    getParentRoute: () => rootRouteImport,
   } as any)
-const ApiSitesIdInboxThreadsIndexRoute =
-  ApiSitesIdInboxThreadsIndexRouteImport.update({
-    id: '/inbox/threads/',
-    path: '/inbox/threads/',
-    getParentRoute: () => ApiSitesIdRoute,
-  } as any)
-const ApiSitesIdGeoPromptsIndexRoute =
-  ApiSitesIdGeoPromptsIndexRouteImport.update({
-    id: '/geo/prompts/',
-    path: '/geo/prompts/',
-    getParentRoute: () => ApiSitesIdRoute,
-  } as any)
-const ApiSitesIdGeoCitationGapsIndexRoute =
-  ApiSitesIdGeoCitationGapsIndexRouteImport.update({
-    id: '/geo/citation-gaps/',
-    path: '/geo/citation-gaps/',
-    getParentRoute: () => ApiSitesIdRoute,
-  } as any)
-const ApiSitesIdEmailChannelsIndexRoute =
-  ApiSitesIdEmailChannelsIndexRouteImport.update({
-    id: '/email/channels/',
-    path: '/email/channels/',
-    getParentRoute: () => ApiSitesIdRoute,
-  } as any)
-const ApiSitesIdDiscordBotsIndexRoute =
-  ApiSitesIdDiscordBotsIndexRouteImport.update({
-    id: '/discord/bots/',
-    path: '/discord/bots/',
-    getParentRoute: () => ApiSitesIdRoute,
+const ApiSitesIdAgentRuntimesBindRoute =
+  ApiSitesIdAgentRuntimesBindRouteImport.update({
+    id: '/bind',
+    path: '/bind',
+    getParentRoute: () => ApiSitesIdAgentRuntimesRoute,
   } as any)
 const ApiSitesIdContextNodesIndexRoute =
   ApiSitesIdContextNodesIndexRouteImport.update({
     id: '/context/nodes/',
     path: '/context/nodes/',
-    getParentRoute: () => ApiSitesIdRoute,
-  } as any)
-const ApiSitesIdToolsSeoSerpRoute = ApiSitesIdToolsSeoSerpRouteImport.update({
-  id: '/tools/seo/serp',
-  path: '/tools/seo/serp',
-  getParentRoute: () => ApiSitesIdRoute,
-} as any)
-const ApiSitesIdToolsSeoKeywordsRoute =
-  ApiSitesIdToolsSeoKeywordsRouteImport.update({
-    id: '/tools/seo/keywords',
-    path: '/tools/seo/keywords',
-    getParentRoute: () => ApiSitesIdRoute,
-  } as any)
-const ApiSitesIdToolsAuthorityRefreshRoute =
-  ApiSitesIdToolsAuthorityRefreshRouteImport.update({
-    id: '/tools/authority/refresh',
-    path: '/tools/authority/refresh',
-    getParentRoute: () => ApiSitesIdRoute,
-  } as any)
-const ApiSitesIdTelegramModerationActionsRoute =
-  ApiSitesIdTelegramModerationActionsRouteImport.update({
-    id: '/telegram/moderation/actions',
-    path: '/telegram/moderation/actions',
-    getParentRoute: () => ApiSitesIdRoute,
-  } as any)
-const ApiSitesIdIntegrationsProviderDoctorRoute =
-  ApiSitesIdIntegrationsProviderDoctorRouteImport.update({
-    id: '/integrations/$provider/doctor',
-    path: '/integrations/$provider/doctor',
-    getParentRoute: () => ApiSitesIdRoute,
-  } as any)
-const ApiSitesIdInboxThreadsMarkAllReadRoute =
-  ApiSitesIdInboxThreadsMarkAllReadRouteImport.update({
-    id: '/inbox/threads/mark-all-read',
-    path: '/inbox/threads/mark-all-read',
-    getParentRoute: () => ApiSitesIdRoute,
-  } as any)
-const ApiSitesIdInboxDeliveriesDeliveryUidRoute =
-  ApiSitesIdInboxDeliveriesDeliveryUidRouteImport.update({
-    id: '/inbox/deliveries/$deliveryUid',
-    path: '/inbox/deliveries/$deliveryUid',
-    getParentRoute: () => ApiSitesIdRoute,
-  } as any)
-const ApiSitesIdGeoRunsImportRoute = ApiSitesIdGeoRunsImportRouteImport.update({
-  id: '/geo/runs/import',
-  path: '/geo/runs/import',
-  getParentRoute: () => ApiSitesIdRoute,
-} as any)
-const ApiSitesIdGeoPromptsRunRoute = ApiSitesIdGeoPromptsRunRouteImport.update({
-  id: '/geo/prompts/run',
-  path: '/geo/prompts/run',
-  getParentRoute: () => ApiSitesIdRoute,
-} as any)
-const ApiSitesIdGeoPromptsPromptIdRoute =
-  ApiSitesIdGeoPromptsPromptIdRouteImport.update({
-    id: '/geo/prompts/$promptId',
-    path: '/geo/prompts/$promptId',
-    getParentRoute: () => ApiSitesIdRoute,
-  } as any)
-const ApiSitesIdFactsPoliciesSlugRoute =
-  ApiSitesIdFactsPoliciesSlugRouteImport.update({
-    id: '/facts/policies/$slug',
-    path: '/facts/policies/$slug',
-    getParentRoute: () => ApiSitesIdRoute,
-  } as any)
-const ApiSitesIdDiscordModerationActionsRoute =
-  ApiSitesIdDiscordModerationActionsRouteImport.update({
-    id: '/discord/moderation/actions',
-    path: '/discord/moderation/actions',
     getParentRoute: () => ApiSitesIdRoute,
   } as any)
 const ApiSitesIdContextNodesNodeIdRoute =
@@ -2012,208 +1925,133 @@ const ApiSitesIdContextNodesNodeIdRoute =
     path: '/context/nodes/$nodeId',
     getParentRoute: () => ApiSitesIdRoute,
   } as any)
-const ApiSitesIdAgentRuntimesBindRoute =
-  ApiSitesIdAgentRuntimesBindRouteImport.update({
-    id: '/bind',
-    path: '/bind',
-    getParentRoute: () => ApiSitesIdAgentRuntimesRoute,
-  } as any)
-const ApiAgentJobsJobUidAttachmentsAttachmentIdRoute =
-  ApiAgentJobsJobUidAttachmentsAttachmentIdRouteImport.update({
-    id: '/api/agent/jobs/$jobUid/attachments/$attachmentId',
-    path: '/api/agent/jobs/$jobUid/attachments/$attachmentId',
-    getParentRoute: () => rootRouteImport,
-  } as any)
-const AppWWorkspaceSlugSitesIdViewRoute =
-  AppWWorkspaceSlugSitesIdViewRouteImport.update({
-    id: '/$view',
-    path: '/$view',
-    getParentRoute: () => AppWWorkspaceSlugSitesIdRoute,
-  } as any)
-const AppWWorkspaceSlugSettingsIntegrationsProviderRoute =
-  AppWWorkspaceSlugSettingsIntegrationsProviderRouteImport.update({
-    id: '/integrations/$provider',
-    path: '/integrations/$provider',
-    getParentRoute: () => AppWWorkspaceSlugSettingsRoute,
-  } as any)
-const ApiSitesIdTelegramBotsBotIdIndexRoute =
-  ApiSitesIdTelegramBotsBotIdIndexRouteImport.update({
-    id: '/telegram/bots/$botId/',
-    path: '/telegram/bots/$botId/',
+const ApiSitesIdDiscordBotsIndexRoute =
+  ApiSitesIdDiscordBotsIndexRouteImport.update({
+    id: '/discord/bots/',
+    path: '/discord/bots/',
     getParentRoute: () => ApiSitesIdRoute,
   } as any)
-const ApiSitesIdInboxThreadsThreadIdIndexRoute =
-  ApiSitesIdInboxThreadsThreadIdIndexRouteImport.update({
-    id: '/inbox/threads/$threadId/',
-    path: '/inbox/threads/$threadId/',
+const ApiSitesIdDiscordModerationActionsRoute =
+  ApiSitesIdDiscordModerationActionsRouteImport.update({
+    id: '/discord/moderation/actions',
+    path: '/discord/moderation/actions',
     getParentRoute: () => ApiSitesIdRoute,
   } as any)
-const ApiSitesIdGeoCitationGapsGapIdIndexRoute =
-  ApiSitesIdGeoCitationGapsGapIdIndexRouteImport.update({
-    id: '/geo/citation-gaps/$gapId/',
-    path: '/geo/citation-gaps/$gapId/',
+const ApiSitesIdEmailChannelsIndexRoute =
+  ApiSitesIdEmailChannelsIndexRouteImport.update({
+    id: '/email/channels/',
+    path: '/email/channels/',
     getParentRoute: () => ApiSitesIdRoute,
   } as any)
-const ApiSitesIdEmailChannelsDirectionIndexRoute =
-  ApiSitesIdEmailChannelsDirectionIndexRouteImport.update({
-    id: '/email/channels/$direction/',
-    path: '/email/channels/$direction/',
+const ApiSitesIdFactsPoliciesSlugRoute =
+  ApiSitesIdFactsPoliciesSlugRouteImport.update({
+    id: '/facts/policies/$slug',
+    path: '/facts/policies/$slug',
     getParentRoute: () => ApiSitesIdRoute,
   } as any)
-const ApiSitesIdDiscordBotsBotIdIndexRoute =
-  ApiSitesIdDiscordBotsBotIdIndexRouteImport.update({
-    id: '/discord/bots/$botId/',
-    path: '/discord/bots/$botId/',
+const ApiSitesIdGeoCitationGapsIndexRoute =
+  ApiSitesIdGeoCitationGapsIndexRouteImport.update({
+    id: '/geo/citation-gaps/',
+    path: '/geo/citation-gaps/',
     getParentRoute: () => ApiSitesIdRoute,
   } as any)
+const ApiSitesIdGeoPromptsIndexRoute =
+  ApiSitesIdGeoPromptsIndexRouteImport.update({
+    id: '/geo/prompts/',
+    path: '/geo/prompts/',
+    getParentRoute: () => ApiSitesIdRoute,
+  } as any)
+const ApiSitesIdGeoPromptsPromptIdRoute =
+  ApiSitesIdGeoPromptsPromptIdRouteImport.update({
+    id: '/geo/prompts/$promptId',
+    path: '/geo/prompts/$promptId',
+    getParentRoute: () => ApiSitesIdRoute,
+  } as any)
+const ApiSitesIdGeoPromptsRunRoute = ApiSitesIdGeoPromptsRunRouteImport.update({
+  id: '/geo/prompts/run',
+  path: '/geo/prompts/run',
+  getParentRoute: () => ApiSitesIdRoute,
+} as any)
+const ApiSitesIdGeoRunsImportRoute = ApiSitesIdGeoRunsImportRouteImport.update({
+  id: '/geo/runs/import',
+  path: '/geo/runs/import',
+  getParentRoute: () => ApiSitesIdRoute,
+} as any)
+const ApiSitesIdInboxDeliveriesDeliveryUidRoute =
+  ApiSitesIdInboxDeliveriesDeliveryUidRouteImport.update({
+    id: '/inbox/deliveries/$deliveryUid',
+    path: '/inbox/deliveries/$deliveryUid',
+    getParentRoute: () => ApiSitesIdRoute,
+  } as any)
+const ApiSitesIdInboxThreadsIndexRoute =
+  ApiSitesIdInboxThreadsIndexRouteImport.update({
+    id: '/inbox/threads/',
+    path: '/inbox/threads/',
+    getParentRoute: () => ApiSitesIdRoute,
+  } as any)
+const ApiSitesIdInboxThreadsMarkAllReadRoute =
+  ApiSitesIdInboxThreadsMarkAllReadRouteImport.update({
+    id: '/inbox/threads/mark-all-read',
+    path: '/inbox/threads/mark-all-read',
+    getParentRoute: () => ApiSitesIdRoute,
+  } as any)
+const ApiSitesIdIntegrationsProviderDoctorRoute =
+  ApiSitesIdIntegrationsProviderDoctorRouteImport.update({
+    id: '/integrations/$provider/doctor',
+    path: '/integrations/$provider/doctor',
+    getParentRoute: () => ApiSitesIdRoute,
+  } as any)
+const ApiSitesIdTelegramBotsIndexRoute =
+  ApiSitesIdTelegramBotsIndexRouteImport.update({
+    id: '/telegram/bots/',
+    path: '/telegram/bots/',
+    getParentRoute: () => ApiSitesIdRoute,
+  } as any)
+const ApiSitesIdTelegramModerationActionsRoute =
+  ApiSitesIdTelegramModerationActionsRouteImport.update({
+    id: '/telegram/moderation/actions',
+    path: '/telegram/moderation/actions',
+    getParentRoute: () => ApiSitesIdRoute,
+  } as any)
+const ApiSitesIdToolsAuthorityIndexRoute =
+  ApiSitesIdToolsAuthorityIndexRouteImport.update({
+    id: '/tools/authority/',
+    path: '/tools/authority/',
+    getParentRoute: () => ApiSitesIdRoute,
+  } as any)
+const ApiSitesIdToolsAuthorityRefreshRoute =
+  ApiSitesIdToolsAuthorityRefreshRouteImport.update({
+    id: '/tools/authority/refresh',
+    path: '/tools/authority/refresh',
+    getParentRoute: () => ApiSitesIdRoute,
+  } as any)
+const ApiSitesIdToolsSeoKeywordsRoute =
+  ApiSitesIdToolsSeoKeywordsRouteImport.update({
+    id: '/tools/seo/keywords',
+    path: '/tools/seo/keywords',
+    getParentRoute: () => ApiSitesIdRoute,
+  } as any)
+const ApiSitesIdToolsSeoSerpRoute = ApiSitesIdToolsSeoSerpRouteImport.update({
+  id: '/tools/seo/serp',
+  path: '/tools/seo/serp',
+  getParentRoute: () => ApiSitesIdRoute,
+} as any)
 const AppWWorkspaceSlugSitesIdIntegrationsIndexRoute =
   AppWWorkspaceSlugSitesIdIntegrationsIndexRouteImport.update({
     id: '/integrations/',
     path: '/integrations/',
     getParentRoute: () => AppWWorkspaceSlugSitesIdRoute,
   } as any)
-const ApiSitesIdTelegramBotsBotIdPermissionsRoute =
-  ApiSitesIdTelegramBotsBotIdPermissionsRouteImport.update({
-    id: '/telegram/bots/$botId/permissions',
-    path: '/telegram/bots/$botId/permissions',
-    getParentRoute: () => ApiSitesIdRoute,
+const AppWWorkspaceSlugSitesIdIntegrationsIntegrationRoute =
+  AppWWorkspaceSlugSitesIdIntegrationsIntegrationRouteImport.update({
+    id: '/integrations/$integration',
+    path: '/integrations/$integration',
+    getParentRoute: () => AppWWorkspaceSlugSitesIdRoute,
   } as any)
-const ApiSitesIdTelegramBotsBotIdActivateRoute =
-  ApiSitesIdTelegramBotsBotIdActivateRouteImport.update({
-    id: '/telegram/bots/$botId/activate',
-    path: '/telegram/bots/$botId/activate',
-    getParentRoute: () => ApiSitesIdRoute,
-  } as any)
-const ApiSitesIdInboxThreadsThreadIdSpamRoute =
-  ApiSitesIdInboxThreadsThreadIdSpamRouteImport.update({
-    id: '/inbox/threads/$threadId/spam',
-    path: '/inbox/threads/$threadId/spam',
-    getParentRoute: () => ApiSitesIdRoute,
-  } as any)
-const ApiSitesIdInboxThreadsThreadIdSnoozeRoute =
-  ApiSitesIdInboxThreadsThreadIdSnoozeRouteImport.update({
-    id: '/inbox/threads/$threadId/snooze',
-    path: '/inbox/threads/$threadId/snooze',
-    getParentRoute: () => ApiSitesIdRoute,
-  } as any)
-const ApiSitesIdInboxThreadsThreadIdReplyRoute =
-  ApiSitesIdInboxThreadsThreadIdReplyRouteImport.update({
-    id: '/inbox/threads/$threadId/reply',
-    path: '/inbox/threads/$threadId/reply',
-    getParentRoute: () => ApiSitesIdRoute,
-  } as any)
-const ApiSitesIdInboxThreadsThreadIdOpenRoute =
-  ApiSitesIdInboxThreadsThreadIdOpenRouteImport.update({
-    id: '/inbox/threads/$threadId/open',
-    path: '/inbox/threads/$threadId/open',
-    getParentRoute: () => ApiSitesIdRoute,
-  } as any)
-const ApiSitesIdInboxThreadsThreadIdMarkUnreadRoute =
-  ApiSitesIdInboxThreadsThreadIdMarkUnreadRouteImport.update({
-    id: '/inbox/threads/$threadId/mark-unread',
-    path: '/inbox/threads/$threadId/mark-unread',
-    getParentRoute: () => ApiSitesIdRoute,
-  } as any)
-const ApiSitesIdInboxThreadsThreadIdMarkReadRoute =
-  ApiSitesIdInboxThreadsThreadIdMarkReadRouteImport.update({
-    id: '/inbox/threads/$threadId/mark-read',
-    path: '/inbox/threads/$threadId/mark-read',
-    getParentRoute: () => ApiSitesIdRoute,
-  } as any)
-const ApiSitesIdInboxThreadsThreadIdDraftsRoute =
-  ApiSitesIdInboxThreadsThreadIdDraftsRouteImport.update({
-    id: '/inbox/threads/$threadId/drafts',
-    path: '/inbox/threads/$threadId/drafts',
-    getParentRoute: () => ApiSitesIdRoute,
-  } as any)
-const ApiSitesIdInboxThreadsThreadIdDraftJobsRoute =
-  ApiSitesIdInboxThreadsThreadIdDraftJobsRouteImport.update({
-    id: '/inbox/threads/$threadId/draft-jobs',
-    path: '/inbox/threads/$threadId/draft-jobs',
-    getParentRoute: () => ApiSitesIdRoute,
-  } as any)
-const ApiSitesIdInboxThreadsThreadIdDraftJobRoute =
-  ApiSitesIdInboxThreadsThreadIdDraftJobRouteImport.update({
-    id: '/inbox/threads/$threadId/draft-job',
-    path: '/inbox/threads/$threadId/draft-job',
-    getParentRoute: () => ApiSitesIdRoute,
-  } as any)
-const ApiSitesIdInboxThreadsThreadIdContextRoute =
-  ApiSitesIdInboxThreadsThreadIdContextRouteImport.update({
-    id: '/inbox/threads/$threadId/context',
-    path: '/inbox/threads/$threadId/context',
-    getParentRoute: () => ApiSitesIdRoute,
-  } as any)
-const ApiSitesIdInboxThreadsThreadIdCloseRoute =
-  ApiSitesIdInboxThreadsThreadIdCloseRouteImport.update({
-    id: '/inbox/threads/$threadId/close',
-    path: '/inbox/threads/$threadId/close',
-    getParentRoute: () => ApiSitesIdRoute,
-  } as any)
-const ApiSitesIdInboxThreadsThreadIdAssignRoute =
-  ApiSitesIdInboxThreadsThreadIdAssignRouteImport.update({
-    id: '/inbox/threads/$threadId/assign',
-    path: '/inbox/threads/$threadId/assign',
-    getParentRoute: () => ApiSitesIdRoute,
-  } as any)
-const ApiSitesIdInboxMessagesMessageIdBodyRoute =
-  ApiSitesIdInboxMessagesMessageIdBodyRouteImport.update({
-    id: '/inbox/messages/$messageId/body',
-    path: '/inbox/messages/$messageId/body',
-    getParentRoute: () => ApiSitesIdRoute,
-  } as any)
-const ApiSitesIdInboxDeliveriesDeliveryUidRetryRoute =
-  ApiSitesIdInboxDeliveriesDeliveryUidRetryRouteImport.update({
-    id: '/retry',
-    path: '/retry',
-    getParentRoute: () => ApiSitesIdInboxDeliveriesDeliveryUidRoute,
-  } as any)
-const ApiSitesIdGeoCitationGapsGapIdPromoteRoute =
-  ApiSitesIdGeoCitationGapsGapIdPromoteRouteImport.update({
-    id: '/geo/citation-gaps/$gapId/promote',
-    path: '/geo/citation-gaps/$gapId/promote',
-    getParentRoute: () => ApiSitesIdRoute,
-  } as any)
-const ApiSitesIdEmailChannelsDirectionProvisionRoute =
-  ApiSitesIdEmailChannelsDirectionProvisionRouteImport.update({
-    id: '/email/channels/$direction/provision',
-    path: '/email/channels/$direction/provision',
-    getParentRoute: () => ApiSitesIdRoute,
-  } as any)
-const ApiSitesIdEmailChannelsDirectionPlanRoute =
-  ApiSitesIdEmailChannelsDirectionPlanRouteImport.update({
-    id: '/email/channels/$direction/plan',
-    path: '/email/channels/$direction/plan',
-    getParentRoute: () => ApiSitesIdRoute,
-  } as any)
-const ApiSitesIdEmailChannelsDirectionHealthRoute =
-  ApiSitesIdEmailChannelsDirectionHealthRouteImport.update({
-    id: '/email/channels/$direction/health',
-    path: '/email/channels/$direction/health',
-    getParentRoute: () => ApiSitesIdRoute,
-  } as any)
-const ApiSitesIdEmailChannelsDirectionDisableRoute =
-  ApiSitesIdEmailChannelsDirectionDisableRouteImport.update({
-    id: '/email/channels/$direction/disable',
-    path: '/email/channels/$direction/disable',
-    getParentRoute: () => ApiSitesIdRoute,
-  } as any)
-const ApiSitesIdDiscordBotsBotIdTicketPanelRoute =
-  ApiSitesIdDiscordBotsBotIdTicketPanelRouteImport.update({
-    id: '/discord/bots/$botId/ticket-panel',
-    path: '/discord/bots/$botId/ticket-panel',
-    getParentRoute: () => ApiSitesIdRoute,
-  } as any)
-const ApiSitesIdDiscordBotsBotIdPermissionsRoute =
-  ApiSitesIdDiscordBotsBotIdPermissionsRouteImport.update({
-    id: '/discord/bots/$botId/permissions',
-    path: '/discord/bots/$botId/permissions',
-    getParentRoute: () => ApiSitesIdRoute,
-  } as any)
-const ApiSitesIdDiscordBotsBotIdChannelsRoute =
-  ApiSitesIdDiscordBotsBotIdChannelsRouteImport.update({
-    id: '/discord/bots/$botId/channels',
-    path: '/discord/bots/$botId/channels',
+const ApiSitesIdDiscordBotsBotIdIndexRoute =
+  ApiSitesIdDiscordBotsBotIdIndexRouteImport.update({
+    id: '/discord/bots/$botId/',
+    path: '/discord/bots/$botId/',
     getParentRoute: () => ApiSitesIdRoute,
   } as any)
 const ApiSitesIdDiscordBotsBotIdActivateRoute =
@@ -2222,34 +2060,178 @@ const ApiSitesIdDiscordBotsBotIdActivateRoute =
     path: '/discord/bots/$botId/activate',
     getParentRoute: () => ApiSitesIdRoute,
   } as any)
-const AppWWorkspaceSlugSitesIdIntegrationsIntegrationRoute =
-  AppWWorkspaceSlugSitesIdIntegrationsIntegrationRouteImport.update({
-    id: '/integrations/$integration',
-    path: '/integrations/$integration',
-    getParentRoute: () => AppWWorkspaceSlugSitesIdRoute,
+const ApiSitesIdDiscordBotsBotIdChannelsRoute =
+  ApiSitesIdDiscordBotsBotIdChannelsRouteImport.update({
+    id: '/discord/bots/$botId/channels',
+    path: '/discord/bots/$botId/channels',
+    getParentRoute: () => ApiSitesIdRoute,
+  } as any)
+const ApiSitesIdDiscordBotsBotIdPermissionsRoute =
+  ApiSitesIdDiscordBotsBotIdPermissionsRouteImport.update({
+    id: '/discord/bots/$botId/permissions',
+    path: '/discord/bots/$botId/permissions',
+    getParentRoute: () => ApiSitesIdRoute,
+  } as any)
+const ApiSitesIdDiscordBotsBotIdTicketPanelRoute =
+  ApiSitesIdDiscordBotsBotIdTicketPanelRouteImport.update({
+    id: '/discord/bots/$botId/ticket-panel',
+    path: '/discord/bots/$botId/ticket-panel',
+    getParentRoute: () => ApiSitesIdRoute,
+  } as any)
+const ApiSitesIdEmailChannelsDirectionIndexRoute =
+  ApiSitesIdEmailChannelsDirectionIndexRouteImport.update({
+    id: '/email/channels/$direction/',
+    path: '/email/channels/$direction/',
+    getParentRoute: () => ApiSitesIdRoute,
+  } as any)
+const ApiSitesIdEmailChannelsDirectionDisableRoute =
+  ApiSitesIdEmailChannelsDirectionDisableRouteImport.update({
+    id: '/email/channels/$direction/disable',
+    path: '/email/channels/$direction/disable',
+    getParentRoute: () => ApiSitesIdRoute,
+  } as any)
+const ApiSitesIdEmailChannelsDirectionHealthRoute =
+  ApiSitesIdEmailChannelsDirectionHealthRouteImport.update({
+    id: '/email/channels/$direction/health',
+    path: '/email/channels/$direction/health',
+    getParentRoute: () => ApiSitesIdRoute,
+  } as any)
+const ApiSitesIdEmailChannelsDirectionPlanRoute =
+  ApiSitesIdEmailChannelsDirectionPlanRouteImport.update({
+    id: '/email/channels/$direction/plan',
+    path: '/email/channels/$direction/plan',
+    getParentRoute: () => ApiSitesIdRoute,
+  } as any)
+const ApiSitesIdEmailChannelsDirectionProvisionRoute =
+  ApiSitesIdEmailChannelsDirectionProvisionRouteImport.update({
+    id: '/email/channels/$direction/provision',
+    path: '/email/channels/$direction/provision',
+    getParentRoute: () => ApiSitesIdRoute,
+  } as any)
+const ApiSitesIdGeoCitationGapsGapIdIndexRoute =
+  ApiSitesIdGeoCitationGapsGapIdIndexRouteImport.update({
+    id: '/geo/citation-gaps/$gapId/',
+    path: '/geo/citation-gaps/$gapId/',
+    getParentRoute: () => ApiSitesIdRoute,
+  } as any)
+const ApiSitesIdGeoCitationGapsGapIdPromoteRoute =
+  ApiSitesIdGeoCitationGapsGapIdPromoteRouteImport.update({
+    id: '/geo/citation-gaps/$gapId/promote',
+    path: '/geo/citation-gaps/$gapId/promote',
+    getParentRoute: () => ApiSitesIdRoute,
+  } as any)
+const ApiSitesIdInboxDeliveriesDeliveryUidRetryRoute =
+  ApiSitesIdInboxDeliveriesDeliveryUidRetryRouteImport.update({
+    id: '/retry',
+    path: '/retry',
+    getParentRoute: () => ApiSitesIdInboxDeliveriesDeliveryUidRoute,
+  } as any)
+const ApiSitesIdInboxMessagesMessageIdBodyRoute =
+  ApiSitesIdInboxMessagesMessageIdBodyRouteImport.update({
+    id: '/inbox/messages/$messageId/body',
+    path: '/inbox/messages/$messageId/body',
+    getParentRoute: () => ApiSitesIdRoute,
+  } as any)
+const ApiSitesIdInboxThreadsThreadIdIndexRoute =
+  ApiSitesIdInboxThreadsThreadIdIndexRouteImport.update({
+    id: '/inbox/threads/$threadId/',
+    path: '/inbox/threads/$threadId/',
+    getParentRoute: () => ApiSitesIdRoute,
+  } as any)
+const ApiSitesIdInboxThreadsThreadIdAssignRoute =
+  ApiSitesIdInboxThreadsThreadIdAssignRouteImport.update({
+    id: '/inbox/threads/$threadId/assign',
+    path: '/inbox/threads/$threadId/assign',
+    getParentRoute: () => ApiSitesIdRoute,
+  } as any)
+const ApiSitesIdInboxThreadsThreadIdCloseRoute =
+  ApiSitesIdInboxThreadsThreadIdCloseRouteImport.update({
+    id: '/inbox/threads/$threadId/close',
+    path: '/inbox/threads/$threadId/close',
+    getParentRoute: () => ApiSitesIdRoute,
+  } as any)
+const ApiSitesIdInboxThreadsThreadIdContextRoute =
+  ApiSitesIdInboxThreadsThreadIdContextRouteImport.update({
+    id: '/inbox/threads/$threadId/context',
+    path: '/inbox/threads/$threadId/context',
+    getParentRoute: () => ApiSitesIdRoute,
+  } as any)
+const ApiSitesIdInboxThreadsThreadIdDraftJobRoute =
+  ApiSitesIdInboxThreadsThreadIdDraftJobRouteImport.update({
+    id: '/inbox/threads/$threadId/draft-job',
+    path: '/inbox/threads/$threadId/draft-job',
+    getParentRoute: () => ApiSitesIdRoute,
+  } as any)
+const ApiSitesIdInboxThreadsThreadIdDraftJobsRoute =
+  ApiSitesIdInboxThreadsThreadIdDraftJobsRouteImport.update({
+    id: '/inbox/threads/$threadId/draft-jobs',
+    path: '/inbox/threads/$threadId/draft-jobs',
+    getParentRoute: () => ApiSitesIdRoute,
+  } as any)
+const ApiSitesIdInboxThreadsThreadIdDraftsRoute =
+  ApiSitesIdInboxThreadsThreadIdDraftsRouteImport.update({
+    id: '/inbox/threads/$threadId/drafts',
+    path: '/inbox/threads/$threadId/drafts',
+    getParentRoute: () => ApiSitesIdRoute,
+  } as any)
+const ApiSitesIdInboxThreadsThreadIdMarkReadRoute =
+  ApiSitesIdInboxThreadsThreadIdMarkReadRouteImport.update({
+    id: '/inbox/threads/$threadId/mark-read',
+    path: '/inbox/threads/$threadId/mark-read',
+    getParentRoute: () => ApiSitesIdRoute,
+  } as any)
+const ApiSitesIdInboxThreadsThreadIdMarkUnreadRoute =
+  ApiSitesIdInboxThreadsThreadIdMarkUnreadRouteImport.update({
+    id: '/inbox/threads/$threadId/mark-unread',
+    path: '/inbox/threads/$threadId/mark-unread',
+    getParentRoute: () => ApiSitesIdRoute,
+  } as any)
+const ApiSitesIdInboxThreadsThreadIdOpenRoute =
+  ApiSitesIdInboxThreadsThreadIdOpenRouteImport.update({
+    id: '/inbox/threads/$threadId/open',
+    path: '/inbox/threads/$threadId/open',
+    getParentRoute: () => ApiSitesIdRoute,
+  } as any)
+const ApiSitesIdInboxThreadsThreadIdReplyRoute =
+  ApiSitesIdInboxThreadsThreadIdReplyRouteImport.update({
+    id: '/inbox/threads/$threadId/reply',
+    path: '/inbox/threads/$threadId/reply',
+    getParentRoute: () => ApiSitesIdRoute,
+  } as any)
+const ApiSitesIdInboxThreadsThreadIdSnoozeRoute =
+  ApiSitesIdInboxThreadsThreadIdSnoozeRouteImport.update({
+    id: '/inbox/threads/$threadId/snooze',
+    path: '/inbox/threads/$threadId/snooze',
+    getParentRoute: () => ApiSitesIdRoute,
+  } as any)
+const ApiSitesIdInboxThreadsThreadIdSpamRoute =
+  ApiSitesIdInboxThreadsThreadIdSpamRouteImport.update({
+    id: '/inbox/threads/$threadId/spam',
+    path: '/inbox/threads/$threadId/spam',
+    getParentRoute: () => ApiSitesIdRoute,
+  } as any)
+const ApiSitesIdTelegramBotsBotIdIndexRoute =
+  ApiSitesIdTelegramBotsBotIdIndexRouteImport.update({
+    id: '/telegram/bots/$botId/',
+    path: '/telegram/bots/$botId/',
+    getParentRoute: () => ApiSitesIdRoute,
+  } as any)
+const ApiSitesIdTelegramBotsBotIdActivateRoute =
+  ApiSitesIdTelegramBotsBotIdActivateRouteImport.update({
+    id: '/telegram/bots/$botId/activate',
+    path: '/telegram/bots/$botId/activate',
+    getParentRoute: () => ApiSitesIdRoute,
+  } as any)
+const ApiSitesIdTelegramBotsBotIdPermissionsRoute =
+  ApiSitesIdTelegramBotsBotIdPermissionsRouteImport.update({
+    id: '/telegram/bots/$botId/permissions',
+    path: '/telegram/bots/$botId/permissions',
+    getParentRoute: () => ApiSitesIdRoute,
   } as any)
 const ApiSitesIdEmailChannelsReceiveAddressesIndexRoute =
   ApiSitesIdEmailChannelsReceiveAddressesIndexRouteImport.update({
     id: '/email/channels/receive/addresses/',
     path: '/email/channels/receive/addresses/',
-    getParentRoute: () => ApiSitesIdRoute,
-  } as any)
-const ApiWidgetThreadsThreadIdMessagesMessageIdAttachmentsIdxRoute =
-  ApiWidgetThreadsThreadIdMessagesMessageIdAttachmentsIdxRouteImport.update({
-    id: '/$messageId/attachments/$idx',
-    path: '/$messageId/attachments/$idx',
-    getParentRoute: () => ApiWidgetThreadsThreadIdMessagesRoute,
-  } as any)
-const ApiSitesIdInboxThreadsThreadIdDraftsDraftIdRoute =
-  ApiSitesIdInboxThreadsThreadIdDraftsDraftIdRouteImport.update({
-    id: '/$draftId',
-    path: '/$draftId',
-    getParentRoute: () => ApiSitesIdInboxThreadsThreadIdDraftsRoute,
-  } as any)
-const ApiSitesIdInboxMessagesMessageIdAttachmentsIdxRoute =
-  ApiSitesIdInboxMessagesMessageIdAttachmentsIdxRouteImport.update({
-    id: '/inbox/messages/$messageId/attachments/$idx',
-    path: '/inbox/messages/$messageId/attachments/$idx',
     getParentRoute: () => ApiSitesIdRoute,
   } as any)
 const ApiSitesIdEmailChannelsReceiveAddressesAddressUidRoute =
@@ -2258,10 +2240,28 @@ const ApiSitesIdEmailChannelsReceiveAddressesAddressUidRoute =
     path: '/email/channels/receive/addresses/$addressUid',
     getParentRoute: () => ApiSitesIdRoute,
   } as any)
-const ApiSitesIdInboxThreadsThreadIdDraftsDraftIdSendRoute =
-  ApiSitesIdInboxThreadsThreadIdDraftsDraftIdSendRouteImport.update({
-    id: '/send',
-    path: '/send',
+const ApiSitesIdInboxMessagesMessageIdAttachmentsIdxRoute =
+  ApiSitesIdInboxMessagesMessageIdAttachmentsIdxRouteImport.update({
+    id: '/inbox/messages/$messageId/attachments/$idx',
+    path: '/inbox/messages/$messageId/attachments/$idx',
+    getParentRoute: () => ApiSitesIdRoute,
+  } as any)
+const ApiSitesIdInboxThreadsThreadIdDraftsDraftIdRoute =
+  ApiSitesIdInboxThreadsThreadIdDraftsDraftIdRouteImport.update({
+    id: '/$draftId',
+    path: '/$draftId',
+    getParentRoute: () => ApiSitesIdInboxThreadsThreadIdDraftsRoute,
+  } as any)
+const ApiWidgetThreadsThreadIdMessagesMessageIdAttachmentsIdxRoute =
+  ApiWidgetThreadsThreadIdMessagesMessageIdAttachmentsIdxRouteImport.update({
+    id: '/$messageId/attachments/$idx',
+    path: '/$messageId/attachments/$idx',
+    getParentRoute: () => ApiWidgetThreadsThreadIdMessagesRoute,
+  } as any)
+const ApiSitesIdInboxThreadsThreadIdDraftsDraftIdApproveRoute =
+  ApiSitesIdInboxThreadsThreadIdDraftsDraftIdApproveRouteImport.update({
+    id: '/approve',
+    path: '/approve',
     getParentRoute: () => ApiSitesIdInboxThreadsThreadIdDraftsDraftIdRoute,
   } as any)
 const ApiSitesIdInboxThreadsThreadIdDraftsDraftIdRejectRoute =
@@ -2270,10 +2270,10 @@ const ApiSitesIdInboxThreadsThreadIdDraftsDraftIdRejectRoute =
     path: '/reject',
     getParentRoute: () => ApiSitesIdInboxThreadsThreadIdDraftsDraftIdRoute,
   } as any)
-const ApiSitesIdInboxThreadsThreadIdDraftsDraftIdApproveRoute =
-  ApiSitesIdInboxThreadsThreadIdDraftsDraftIdApproveRouteImport.update({
-    id: '/approve',
-    path: '/approve',
+const ApiSitesIdInboxThreadsThreadIdDraftsDraftIdSendRoute =
+  ApiSitesIdInboxThreadsThreadIdDraftsDraftIdSendRouteImport.update({
+    id: '/send',
+    path: '/send',
     getParentRoute: () => ApiSitesIdInboxThreadsThreadIdDraftsDraftIdRoute,
   } as any)
 
@@ -4524,123 +4524,11 @@ export interface RootRouteChildren {
 
 declare module '@tanstack/react-router' {
   interface FileRoutesByPath {
-    '/terms-of-service': {
-      id: '/terms-of-service'
-      path: '/terms-of-service'
-      fullPath: '/terms-of-service'
-      preLoaderRoute: typeof TermsOfServiceRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/terms': {
-      id: '/terms'
-      path: '/terms'
-      fullPath: '/terms'
-      preLoaderRoute: typeof TermsRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/sitemap.xml': {
-      id: '/sitemap.xml'
-      path: '/sitemap.xml'
-      fullPath: '/sitemap.xml'
-      preLoaderRoute: typeof SitemapDotxmlRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/select-workspace': {
-      id: '/select-workspace'
-      path: '/select-workspace'
-      fullPath: '/select-workspace'
-      preLoaderRoute: typeof SelectWorkspaceRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/robots.txt': {
-      id: '/robots.txt'
-      path: '/robots.txt'
-      fullPath: '/robots.txt'
-      preLoaderRoute: typeof RobotsDottxtRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/privacy-policy': {
-      id: '/privacy-policy'
-      path: '/privacy-policy'
-      fullPath: '/privacy-policy'
-      preLoaderRoute: typeof PrivacyPolicyRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/pricing': {
-      id: '/pricing'
-      path: '/pricing'
-      fullPath: '/pricing'
-      preLoaderRoute: typeof PricingRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/onboarding': {
-      id: '/onboarding'
-      path: '/onboarding'
-      fullPath: '/onboarding'
-      preLoaderRoute: typeof OnboardingRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/mcp': {
-      id: '/mcp'
-      path: '/mcp'
-      fullPath: '/mcp'
-      preLoaderRoute: typeof McpRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/login': {
-      id: '/login'
-      path: '/login'
-      fullPath: '/login'
-      preLoaderRoute: typeof LoginRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/llms.txt': {
-      id: '/llms.txt'
-      path: '/llms.txt'
-      fullPath: '/llms.txt'
-      preLoaderRoute: typeof LlmsDottxtRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/llms-full.txt': {
-      id: '/llms-full.txt'
-      path: '/llms-full.txt'
-      fullPath: '/llms-full.txt'
-      preLoaderRoute: typeof LlmsFullDottxtRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/healthz': {
-      id: '/healthz'
-      path: '/healthz'
-      fullPath: '/healthz'
-      preLoaderRoute: typeof HealthzRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/docs': {
-      id: '/docs'
-      path: '/docs'
-      fullPath: '/docs'
-      preLoaderRoute: typeof DocsRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/data-processing-addendum': {
-      id: '/data-processing-addendum'
-      path: '/data-processing-addendum'
-      fullPath: '/data-processing-addendum'
-      preLoaderRoute: typeof DataProcessingAddendumRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/agent-install.txt': {
-      id: '/agent-install.txt'
-      path: '/agent-install.txt'
-      fullPath: '/agent-install.txt'
-      preLoaderRoute: typeof AgentInstallDottxtRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/accept-invitation': {
-      id: '/accept-invitation'
-      path: '/accept-invitation'
-      fullPath: '/accept-invitation'
-      preLoaderRoute: typeof AcceptInvitationRouteImport
+    '/': {
+      id: '/'
+      path: '/'
+      fullPath: '/'
+      preLoaderRoute: typeof IndexRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/_app': {
@@ -4650,186 +4538,123 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/': {
-      id: '/'
-      path: '/'
-      fullPath: '/'
-      preLoaderRoute: typeof IndexRouteImport
+    '/accept-invitation': {
+      id: '/accept-invitation'
+      path: '/accept-invitation'
+      fullPath: '/accept-invitation'
+      preLoaderRoute: typeof AcceptInvitationRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/docs/': {
-      id: '/docs/'
-      path: '/'
-      fullPath: '/docs/'
-      preLoaderRoute: typeof DocsIndexRouteImport
-      parentRoute: typeof DocsRoute
-    }
-    '/widget/frame': {
-      id: '/widget/frame'
-      path: '/widget/frame'
-      fullPath: '/widget/frame'
-      preLoaderRoute: typeof WidgetFrameRouteImport
+    '/agent-install.txt': {
+      id: '/agent-install.txt'
+      path: '/agent-install.txt'
+      fullPath: '/agent-install.txt'
+      preLoaderRoute: typeof AgentInstallDottxtRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/sitemaps/core.xml': {
-      id: '/sitemaps/core.xml'
-      path: '/sitemaps/core.xml'
-      fullPath: '/sitemaps/core.xml'
-      preLoaderRoute: typeof SitemapsCoreDotxmlRouteImport
+    '/data-processing-addendum': {
+      id: '/data-processing-addendum'
+      path: '/data-processing-addendum'
+      fullPath: '/data-processing-addendum'
+      preLoaderRoute: typeof DataProcessingAddendumRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/s/$token': {
-      id: '/s/$token'
-      path: '/s/$token'
-      fullPath: '/s/$token'
-      preLoaderRoute: typeof STokenRouteImport
+    '/docs': {
+      id: '/docs'
+      path: '/docs'
+      fullPath: '/docs'
+      preLoaderRoute: typeof DocsRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/oauth/userinfo': {
-      id: '/oauth/userinfo'
-      path: '/oauth/userinfo'
-      fullPath: '/oauth/userinfo'
-      preLoaderRoute: typeof OauthUserinfoRouteImport
+    '/healthz': {
+      id: '/healthz'
+      path: '/healthz'
+      fullPath: '/healthz'
+      preLoaderRoute: typeof HealthzRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/oauth/token': {
-      id: '/oauth/token'
-      path: '/oauth/token'
-      fullPath: '/oauth/token'
-      preLoaderRoute: typeof OauthTokenRouteImport
+    '/llms-full.txt': {
+      id: '/llms-full.txt'
+      path: '/llms-full.txt'
+      fullPath: '/llms-full.txt'
+      preLoaderRoute: typeof LlmsFullDottxtRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/oauth/revoke': {
-      id: '/oauth/revoke'
-      path: '/oauth/revoke'
-      fullPath: '/oauth/revoke'
-      preLoaderRoute: typeof OauthRevokeRouteImport
+    '/llms.txt': {
+      id: '/llms.txt'
+      path: '/llms.txt'
+      fullPath: '/llms.txt'
+      preLoaderRoute: typeof LlmsDottxtRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/oauth/register': {
-      id: '/oauth/register'
-      path: '/oauth/register'
-      fullPath: '/oauth/register'
-      preLoaderRoute: typeof OauthRegisterRouteImport
+    '/login': {
+      id: '/login'
+      path: '/login'
+      fullPath: '/login'
+      preLoaderRoute: typeof LoginRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/oauth/authorize': {
-      id: '/oauth/authorize'
-      path: '/oauth/authorize'
-      fullPath: '/oauth/authorize'
-      preLoaderRoute: typeof OauthAuthorizeRouteImport
+    '/mcp': {
+      id: '/mcp'
+      path: '/mcp'
+      fullPath: '/mcp'
+      preLoaderRoute: typeof McpRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/healthz/operations': {
-      id: '/healthz/operations'
-      path: '/operations'
-      fullPath: '/healthz/operations'
-      preLoaderRoute: typeof HealthzOperationsRouteImport
-      parentRoute: typeof HealthzRoute
-    }
-    '/docs/connector': {
-      id: '/docs/connector'
-      path: '/connector'
-      fullPath: '/docs/connector'
-      preLoaderRoute: typeof DocsConnectorRouteImport
-      parentRoute: typeof DocsRoute
-    }
-    '/docs/$slug': {
-      id: '/docs/$slug'
-      path: '/$slug'
-      fullPath: '/docs/$slug'
-      preLoaderRoute: typeof DocsSlugRouteImport
-      parentRoute: typeof DocsRoute
-    }
-    '/auth/continue': {
-      id: '/auth/continue'
-      path: '/auth/continue'
-      fullPath: '/auth/continue'
-      preLoaderRoute: typeof AuthContinueRouteImport
+    '/onboarding': {
+      id: '/onboarding'
+      path: '/onboarding'
+      fullPath: '/onboarding'
+      preLoaderRoute: typeof OnboardingRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/api/overview': {
-      id: '/api/overview'
-      path: '/api/overview'
-      fullPath: '/api/overview'
-      preLoaderRoute: typeof ApiOverviewRouteImport
+    '/pricing': {
+      id: '/pricing'
+      path: '/pricing'
+      fullPath: '/pricing'
+      preLoaderRoute: typeof PricingRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/api/mcp': {
-      id: '/api/mcp'
-      path: '/api/mcp'
-      fullPath: '/api/mcp'
-      preLoaderRoute: typeof ApiMcpRouteImport
+    '/privacy-policy': {
+      id: '/privacy-policy'
+      path: '/privacy-policy'
+      fullPath: '/privacy-policy'
+      preLoaderRoute: typeof PrivacyPolicyRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/api/collect': {
-      id: '/api/collect'
-      path: '/api/collect'
-      fullPath: '/api/collect'
-      preLoaderRoute: typeof ApiCollectRouteImport
+    '/robots.txt': {
+      id: '/robots.txt'
+      path: '/robots.txt'
+      fullPath: '/robots.txt'
+      preLoaderRoute: typeof RobotsDottxtRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/api/$': {
-      id: '/api/$'
-      path: '/api/$'
-      fullPath: '/api/$'
-      preLoaderRoute: typeof ApiSplatRouteImport
+    '/select-workspace': {
+      id: '/select-workspace'
+      path: '/select-workspace'
+      fullPath: '/select-workspace'
+      preLoaderRoute: typeof SelectWorkspaceRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/_app/sites': {
-      id: '/_app/sites'
-      path: '/sites'
-      fullPath: '/sites'
-      preLoaderRoute: typeof AppSitesRouteImport
-      parentRoute: typeof AppRoute
-    }
-    '/_app/settings': {
-      id: '/_app/settings'
-      path: '/settings'
-      fullPath: '/settings'
-      preLoaderRoute: typeof AppSettingsRouteImport
-      parentRoute: typeof AppRoute
-    }
-    '/_app/overview': {
-      id: '/_app/overview'
-      path: '/overview'
-      fullPath: '/overview'
-      preLoaderRoute: typeof AppOverviewRouteImport
-      parentRoute: typeof AppRoute
-    }
-    '/_app/inbox': {
-      id: '/_app/inbox'
-      path: '/inbox'
-      fullPath: '/inbox'
-      preLoaderRoute: typeof AppInboxRouteImport
-      parentRoute: typeof AppRoute
-    }
-    '/_app/account': {
-      id: '/_app/account'
-      path: '/account'
-      fullPath: '/account'
-      preLoaderRoute: typeof AppAccountRouteImport
-      parentRoute: typeof AppRoute
-    }
-    '/.well-known/openid-configuration': {
-      id: '/.well-known/openid-configuration'
-      path: '/.well-known/openid-configuration'
-      fullPath: '/.well-known/openid-configuration'
-      preLoaderRoute: typeof DotwellKnownOpenidConfigurationRouteImport
+    '/sitemap.xml': {
+      id: '/sitemap.xml'
+      path: '/sitemap.xml'
+      fullPath: '/sitemap.xml'
+      preLoaderRoute: typeof SitemapDotxmlRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/.well-known/openai-apps-challenge': {
-      id: '/.well-known/openai-apps-challenge'
-      path: '/.well-known/openai-apps-challenge'
-      fullPath: '/.well-known/openai-apps-challenge'
-      preLoaderRoute: typeof DotwellKnownOpenaiAppsChallengeRouteImport
+    '/terms': {
+      id: '/terms'
+      path: '/terms'
+      fullPath: '/terms'
+      preLoaderRoute: typeof TermsRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/.well-known/oauth-authorization-server': {
-      id: '/.well-known/oauth-authorization-server'
-      path: '/.well-known/oauth-authorization-server'
-      fullPath: '/.well-known/oauth-authorization-server'
-      preLoaderRoute: typeof DotwellKnownOauthAuthorizationServerRouteImport
+    '/terms-of-service': {
+      id: '/terms-of-service'
+      path: '/terms-of-service'
+      fullPath: '/terms-of-service'
+      preLoaderRoute: typeof TermsOfServiceRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/.well-known/jwks.json': {
@@ -4839,82 +4664,180 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof DotwellKnownJwksDotjsonRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/api/webhook-endpoints/': {
-      id: '/api/webhook-endpoints/'
-      path: '/api/webhook-endpoints'
-      fullPath: '/api/webhook-endpoints/'
-      preLoaderRoute: typeof ApiWebhookEndpointsIndexRouteImport
+    '/.well-known/oauth-authorization-server': {
+      id: '/.well-known/oauth-authorization-server'
+      path: '/.well-known/oauth-authorization-server'
+      fullPath: '/.well-known/oauth-authorization-server'
+      preLoaderRoute: typeof DotwellKnownOauthAuthorizationServerRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/api/sites/': {
-      id: '/api/sites/'
-      path: '/api/sites'
-      fullPath: '/api/sites/'
-      preLoaderRoute: typeof ApiSitesIndexRouteImport
+    '/.well-known/openai-apps-challenge': {
+      id: '/.well-known/openai-apps-challenge'
+      path: '/.well-known/openai-apps-challenge'
+      fullPath: '/.well-known/openai-apps-challenge'
+      preLoaderRoute: typeof DotwellKnownOpenaiAppsChallengeRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/api/orgs/': {
-      id: '/api/orgs/'
-      path: '/api/orgs'
-      fullPath: '/api/orgs/'
-      preLoaderRoute: typeof ApiOrgsIndexRouteImport
+    '/.well-known/openid-configuration': {
+      id: '/.well-known/openid-configuration'
+      path: '/.well-known/openid-configuration'
+      fullPath: '/.well-known/openid-configuration'
+      preLoaderRoute: typeof DotwellKnownOpenidConfigurationRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/api/invites/': {
-      id: '/api/invites/'
-      path: '/api/invites'
-      fullPath: '/api/invites/'
-      preLoaderRoute: typeof ApiInvitesIndexRouteImport
+    '/_app/account': {
+      id: '/_app/account'
+      path: '/account'
+      fullPath: '/account'
+      preLoaderRoute: typeof AppAccountRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/inbox': {
+      id: '/_app/inbox'
+      path: '/inbox'
+      fullPath: '/inbox'
+      preLoaderRoute: typeof AppInboxRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/overview': {
+      id: '/_app/overview'
+      path: '/overview'
+      fullPath: '/overview'
+      preLoaderRoute: typeof AppOverviewRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/settings': {
+      id: '/_app/settings'
+      path: '/settings'
+      fullPath: '/settings'
+      preLoaderRoute: typeof AppSettingsRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/sites': {
+      id: '/_app/sites'
+      path: '/sites'
+      fullPath: '/sites'
+      preLoaderRoute: typeof AppSitesRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/api/$': {
+      id: '/api/$'
+      path: '/api/$'
+      fullPath: '/api/$'
+      preLoaderRoute: typeof ApiSplatRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/api/integrations/': {
-      id: '/api/integrations/'
-      path: '/api/integrations'
-      fullPath: '/api/integrations/'
-      preLoaderRoute: typeof ApiIntegrationsIndexRouteImport
+    '/api/collect': {
+      id: '/api/collect'
+      path: '/api/collect'
+      fullPath: '/api/collect'
+      preLoaderRoute: typeof ApiCollectRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/api/events/': {
-      id: '/api/events/'
-      path: '/api/events'
-      fullPath: '/api/events/'
-      preLoaderRoute: typeof ApiEventsIndexRouteImport
+    '/api/mcp': {
+      id: '/api/mcp'
+      path: '/api/mcp'
+      fullPath: '/api/mcp'
+      preLoaderRoute: typeof ApiMcpRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/api/directories/': {
-      id: '/api/directories/'
-      path: '/api/directories'
-      fullPath: '/api/directories/'
-      preLoaderRoute: typeof ApiDirectoriesIndexRouteImport
+    '/api/overview': {
+      id: '/api/overview'
+      path: '/api/overview'
+      fullPath: '/api/overview'
+      preLoaderRoute: typeof ApiOverviewRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/api/audit/': {
-      id: '/api/audit/'
-      path: '/api/audit'
-      fullPath: '/api/audit/'
-      preLoaderRoute: typeof ApiAuditIndexRouteImport
+    '/auth/continue': {
+      id: '/auth/continue'
+      path: '/auth/continue'
+      fullPath: '/auth/continue'
+      preLoaderRoute: typeof AuthContinueRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/api/actions/': {
-      id: '/api/actions/'
-      path: '/api/actions'
-      fullPath: '/api/actions/'
-      preLoaderRoute: typeof ApiActionsIndexRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/_app/sites/': {
-      id: '/_app/sites/'
+    '/docs/': {
+      id: '/docs/'
       path: '/'
-      fullPath: '/sites/'
-      preLoaderRoute: typeof AppSitesIndexRouteImport
-      parentRoute: typeof AppSitesRoute
+      fullPath: '/docs/'
+      preLoaderRoute: typeof DocsIndexRouteImport
+      parentRoute: typeof DocsRoute
     }
-    '/_app/settings/': {
-      id: '/_app/settings/'
-      path: '/'
-      fullPath: '/settings/'
-      preLoaderRoute: typeof AppSettingsIndexRouteImport
-      parentRoute: typeof AppSettingsRoute
+    '/docs/$slug': {
+      id: '/docs/$slug'
+      path: '/$slug'
+      fullPath: '/docs/$slug'
+      preLoaderRoute: typeof DocsSlugRouteImport
+      parentRoute: typeof DocsRoute
+    }
+    '/docs/connector': {
+      id: '/docs/connector'
+      path: '/connector'
+      fullPath: '/docs/connector'
+      preLoaderRoute: typeof DocsConnectorRouteImport
+      parentRoute: typeof DocsRoute
+    }
+    '/healthz/operations': {
+      id: '/healthz/operations'
+      path: '/operations'
+      fullPath: '/healthz/operations'
+      preLoaderRoute: typeof HealthzOperationsRouteImport
+      parentRoute: typeof HealthzRoute
+    }
+    '/oauth/authorize': {
+      id: '/oauth/authorize'
+      path: '/oauth/authorize'
+      fullPath: '/oauth/authorize'
+      preLoaderRoute: typeof OauthAuthorizeRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/oauth/register': {
+      id: '/oauth/register'
+      path: '/oauth/register'
+      fullPath: '/oauth/register'
+      preLoaderRoute: typeof OauthRegisterRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/oauth/revoke': {
+      id: '/oauth/revoke'
+      path: '/oauth/revoke'
+      fullPath: '/oauth/revoke'
+      preLoaderRoute: typeof OauthRevokeRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/oauth/token': {
+      id: '/oauth/token'
+      path: '/oauth/token'
+      fullPath: '/oauth/token'
+      preLoaderRoute: typeof OauthTokenRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/oauth/userinfo': {
+      id: '/oauth/userinfo'
+      path: '/oauth/userinfo'
+      fullPath: '/oauth/userinfo'
+      preLoaderRoute: typeof OauthUserinfoRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/s/$token': {
+      id: '/s/$token'
+      path: '/s/$token'
+      fullPath: '/s/$token'
+      preLoaderRoute: typeof STokenRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/sitemaps/core.xml': {
+      id: '/sitemaps/core.xml'
+      path: '/sitemaps/core.xml'
+      fullPath: '/sitemaps/core.xml'
+      preLoaderRoute: typeof SitemapsCoreDotxmlRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/widget/frame': {
+      id: '/widget/frame'
+      path: '/widget/frame'
+      fullPath: '/widget/frame'
+      preLoaderRoute: typeof WidgetFrameRouteImport
+      parentRoute: typeof rootRouteImport
     }
     '/.well-known/oauth-protected-resource/': {
       id: '/.well-known/oauth-protected-resource/'
@@ -4923,200 +4846,46 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof DotwellKnownOauthProtectedResourceIndexRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/api/workspace/portfolio-overview': {
-      id: '/api/workspace/portfolio-overview'
-      path: '/api/workspace/portfolio-overview'
-      fullPath: '/api/workspace/portfolio-overview'
-      preLoaderRoute: typeof ApiWorkspacePortfolioOverviewRouteImport
+    '/.well-known/oauth-protected-resource/$': {
+      id: '/.well-known/oauth-protected-resource/$'
+      path: '/.well-known/oauth-protected-resource/$'
+      fullPath: '/.well-known/oauth-protected-resource/$'
+      preLoaderRoute: typeof DotwellKnownOauthProtectedResourceSplatRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/api/widget/session': {
-      id: '/api/widget/session'
-      path: '/api/widget/session'
-      fullPath: '/api/widget/session'
-      preLoaderRoute: typeof ApiWidgetSessionRouteImport
-      parentRoute: typeof rootRouteImport
+    '/_app/settings/': {
+      id: '/_app/settings/'
+      path: '/'
+      fullPath: '/settings/'
+      preLoaderRoute: typeof AppSettingsIndexRouteImport
+      parentRoute: typeof AppSettingsRoute
     }
-    '/api/widget/logo': {
-      id: '/api/widget/logo'
-      path: '/api/widget/logo'
-      fullPath: '/api/widget/logo'
-      preLoaderRoute: typeof ApiWidgetLogoRouteImport
-      parentRoute: typeof rootRouteImport
+    '/_app/settings/$': {
+      id: '/_app/settings/$'
+      path: '/$'
+      fullPath: '/settings/$'
+      preLoaderRoute: typeof AppSettingsSplatRouteImport
+      parentRoute: typeof AppSettingsRoute
     }
-    '/api/widget/guest-session': {
-      id: '/api/widget/guest-session'
-      path: '/api/widget/guest-session'
-      fullPath: '/api/widget/guest-session'
-      preLoaderRoute: typeof ApiWidgetGuestSessionRouteImport
-      parentRoute: typeof rootRouteImport
+    '/_app/sites/': {
+      id: '/_app/sites/'
+      path: '/'
+      fullPath: '/sites/'
+      preLoaderRoute: typeof AppSitesIndexRouteImport
+      parentRoute: typeof AppSitesRoute
     }
-    '/api/widget/events': {
-      id: '/api/widget/events'
-      path: '/api/widget/events'
-      fullPath: '/api/widget/events'
-      preLoaderRoute: typeof ApiWidgetEventsRouteImport
-      parentRoute: typeof rootRouteImport
+    '/_app/sites/$': {
+      id: '/_app/sites/$'
+      path: '/$'
+      fullPath: '/sites/$'
+      preLoaderRoute: typeof AppSitesSplatRouteImport
+      parentRoute: typeof AppSitesRoute
     }
-    '/api/webhook-endpoints/$id': {
-      id: '/api/webhook-endpoints/$id'
-      path: '/api/webhook-endpoints/$id'
-      fullPath: '/api/webhook-endpoints/$id'
-      preLoaderRoute: typeof ApiWebhookEndpointsIdRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/api/sites/$id': {
-      id: '/api/sites/$id'
-      path: '/api/sites/$id'
-      fullPath: '/api/sites/$id'
-      preLoaderRoute: typeof ApiSitesIdRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/api/overview/inbox': {
-      id: '/api/overview/inbox'
-      path: '/inbox'
-      fullPath: '/api/overview/inbox'
-      preLoaderRoute: typeof ApiOverviewInboxRouteImport
-      parentRoute: typeof ApiOverviewRoute
-    }
-    '/api/overview/directories': {
-      id: '/api/overview/directories'
-      path: '/directories'
-      fullPath: '/api/overview/directories'
-      preLoaderRoute: typeof ApiOverviewDirectoriesRouteImport
-      parentRoute: typeof ApiOverviewRoute
-    }
-    '/api/orgs/attention-records': {
-      id: '/api/orgs/attention-records'
-      path: '/api/orgs/attention-records'
-      fullPath: '/api/orgs/attention-records'
-      preLoaderRoute: typeof ApiOrgsAttentionRecordsRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/api/mcp/connector': {
-      id: '/api/mcp/connector'
-      path: '/connector'
-      fullPath: '/api/mcp/connector'
-      preLoaderRoute: typeof ApiMcpConnectorRouteImport
-      parentRoute: typeof ApiMcpRoute
-    }
-    '/api/managed-tools/execute': {
-      id: '/api/managed-tools/execute'
-      path: '/api/managed-tools/execute'
-      fullPath: '/api/managed-tools/execute'
-      preLoaderRoute: typeof ApiManagedToolsExecuteRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/api/invites/stats': {
-      id: '/api/invites/stats'
-      path: '/api/invites/stats'
-      fullPath: '/api/invites/stats'
-      preLoaderRoute: typeof ApiInvitesStatsRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/api/invites/$id': {
-      id: '/api/invites/$id'
-      path: '/api/invites/$id'
-      fullPath: '/api/invites/$id'
-      preLoaderRoute: typeof ApiInvitesIdRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/api/inbox/webhook': {
-      id: '/api/inbox/webhook'
-      path: '/api/inbox/webhook'
-      fullPath: '/api/inbox/webhook'
-      preLoaderRoute: typeof ApiInboxWebhookRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/api/inbox/threads': {
-      id: '/api/inbox/threads'
-      path: '/api/inbox/threads'
-      fullPath: '/api/inbox/threads'
-      preLoaderRoute: typeof ApiInboxThreadsRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/api/inbox/events': {
-      id: '/api/inbox/events'
-      path: '/api/inbox/events'
-      fullPath: '/api/inbox/events'
-      preLoaderRoute: typeof ApiInboxEventsRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/api/github/webhook': {
-      id: '/api/github/webhook'
-      path: '/api/github/webhook'
-      fullPath: '/api/github/webhook'
-      preLoaderRoute: typeof ApiGithubWebhookRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/api/github/callback': {
-      id: '/api/github/callback'
-      path: '/api/github/callback'
-      fullPath: '/api/github/callback'
-      preLoaderRoute: typeof ApiGithubCallbackRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/api/events/$id': {
-      id: '/api/events/$id'
-      path: '/api/events/$id'
-      fullPath: '/api/events/$id'
-      preLoaderRoute: typeof ApiEventsIdRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/api/email/legacy-sources': {
-      id: '/api/email/legacy-sources'
-      path: '/api/email/legacy-sources'
-      fullPath: '/api/email/legacy-sources'
-      preLoaderRoute: typeof ApiEmailLegacySourcesRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/api/directories/$id': {
-      id: '/api/directories/$id'
-      path: '/api/directories/$id'
-      fullPath: '/api/directories/$id'
-      preLoaderRoute: typeof ApiDirectoriesIdRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/api/billing/workspace': {
-      id: '/api/billing/workspace'
-      path: '/api/billing/workspace'
-      fullPath: '/api/billing/workspace'
-      preLoaderRoute: typeof ApiBillingWorkspaceRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/api/billing/webhook': {
-      id: '/api/billing/webhook'
-      path: '/api/billing/webhook'
-      fullPath: '/api/billing/webhook'
-      preLoaderRoute: typeof ApiBillingWebhookRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/api/auth/workspace': {
-      id: '/api/auth/workspace'
-      path: '/api/auth/workspace'
-      fullPath: '/api/auth/workspace'
-      preLoaderRoute: typeof ApiAuthWorkspaceRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/api/auth/profile': {
-      id: '/api/auth/profile'
-      path: '/api/auth/profile'
-      fullPath: '/api/auth/profile'
-      preLoaderRoute: typeof ApiAuthProfileRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/api/auth/me': {
-      id: '/api/auth/me'
-      path: '/api/auth/me'
-      fullPath: '/api/auth/me'
-      preLoaderRoute: typeof ApiAuthMeRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/api/auth/$': {
-      id: '/api/auth/$'
-      path: '/api/auth/$'
-      fullPath: '/api/auth/$'
-      preLoaderRoute: typeof ApiAuthSplatRouteImport
+    '/api/actions/': {
+      id: '/api/actions/'
+      path: '/api/actions'
+      fullPath: '/api/actions/'
+      preLoaderRoute: typeof ApiActionsIndexRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/agent/overview': {
@@ -5126,620 +4895,263 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiAgentOverviewRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/_app/sites/$': {
-      id: '/_app/sites/$'
-      path: '/$'
-      fullPath: '/sites/$'
-      preLoaderRoute: typeof AppSitesSplatRouteImport
-      parentRoute: typeof AppSitesRoute
-    }
-    '/_app/settings/$': {
-      id: '/_app/settings/$'
-      path: '/$'
-      fullPath: '/settings/$'
-      preLoaderRoute: typeof AppSettingsSplatRouteImport
-      parentRoute: typeof AppSettingsRoute
-    }
-    '/.well-known/oauth-protected-resource/$': {
-      id: '/.well-known/oauth-protected-resource/$'
-      path: '/.well-known/oauth-protected-resource/$'
-      fullPath: '/.well-known/oauth-protected-resource/$'
-      preLoaderRoute: typeof DotwellKnownOauthProtectedResourceSplatRouteImport
+    '/api/audit/': {
+      id: '/api/audit/'
+      path: '/api/audit'
+      fullPath: '/api/audit/'
+      preLoaderRoute: typeof ApiAuditIndexRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/api/yandex/connections/': {
-      id: '/api/yandex/connections/'
-      path: '/api/yandex/connections'
-      fullPath: '/api/yandex/connections/'
-      preLoaderRoute: typeof ApiYandexConnectionsIndexRouteImport
+    '/api/auth/$': {
+      id: '/api/auth/$'
+      path: '/api/auth/$'
+      fullPath: '/api/auth/$'
+      preLoaderRoute: typeof ApiAuthSplatRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/api/workspace/issues/': {
-      id: '/api/workspace/issues/'
-      path: '/api/workspace/issues'
-      fullPath: '/api/workspace/issues/'
-      preLoaderRoute: typeof ApiWorkspaceIssuesIndexRouteImport
+    '/api/auth/me': {
+      id: '/api/auth/me'
+      path: '/api/auth/me'
+      fullPath: '/api/auth/me'
+      preLoaderRoute: typeof ApiAuthMeRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/api/widget/threads/': {
-      id: '/api/widget/threads/'
-      path: '/api/widget/threads'
-      fullPath: '/api/widget/threads/'
-      preLoaderRoute: typeof ApiWidgetThreadsIndexRouteImport
+    '/api/auth/profile': {
+      id: '/api/auth/profile'
+      path: '/api/auth/profile'
+      fullPath: '/api/auth/profile'
+      preLoaderRoute: typeof ApiAuthProfileRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/api/stripe/connections/': {
-      id: '/api/stripe/connections/'
-      path: '/api/stripe/connections'
-      fullPath: '/api/stripe/connections/'
-      preLoaderRoute: typeof ApiStripeConnectionsIndexRouteImport
+    '/api/auth/workspace': {
+      id: '/api/auth/workspace'
+      path: '/api/auth/workspace'
+      fullPath: '/api/auth/workspace'
+      preLoaderRoute: typeof ApiAuthWorkspaceRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/api/gsc/connections/': {
-      id: '/api/gsc/connections/'
-      path: '/api/gsc/connections'
-      fullPath: '/api/gsc/connections/'
-      preLoaderRoute: typeof ApiGscConnectionsIndexRouteImport
+    '/api/billing/webhook': {
+      id: '/api/billing/webhook'
+      path: '/api/billing/webhook'
+      fullPath: '/api/billing/webhook'
+      preLoaderRoute: typeof ApiBillingWebhookRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/api/github/connections/': {
-      id: '/api/github/connections/'
-      path: '/api/github/connections'
-      fullPath: '/api/github/connections/'
-      preLoaderRoute: typeof ApiGithubConnectionsIndexRouteImport
+    '/api/billing/workspace': {
+      id: '/api/billing/workspace'
+      path: '/api/billing/workspace'
+      fullPath: '/api/billing/workspace'
+      preLoaderRoute: typeof ApiBillingWorkspaceRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/api/email/connections/': {
-      id: '/api/email/connections/'
-      path: '/api/email/connections'
-      fullPath: '/api/email/connections/'
-      preLoaderRoute: typeof ApiEmailConnectionsIndexRouteImport
+    '/api/directories/': {
+      id: '/api/directories/'
+      path: '/api/directories'
+      fullPath: '/api/directories/'
+      preLoaderRoute: typeof ApiDirectoriesIndexRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/api/bing/connections/': {
-      id: '/api/bing/connections/'
-      path: '/api/bing/connections'
-      fullPath: '/api/bing/connections/'
-      preLoaderRoute: typeof ApiBingConnectionsIndexRouteImport
+    '/api/directories/$id': {
+      id: '/api/directories/$id'
+      path: '/api/directories/$id'
+      fullPath: '/api/directories/$id'
+      preLoaderRoute: typeof ApiDirectoriesIdRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/api/auth/tokens/': {
-      id: '/api/auth/tokens/'
-      path: '/api/auth/tokens'
-      fullPath: '/api/auth/tokens/'
-      preLoaderRoute: typeof ApiAuthTokensIndexRouteImport
+    '/api/email/legacy-sources': {
+      id: '/api/email/legacy-sources'
+      path: '/api/email/legacy-sources'
+      fullPath: '/api/email/legacy-sources'
+      preLoaderRoute: typeof ApiEmailLegacySourcesRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/api/auth/api-keys/': {
-      id: '/api/auth/api-keys/'
-      path: '/api/auth/api-keys'
-      fullPath: '/api/auth/api-keys/'
-      preLoaderRoute: typeof ApiAuthApiKeysIndexRouteImport
+    '/api/events/': {
+      id: '/api/events/'
+      path: '/api/events'
+      fullPath: '/api/events/'
+      preLoaderRoute: typeof ApiEventsIndexRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/api/audit/events/': {
-      id: '/api/audit/events/'
-      path: '/api/audit/events'
-      fullPath: '/api/audit/events/'
-      preLoaderRoute: typeof ApiAuditEventsIndexRouteImport
+    '/api/events/$id': {
+      id: '/api/events/$id'
+      path: '/api/events/$id'
+      fullPath: '/api/events/$id'
+      preLoaderRoute: typeof ApiEventsIdRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/api/actions/$id/': {
-      id: '/api/actions/$id/'
-      path: '/api/actions/$id'
-      fullPath: '/api/actions/$id/'
-      preLoaderRoute: typeof ApiActionsIdIndexRouteImport
+    '/api/github/callback': {
+      id: '/api/github/callback'
+      path: '/api/github/callback'
+      fullPath: '/api/github/callback'
+      preLoaderRoute: typeof ApiGithubCallbackRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/api/yandex/connections/api-token': {
-      id: '/api/yandex/connections/api-token'
-      path: '/api/yandex/connections/api-token'
-      fullPath: '/api/yandex/connections/api-token'
-      preLoaderRoute: typeof ApiYandexConnectionsApiTokenRouteImport
+    '/api/github/webhook': {
+      id: '/api/github/webhook'
+      path: '/api/github/webhook'
+      fullPath: '/api/github/webhook'
+      preLoaderRoute: typeof ApiGithubWebhookRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/api/workspace/tools/usage': {
-      id: '/api/workspace/tools/usage'
-      path: '/api/workspace/tools/usage'
-      fullPath: '/api/workspace/tools/usage'
-      preLoaderRoute: typeof ApiWorkspaceToolsUsageRouteImport
+    '/api/inbox/events': {
+      id: '/api/inbox/events'
+      path: '/api/inbox/events'
+      fullPath: '/api/inbox/events'
+      preLoaderRoute: typeof ApiInboxEventsRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/api/webhook-endpoints/$id/test': {
-      id: '/api/webhook-endpoints/$id/test'
-      path: '/test'
-      fullPath: '/api/webhook-endpoints/$id/test'
-      preLoaderRoute: typeof ApiWebhookEndpointsIdTestRouteImport
-      parentRoute: typeof ApiWebhookEndpointsIdRoute
-    }
-    '/api/webhook-endpoints/$id/deliveries': {
-      id: '/api/webhook-endpoints/$id/deliveries'
-      path: '/deliveries'
-      fullPath: '/api/webhook-endpoints/$id/deliveries'
-      preLoaderRoute: typeof ApiWebhookEndpointsIdDeliveriesRouteImport
-      parentRoute: typeof ApiWebhookEndpointsIdRoute
-    }
-    '/api/stripe/webhook/$siteId': {
-      id: '/api/stripe/webhook/$siteId'
-      path: '/api/stripe/webhook/$siteId'
-      fullPath: '/api/stripe/webhook/$siteId'
-      preLoaderRoute: typeof ApiStripeWebhookSiteIdRouteImport
+    '/api/inbox/threads': {
+      id: '/api/inbox/threads'
+      path: '/api/inbox/threads'
+      fullPath: '/api/inbox/threads'
+      preLoaderRoute: typeof ApiInboxThreadsRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/api/sites/$id/summary': {
-      id: '/api/sites/$id/summary'
-      path: '/summary'
-      fullPath: '/api/sites/$id/summary'
-      preLoaderRoute: typeof ApiSitesIdSummaryRouteImport
-      parentRoute: typeof ApiSitesIdRoute
-    }
-    '/api/sites/$id/stripe-reclassify': {
-      id: '/api/sites/$id/stripe-reclassify'
-      path: '/stripe-reclassify'
-      fullPath: '/api/sites/$id/stripe-reclassify'
-      preLoaderRoute: typeof ApiSitesIdStripeReclassifyRouteImport
-      parentRoute: typeof ApiSitesIdRoute
-    }
-    '/api/sites/$id/stripe-diagnose': {
-      id: '/api/sites/$id/stripe-diagnose'
-      path: '/stripe-diagnose'
-      fullPath: '/api/sites/$id/stripe-diagnose'
-      preLoaderRoute: typeof ApiSitesIdStripeDiagnoseRouteImport
-      parentRoute: typeof ApiSitesIdRoute
-    }
-    '/api/sites/$id/stripe': {
-      id: '/api/sites/$id/stripe'
-      path: '/stripe'
-      fullPath: '/api/sites/$id/stripe'
-      preLoaderRoute: typeof ApiSitesIdStripeRouteImport
-      parentRoute: typeof ApiSitesIdRoute
-    }
-    '/api/sites/$id/source-mapping': {
-      id: '/api/sites/$id/source-mapping'
-      path: '/source-mapping'
-      fullPath: '/api/sites/$id/source-mapping'
-      preLoaderRoute: typeof ApiSitesIdSourceMappingRouteImport
-      parentRoute: typeof ApiSitesIdRoute
-    }
-    '/api/sites/$id/social-preview': {
-      id: '/api/sites/$id/social-preview'
-      path: '/social-preview'
-      fullPath: '/api/sites/$id/social-preview'
-      preLoaderRoute: typeof ApiSitesIdSocialPreviewRouteImport
-      parentRoute: typeof ApiSitesIdRoute
-    }
-    '/api/sites/$id/social-media': {
-      id: '/api/sites/$id/social-media'
-      path: '/social-media'
-      fullPath: '/api/sites/$id/social-media'
-      preLoaderRoute: typeof ApiSitesIdSocialMediaRouteImport
-      parentRoute: typeof ApiSitesIdRoute
-    }
-    '/api/sites/$id/social': {
-      id: '/api/sites/$id/social'
-      path: '/social'
-      fullPath: '/api/sites/$id/social'
-      preLoaderRoute: typeof ApiSitesIdSocialRouteImport
-      parentRoute: typeof ApiSitesIdRoute
-    }
-    '/api/sites/$id/snippet': {
-      id: '/api/sites/$id/snippet'
-      path: '/snippet'
-      fullPath: '/api/sites/$id/snippet'
-      preLoaderRoute: typeof ApiSitesIdSnippetRouteImport
-      parentRoute: typeof ApiSitesIdRoute
-    }
-    '/api/sites/$id/share-links': {
-      id: '/api/sites/$id/share-links'
-      path: '/share-links'
-      fullPath: '/api/sites/$id/share-links'
-      preLoaderRoute: typeof ApiSitesIdShareLinksRouteImport
-      parentRoute: typeof ApiSitesIdRoute
-    }
-    '/api/sites/$id/seo-audit': {
-      id: '/api/sites/$id/seo-audit'
-      path: '/seo-audit'
-      fullPath: '/api/sites/$id/seo-audit'
-      preLoaderRoute: typeof ApiSitesIdSeoAuditRouteImport
-      parentRoute: typeof ApiSitesIdRoute
-    }
-    '/api/sites/$id/onboarding': {
-      id: '/api/sites/$id/onboarding'
-      path: '/onboarding'
-      fullPath: '/api/sites/$id/onboarding'
-      preLoaderRoute: typeof ApiSitesIdOnboardingRouteImport
-      parentRoute: typeof ApiSitesIdRoute
-    }
-    '/api/sites/$id/move': {
-      id: '/api/sites/$id/move'
-      path: '/move'
-      fullPath: '/api/sites/$id/move'
-      preLoaderRoute: typeof ApiSitesIdMoveRouteImport
-      parentRoute: typeof ApiSitesIdRoute
-    }
-    '/api/sites/$id/learned-rules': {
-      id: '/api/sites/$id/learned-rules'
-      path: '/learned-rules'
-      fullPath: '/api/sites/$id/learned-rules'
-      preLoaderRoute: typeof ApiSitesIdLearnedRulesRouteImport
-      parentRoute: typeof ApiSitesIdRoute
-    }
-    '/api/sites/$id/github': {
-      id: '/api/sites/$id/github'
-      path: '/github'
-      fullPath: '/api/sites/$id/github'
-      preLoaderRoute: typeof ApiSitesIdGithubRouteImport
-      parentRoute: typeof ApiSitesIdRoute
-    }
-    '/api/sites/$id/billing': {
-      id: '/api/sites/$id/billing'
-      path: '/billing'
-      fullPath: '/api/sites/$id/billing'
-      preLoaderRoute: typeof ApiSitesIdBillingRouteImport
-      parentRoute: typeof ApiSitesIdRoute
-    }
-    '/api/sites/$id/audit': {
-      id: '/api/sites/$id/audit'
-      path: '/audit'
-      fullPath: '/api/sites/$id/audit'
-      preLoaderRoute: typeof ApiSitesIdAuditRouteImport
-      parentRoute: typeof ApiSitesIdRoute
-    }
-    '/api/sites/$id/attribution-repair': {
-      id: '/api/sites/$id/attribution-repair'
-      path: '/attribution-repair'
-      fullPath: '/api/sites/$id/attribution-repair'
-      preLoaderRoute: typeof ApiSitesIdAttributionRepairRouteImport
-      parentRoute: typeof ApiSitesIdRoute
-    }
-    '/api/sites/$id/attribution-diag': {
-      id: '/api/sites/$id/attribution-diag'
-      path: '/attribution-diag'
-      fullPath: '/api/sites/$id/attribution-diag'
-      preLoaderRoute: typeof ApiSitesIdAttributionDiagRouteImport
-      parentRoute: typeof ApiSitesIdRoute
-    }
-    '/api/sites/$id/attribution-backfill': {
-      id: '/api/sites/$id/attribution-backfill'
-      path: '/attribution-backfill'
-      fullPath: '/api/sites/$id/attribution-backfill'
-      preLoaderRoute: typeof ApiSitesIdAttributionBackfillRouteImport
-      parentRoute: typeof ApiSitesIdRoute
-    }
-    '/api/sites/$id/attention-records': {
-      id: '/api/sites/$id/attention-records'
-      path: '/attention-records'
-      fullPath: '/api/sites/$id/attention-records'
-      preLoaderRoute: typeof ApiSitesIdAttentionRecordsRouteImport
-      parentRoute: typeof ApiSitesIdRoute
-    }
-    '/api/sites/$id/approval-metrics': {
-      id: '/api/sites/$id/approval-metrics'
-      path: '/approval-metrics'
-      fullPath: '/api/sites/$id/approval-metrics'
-      preLoaderRoute: typeof ApiSitesIdApprovalMetricsRouteImport
-      parentRoute: typeof ApiSitesIdRoute
-    }
-    '/api/sites/$id/agent-policy': {
-      id: '/api/sites/$id/agent-policy'
-      path: '/agent-policy'
-      fullPath: '/api/sites/$id/agent-policy'
-      preLoaderRoute: typeof ApiSitesIdAgentPolicyRouteImport
-      parentRoute: typeof ApiSitesIdRoute
-    }
-    '/api/sites/$id/agent-knowledge': {
-      id: '/api/sites/$id/agent-knowledge'
-      path: '/agent-knowledge'
-      fullPath: '/api/sites/$id/agent-knowledge'
-      preLoaderRoute: typeof ApiSitesIdAgentKnowledgeRouteImport
-      parentRoute: typeof ApiSitesIdRoute
-    }
-    '/api/public/shared-reports/$token': {
-      id: '/api/public/shared-reports/$token'
-      path: '/api/public/shared-reports/$token'
-      fullPath: '/api/public/shared-reports/$token'
-      preLoaderRoute: typeof ApiPublicSharedReportsTokenRouteImport
+    '/api/inbox/webhook': {
+      id: '/api/inbox/webhook'
+      path: '/api/inbox/webhook'
+      fullPath: '/api/inbox/webhook'
+      preLoaderRoute: typeof ApiInboxWebhookRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/api/payments/webhook/$siteId': {
-      id: '/api/payments/webhook/$siteId'
-      path: '/api/payments/webhook/$siteId'
-      fullPath: '/api/payments/webhook/$siteId'
-      preLoaderRoute: typeof ApiPaymentsWebhookSiteIdRouteImport
+    '/api/integrations/': {
+      id: '/api/integrations/'
+      path: '/api/integrations'
+      fullPath: '/api/integrations/'
+      preLoaderRoute: typeof ApiIntegrationsIndexRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/api/integrations/$provider/doctor': {
-      id: '/api/integrations/$provider/doctor'
-      path: '/api/integrations/$provider/doctor'
-      fullPath: '/api/integrations/$provider/doctor'
-      preLoaderRoute: typeof ApiIntegrationsProviderDoctorRouteImport
+    '/api/invites/': {
+      id: '/api/invites/'
+      path: '/api/invites'
+      fullPath: '/api/invites/'
+      preLoaderRoute: typeof ApiInvitesIndexRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/api/inbox/webhook/generic': {
-      id: '/api/inbox/webhook/generic'
-      path: '/generic'
-      fullPath: '/api/inbox/webhook/generic'
-      preLoaderRoute: typeof ApiInboxWebhookGenericRouteImport
-      parentRoute: typeof ApiInboxWebhookRoute
-    }
-    '/api/inbox/webhook/$siteId': {
-      id: '/api/inbox/webhook/$siteId'
-      path: '/$siteId'
-      fullPath: '/api/inbox/webhook/$siteId'
-      preLoaderRoute: typeof ApiInboxWebhookSiteIdRouteImport
-      parentRoute: typeof ApiInboxWebhookRoute
-    }
-    '/api/inbox/threads/$threadId': {
-      id: '/api/inbox/threads/$threadId'
-      path: '/$threadId'
-      fullPath: '/api/inbox/threads/$threadId'
-      preLoaderRoute: typeof ApiInboxThreadsThreadIdRouteImport
-      parentRoute: typeof ApiInboxThreadsRoute
-    }
-    '/api/identity/github/repos': {
-      id: '/api/identity/github/repos'
-      path: '/api/identity/github/repos'
-      fullPath: '/api/identity/github/repos'
-      preLoaderRoute: typeof ApiIdentityGithubReposRouteImport
+    '/api/invites/$id': {
+      id: '/api/invites/$id'
+      path: '/api/invites/$id'
+      fullPath: '/api/invites/$id'
+      preLoaderRoute: typeof ApiInvitesIdRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/api/gsc/oauth-cleanups/retry': {
-      id: '/api/gsc/oauth-cleanups/retry'
-      path: '/api/gsc/oauth-cleanups/retry'
-      fullPath: '/api/gsc/oauth-cleanups/retry'
-      preLoaderRoute: typeof ApiGscOauthCleanupsRetryRouteImport
+    '/api/invites/stats': {
+      id: '/api/invites/stats'
+      path: '/api/invites/stats'
+      fullPath: '/api/invites/stats'
+      preLoaderRoute: typeof ApiInvitesStatsRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/api/gsc/connections/connect': {
-      id: '/api/gsc/connections/connect'
-      path: '/api/gsc/connections/connect'
-      fullPath: '/api/gsc/connections/connect'
-      preLoaderRoute: typeof ApiGscConnectionsConnectRouteImport
+    '/api/managed-tools/execute': {
+      id: '/api/managed-tools/execute'
+      path: '/api/managed-tools/execute'
+      fullPath: '/api/managed-tools/execute'
+      preLoaderRoute: typeof ApiManagedToolsExecuteRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/api/github/connections/connect': {
-      id: '/api/github/connections/connect'
-      path: '/api/github/connections/connect'
-      fullPath: '/api/github/connections/connect'
-      preLoaderRoute: typeof ApiGithubConnectionsConnectRouteImport
+    '/api/mcp/connector': {
+      id: '/api/mcp/connector'
+      path: '/connector'
+      fullPath: '/api/mcp/connector'
+      preLoaderRoute: typeof ApiMcpConnectorRouteImport
+      parentRoute: typeof ApiMcpRoute
+    }
+    '/api/orgs/': {
+      id: '/api/orgs/'
+      path: '/api/orgs'
+      fullPath: '/api/orgs/'
+      preLoaderRoute: typeof ApiOrgsIndexRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/api/event-deliveries/$id/replay': {
-      id: '/api/event-deliveries/$id/replay'
-      path: '/api/event-deliveries/$id/replay'
-      fullPath: '/api/event-deliveries/$id/replay'
-      preLoaderRoute: typeof ApiEventDeliveriesIdReplayRouteImport
+    '/api/orgs/attention-records': {
+      id: '/api/orgs/attention-records'
+      path: '/api/orgs/attention-records'
+      fullPath: '/api/orgs/attention-records'
+      preLoaderRoute: typeof ApiOrgsAttentionRecordsRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/api/email/oauth-cleanups/retry': {
-      id: '/api/email/oauth-cleanups/retry'
-      path: '/api/email/oauth-cleanups/retry'
-      fullPath: '/api/email/oauth-cleanups/retry'
-      preLoaderRoute: typeof ApiEmailOauthCleanupsRetryRouteImport
+    '/api/overview/directories': {
+      id: '/api/overview/directories'
+      path: '/directories'
+      fullPath: '/api/overview/directories'
+      preLoaderRoute: typeof ApiOverviewDirectoriesRouteImport
+      parentRoute: typeof ApiOverviewRoute
+    }
+    '/api/overview/inbox': {
+      id: '/api/overview/inbox'
+      path: '/inbox'
+      fullPath: '/api/overview/inbox'
+      preLoaderRoute: typeof ApiOverviewInboxRouteImport
+      parentRoute: typeof ApiOverviewRoute
+    }
+    '/api/sites/': {
+      id: '/api/sites/'
+      path: '/api/sites'
+      fullPath: '/api/sites/'
+      preLoaderRoute: typeof ApiSitesIndexRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/api/bing/oauth/callback': {
-      id: '/api/bing/oauth/callback'
-      path: '/api/bing/oauth/callback'
-      fullPath: '/api/bing/oauth/callback'
-      preLoaderRoute: typeof ApiBingOauthCallbackRouteImport
+    '/api/sites/$id': {
+      id: '/api/sites/$id'
+      path: '/api/sites/$id'
+      fullPath: '/api/sites/$id'
+      preLoaderRoute: typeof ApiSitesIdRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/api/bing/connections/connect': {
-      id: '/api/bing/connections/connect'
-      path: '/api/bing/connections/connect'
-      fullPath: '/api/bing/connections/connect'
-      preLoaderRoute: typeof ApiBingConnectionsConnectRouteImport
+    '/api/webhook-endpoints/': {
+      id: '/api/webhook-endpoints/'
+      path: '/api/webhook-endpoints'
+      fullPath: '/api/webhook-endpoints/'
+      preLoaderRoute: typeof ApiWebhookEndpointsIndexRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/api/bing/connections/api-token': {
-      id: '/api/bing/connections/api-token'
-      path: '/api/bing/connections/api-token'
-      fullPath: '/api/bing/connections/api-token'
-      preLoaderRoute: typeof ApiBingConnectionsApiTokenRouteImport
+    '/api/webhook-endpoints/$id': {
+      id: '/api/webhook-endpoints/$id'
+      path: '/api/webhook-endpoints/$id'
+      fullPath: '/api/webhook-endpoints/$id'
+      preLoaderRoute: typeof ApiWebhookEndpointsIdRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/api/auth/workspace/logo': {
-      id: '/api/auth/workspace/logo'
-      path: '/logo'
-      fullPath: '/api/auth/workspace/logo'
-      preLoaderRoute: typeof ApiAuthWorkspaceLogoRouteImport
-      parentRoute: typeof ApiAuthWorkspaceRoute
-    }
-    '/api/auth/tokens/$id': {
-      id: '/api/auth/tokens/$id'
-      path: '/api/auth/tokens/$id'
-      fullPath: '/api/auth/tokens/$id'
-      preLoaderRoute: typeof ApiAuthTokensIdRouteImport
+    '/api/widget/events': {
+      id: '/api/widget/events'
+      path: '/api/widget/events'
+      fullPath: '/api/widget/events'
+      preLoaderRoute: typeof ApiWidgetEventsRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/api/auth/profile/avatar': {
-      id: '/api/auth/profile/avatar'
-      path: '/avatar'
-      fullPath: '/api/auth/profile/avatar'
-      preLoaderRoute: typeof ApiAuthProfileAvatarRouteImport
-      parentRoute: typeof ApiAuthProfileRoute
-    }
-    '/api/auth/google/callback': {
-      id: '/api/auth/google/callback'
-      path: '/api/auth/google/callback'
-      fullPath: '/api/auth/google/callback'
-      preLoaderRoute: typeof ApiAuthGoogleCallbackRouteImport
+    '/api/widget/guest-session': {
+      id: '/api/widget/guest-session'
+      path: '/api/widget/guest-session'
+      fullPath: '/api/widget/guest-session'
+      preLoaderRoute: typeof ApiWidgetGuestSessionRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/api/auth/api-keys/$id': {
-      id: '/api/auth/api-keys/$id'
-      path: '/api/auth/api-keys/$id'
-      fullPath: '/api/auth/api-keys/$id'
-      preLoaderRoute: typeof ApiAuthApiKeysIdRouteImport
+    '/api/widget/logo': {
+      id: '/api/widget/logo'
+      path: '/api/widget/logo'
+      fullPath: '/api/widget/logo'
+      preLoaderRoute: typeof ApiWidgetLogoRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/api/auth/account-deletion/preview': {
-      id: '/api/auth/account-deletion/preview'
-      path: '/api/auth/account-deletion/preview'
-      fullPath: '/api/auth/account-deletion/preview'
-      preLoaderRoute: typeof ApiAuthAccountDeletionPreviewRouteImport
+    '/api/widget/session': {
+      id: '/api/widget/session'
+      path: '/api/widget/session'
+      fullPath: '/api/widget/session'
+      preLoaderRoute: typeof ApiWidgetSessionRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/api/auth/account-deletion/confirm': {
-      id: '/api/auth/account-deletion/confirm'
-      path: '/api/auth/account-deletion/confirm'
-      fullPath: '/api/auth/account-deletion/confirm'
-      preLoaderRoute: typeof ApiAuthAccountDeletionConfirmRouteImport
+    '/api/workspace/portfolio-overview': {
+      id: '/api/workspace/portfolio-overview'
+      path: '/api/workspace/portfolio-overview'
+      fullPath: '/api/workspace/portfolio-overview'
+      preLoaderRoute: typeof ApiWorkspacePortfolioOverviewRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/api/attention-records/$recordUid/resolve': {
-      id: '/api/attention-records/$recordUid/resolve'
-      path: '/api/attention-records/$recordUid/resolve'
-      fullPath: '/api/attention-records/$recordUid/resolve'
-      preLoaderRoute: typeof ApiAttentionRecordsRecordUidResolveRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/api/analytics/$siteId/visitor-journey': {
-      id: '/api/analytics/$siteId/visitor-journey'
-      path: '/api/analytics/$siteId/visitor-journey'
-      fullPath: '/api/analytics/$siteId/visitor-journey'
-      preLoaderRoute: typeof ApiAnalyticsSiteIdVisitorJourneyRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/api/analytics/$siteId/revenue-journey': {
-      id: '/api/analytics/$siteId/revenue-journey'
-      path: '/api/analytics/$siteId/revenue-journey'
-      fullPath: '/api/analytics/$siteId/revenue-journey'
-      preLoaderRoute: typeof ApiAnalyticsSiteIdRevenueJourneyRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/api/analytics/$siteId/revenue': {
-      id: '/api/analytics/$siteId/revenue'
-      path: '/api/analytics/$siteId/revenue'
-      fullPath: '/api/analytics/$siteId/revenue'
-      preLoaderRoute: typeof ApiAnalyticsSiteIdRevenueRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/api/analytics/$siteId/recent-visitors': {
-      id: '/api/analytics/$siteId/recent-visitors'
-      path: '/api/analytics/$siteId/recent-visitors'
-      fullPath: '/api/analytics/$siteId/recent-visitors'
-      preLoaderRoute: typeof ApiAnalyticsSiteIdRecentVisitorsRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/api/analytics/$siteId/realtime': {
-      id: '/api/analytics/$siteId/realtime'
-      path: '/api/analytics/$siteId/realtime'
-      fullPath: '/api/analytics/$siteId/realtime'
-      preLoaderRoute: typeof ApiAnalyticsSiteIdRealtimeRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/api/analytics/$siteId/overview': {
-      id: '/api/analytics/$siteId/overview'
-      path: '/api/analytics/$siteId/overview'
-      fullPath: '/api/analytics/$siteId/overview'
-      preLoaderRoute: typeof ApiAnalyticsSiteIdOverviewRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/api/analytics/$siteId/flow': {
-      id: '/api/analytics/$siteId/flow'
-      path: '/api/analytics/$siteId/flow'
-      fullPath: '/api/analytics/$siteId/flow'
-      preLoaderRoute: typeof ApiAnalyticsSiteIdFlowRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/api/analytics/$siteId/attribution-health': {
-      id: '/api/analytics/$siteId/attribution-health'
-      path: '/api/analytics/$siteId/attribution-health'
-      fullPath: '/api/analytics/$siteId/attribution-health'
-      preLoaderRoute: typeof ApiAnalyticsSiteIdAttributionHealthRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/api/agent/runtimes/heartbeat': {
-      id: '/api/agent/runtimes/heartbeat'
-      path: '/api/agent/runtimes/heartbeat'
-      fullPath: '/api/agent/runtimes/heartbeat'
-      preLoaderRoute: typeof ApiAgentRuntimesHeartbeatRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/api/agent/jobs/claim': {
-      id: '/api/agent/jobs/claim'
-      path: '/api/agent/jobs/claim'
-      fullPath: '/api/agent/jobs/claim'
-      preLoaderRoute: typeof ApiAgentJobsClaimRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/api/actions/$id/run': {
-      id: '/api/actions/$id/run'
-      path: '/api/actions/$id/run'
-      fullPath: '/api/actions/$id/run'
-      preLoaderRoute: typeof ApiActionsIdRunRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/api/actions/$id/retry': {
-      id: '/api/actions/$id/retry'
-      path: '/api/actions/$id/retry'
-      fullPath: '/api/actions/$id/retry'
-      preLoaderRoute: typeof ApiActionsIdRetryRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/api/actions/$id/reject': {
-      id: '/api/actions/$id/reject'
-      path: '/api/actions/$id/reject'
-      fullPath: '/api/actions/$id/reject'
-      preLoaderRoute: typeof ApiActionsIdRejectRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/api/actions/$id/approve': {
-      id: '/api/actions/$id/approve'
-      path: '/api/actions/$id/approve'
-      fullPath: '/api/actions/$id/approve'
-      preLoaderRoute: typeof ApiActionsIdApproveRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/_app/w/$workspaceSlug/social': {
-      id: '/_app/w/$workspaceSlug/social'
-      path: '/w/$workspaceSlug/social'
-      fullPath: '/w/$workspaceSlug/social'
-      preLoaderRoute: typeof AppWWorkspaceSlugSocialRouteImport
-      parentRoute: typeof AppRoute
-    }
-    '/_app/w/$workspaceSlug/sites': {
-      id: '/_app/w/$workspaceSlug/sites'
-      path: '/w/$workspaceSlug/sites'
-      fullPath: '/w/$workspaceSlug/sites'
-      preLoaderRoute: typeof AppWWorkspaceSlugSitesRouteImport
-      parentRoute: typeof AppRoute
-    }
-    '/_app/w/$workspaceSlug/settings': {
-      id: '/_app/w/$workspaceSlug/settings'
-      path: '/w/$workspaceSlug/settings'
-      fullPath: '/w/$workspaceSlug/settings'
-      preLoaderRoute: typeof AppWWorkspaceSlugSettingsRouteImport
-      parentRoute: typeof AppRoute
-    }
-    '/_app/w/$workspaceSlug/products': {
-      id: '/_app/w/$workspaceSlug/products'
-      path: '/w/$workspaceSlug/products'
-      fullPath: '/w/$workspaceSlug/products'
-      preLoaderRoute: typeof AppWWorkspaceSlugProductsRouteImport
-      parentRoute: typeof AppRoute
-    }
-    '/_app/w/$workspaceSlug/overview': {
-      id: '/_app/w/$workspaceSlug/overview'
-      path: '/w/$workspaceSlug/overview'
-      fullPath: '/w/$workspaceSlug/overview'
-      preLoaderRoute: typeof AppWWorkspaceSlugOverviewRouteImport
-      parentRoute: typeof AppRoute
-    }
-    '/_app/w/$workspaceSlug/mail': {
-      id: '/_app/w/$workspaceSlug/mail'
-      path: '/w/$workspaceSlug/mail'
-      fullPath: '/w/$workspaceSlug/mail'
-      preLoaderRoute: typeof AppWWorkspaceSlugMailRouteImport
-      parentRoute: typeof AppRoute
-    }
-    '/_app/w/$workspaceSlug/inbox': {
-      id: '/_app/w/$workspaceSlug/inbox'
-      path: '/w/$workspaceSlug/inbox'
-      fullPath: '/w/$workspaceSlug/inbox'
-      preLoaderRoute: typeof AppWWorkspaceSlugInboxRouteImport
+    '/_app/w/$workspaceSlug/agents': {
+      id: '/_app/w/$workspaceSlug/agents'
+      path: '/w/$workspaceSlug/agents'
+      fullPath: '/w/$workspaceSlug/agents'
+      preLoaderRoute: typeof AppWWorkspaceSlugAgentsRouteImport
       parentRoute: typeof AppRoute
     }
     '/_app/w/$workspaceSlug/analytics': {
@@ -5749,103 +5161,600 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppWWorkspaceSlugAnalyticsRouteImport
       parentRoute: typeof AppRoute
     }
-    '/_app/w/$workspaceSlug/agents': {
-      id: '/_app/w/$workspaceSlug/agents'
-      path: '/w/$workspaceSlug/agents'
-      fullPath: '/w/$workspaceSlug/agents'
-      preLoaderRoute: typeof AppWWorkspaceSlugAgentsRouteImport
+    '/_app/w/$workspaceSlug/inbox': {
+      id: '/_app/w/$workspaceSlug/inbox'
+      path: '/w/$workspaceSlug/inbox'
+      fullPath: '/w/$workspaceSlug/inbox'
+      preLoaderRoute: typeof AppWWorkspaceSlugInboxRouteImport
       parentRoute: typeof AppRoute
     }
-    '/api/workspace/issues/$issueId/': {
-      id: '/api/workspace/issues/$issueId/'
-      path: '/api/workspace/issues/$issueId'
-      fullPath: '/api/workspace/issues/$issueId/'
-      preLoaderRoute: typeof ApiWorkspaceIssuesIssueIdIndexRouteImport
+    '/_app/w/$workspaceSlug/mail': {
+      id: '/_app/w/$workspaceSlug/mail'
+      path: '/w/$workspaceSlug/mail'
+      fullPath: '/w/$workspaceSlug/mail'
+      preLoaderRoute: typeof AppWWorkspaceSlugMailRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/w/$workspaceSlug/overview': {
+      id: '/_app/w/$workspaceSlug/overview'
+      path: '/w/$workspaceSlug/overview'
+      fullPath: '/w/$workspaceSlug/overview'
+      preLoaderRoute: typeof AppWWorkspaceSlugOverviewRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/w/$workspaceSlug/products': {
+      id: '/_app/w/$workspaceSlug/products'
+      path: '/w/$workspaceSlug/products'
+      fullPath: '/w/$workspaceSlug/products'
+      preLoaderRoute: typeof AppWWorkspaceSlugProductsRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/w/$workspaceSlug/settings': {
+      id: '/_app/w/$workspaceSlug/settings'
+      path: '/w/$workspaceSlug/settings'
+      fullPath: '/w/$workspaceSlug/settings'
+      preLoaderRoute: typeof AppWWorkspaceSlugSettingsRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/w/$workspaceSlug/sites': {
+      id: '/_app/w/$workspaceSlug/sites'
+      path: '/w/$workspaceSlug/sites'
+      fullPath: '/w/$workspaceSlug/sites'
+      preLoaderRoute: typeof AppWWorkspaceSlugSitesRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/w/$workspaceSlug/social': {
+      id: '/_app/w/$workspaceSlug/social'
+      path: '/w/$workspaceSlug/social'
+      fullPath: '/w/$workspaceSlug/social'
+      preLoaderRoute: typeof AppWWorkspaceSlugSocialRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/api/actions/$id/': {
+      id: '/api/actions/$id/'
+      path: '/api/actions/$id'
+      fullPath: '/api/actions/$id/'
+      preLoaderRoute: typeof ApiActionsIdIndexRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/api/widget/threads/$threadId/': {
-      id: '/api/widget/threads/$threadId/'
-      path: '/api/widget/threads/$threadId'
-      fullPath: '/api/widget/threads/$threadId/'
-      preLoaderRoute: typeof ApiWidgetThreadsThreadIdIndexRouteImport
+    '/api/actions/$id/approve': {
+      id: '/api/actions/$id/approve'
+      path: '/api/actions/$id/approve'
+      fullPath: '/api/actions/$id/approve'
+      preLoaderRoute: typeof ApiActionsIdApproveRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/api/sites/$id/widget/': {
-      id: '/api/sites/$id/widget/'
-      path: '/widget'
-      fullPath: '/api/sites/$id/widget/'
-      preLoaderRoute: typeof ApiSitesIdWidgetIndexRouteImport
+    '/api/actions/$id/reject': {
+      id: '/api/actions/$id/reject'
+      path: '/api/actions/$id/reject'
+      fullPath: '/api/actions/$id/reject'
+      preLoaderRoute: typeof ApiActionsIdRejectRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/actions/$id/retry': {
+      id: '/api/actions/$id/retry'
+      path: '/api/actions/$id/retry'
+      fullPath: '/api/actions/$id/retry'
+      preLoaderRoute: typeof ApiActionsIdRetryRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/actions/$id/run': {
+      id: '/api/actions/$id/run'
+      path: '/api/actions/$id/run'
+      fullPath: '/api/actions/$id/run'
+      preLoaderRoute: typeof ApiActionsIdRunRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/agent/jobs/claim': {
+      id: '/api/agent/jobs/claim'
+      path: '/api/agent/jobs/claim'
+      fullPath: '/api/agent/jobs/claim'
+      preLoaderRoute: typeof ApiAgentJobsClaimRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/agent/runtimes/heartbeat': {
+      id: '/api/agent/runtimes/heartbeat'
+      path: '/api/agent/runtimes/heartbeat'
+      fullPath: '/api/agent/runtimes/heartbeat'
+      preLoaderRoute: typeof ApiAgentRuntimesHeartbeatRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/analytics/$siteId/attribution-health': {
+      id: '/api/analytics/$siteId/attribution-health'
+      path: '/api/analytics/$siteId/attribution-health'
+      fullPath: '/api/analytics/$siteId/attribution-health'
+      preLoaderRoute: typeof ApiAnalyticsSiteIdAttributionHealthRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/analytics/$siteId/flow': {
+      id: '/api/analytics/$siteId/flow'
+      path: '/api/analytics/$siteId/flow'
+      fullPath: '/api/analytics/$siteId/flow'
+      preLoaderRoute: typeof ApiAnalyticsSiteIdFlowRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/analytics/$siteId/overview': {
+      id: '/api/analytics/$siteId/overview'
+      path: '/api/analytics/$siteId/overview'
+      fullPath: '/api/analytics/$siteId/overview'
+      preLoaderRoute: typeof ApiAnalyticsSiteIdOverviewRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/analytics/$siteId/realtime': {
+      id: '/api/analytics/$siteId/realtime'
+      path: '/api/analytics/$siteId/realtime'
+      fullPath: '/api/analytics/$siteId/realtime'
+      preLoaderRoute: typeof ApiAnalyticsSiteIdRealtimeRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/analytics/$siteId/recent-visitors': {
+      id: '/api/analytics/$siteId/recent-visitors'
+      path: '/api/analytics/$siteId/recent-visitors'
+      fullPath: '/api/analytics/$siteId/recent-visitors'
+      preLoaderRoute: typeof ApiAnalyticsSiteIdRecentVisitorsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/analytics/$siteId/revenue': {
+      id: '/api/analytics/$siteId/revenue'
+      path: '/api/analytics/$siteId/revenue'
+      fullPath: '/api/analytics/$siteId/revenue'
+      preLoaderRoute: typeof ApiAnalyticsSiteIdRevenueRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/analytics/$siteId/revenue-journey': {
+      id: '/api/analytics/$siteId/revenue-journey'
+      path: '/api/analytics/$siteId/revenue-journey'
+      fullPath: '/api/analytics/$siteId/revenue-journey'
+      preLoaderRoute: typeof ApiAnalyticsSiteIdRevenueJourneyRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/analytics/$siteId/visitor-journey': {
+      id: '/api/analytics/$siteId/visitor-journey'
+      path: '/api/analytics/$siteId/visitor-journey'
+      fullPath: '/api/analytics/$siteId/visitor-journey'
+      preLoaderRoute: typeof ApiAnalyticsSiteIdVisitorJourneyRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/attention-records/$recordUid/resolve': {
+      id: '/api/attention-records/$recordUid/resolve'
+      path: '/api/attention-records/$recordUid/resolve'
+      fullPath: '/api/attention-records/$recordUid/resolve'
+      preLoaderRoute: typeof ApiAttentionRecordsRecordUidResolveRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/audit/events/': {
+      id: '/api/audit/events/'
+      path: '/api/audit/events'
+      fullPath: '/api/audit/events/'
+      preLoaderRoute: typeof ApiAuditEventsIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/auth/account-deletion/confirm': {
+      id: '/api/auth/account-deletion/confirm'
+      path: '/api/auth/account-deletion/confirm'
+      fullPath: '/api/auth/account-deletion/confirm'
+      preLoaderRoute: typeof ApiAuthAccountDeletionConfirmRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/auth/account-deletion/preview': {
+      id: '/api/auth/account-deletion/preview'
+      path: '/api/auth/account-deletion/preview'
+      fullPath: '/api/auth/account-deletion/preview'
+      preLoaderRoute: typeof ApiAuthAccountDeletionPreviewRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/auth/api-keys/': {
+      id: '/api/auth/api-keys/'
+      path: '/api/auth/api-keys'
+      fullPath: '/api/auth/api-keys/'
+      preLoaderRoute: typeof ApiAuthApiKeysIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/auth/api-keys/$id': {
+      id: '/api/auth/api-keys/$id'
+      path: '/api/auth/api-keys/$id'
+      fullPath: '/api/auth/api-keys/$id'
+      preLoaderRoute: typeof ApiAuthApiKeysIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/auth/google/callback': {
+      id: '/api/auth/google/callback'
+      path: '/api/auth/google/callback'
+      fullPath: '/api/auth/google/callback'
+      preLoaderRoute: typeof ApiAuthGoogleCallbackRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/auth/profile/avatar': {
+      id: '/api/auth/profile/avatar'
+      path: '/avatar'
+      fullPath: '/api/auth/profile/avatar'
+      preLoaderRoute: typeof ApiAuthProfileAvatarRouteImport
+      parentRoute: typeof ApiAuthProfileRoute
+    }
+    '/api/auth/tokens/': {
+      id: '/api/auth/tokens/'
+      path: '/api/auth/tokens'
+      fullPath: '/api/auth/tokens/'
+      preLoaderRoute: typeof ApiAuthTokensIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/auth/tokens/$id': {
+      id: '/api/auth/tokens/$id'
+      path: '/api/auth/tokens/$id'
+      fullPath: '/api/auth/tokens/$id'
+      preLoaderRoute: typeof ApiAuthTokensIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/auth/workspace/logo': {
+      id: '/api/auth/workspace/logo'
+      path: '/logo'
+      fullPath: '/api/auth/workspace/logo'
+      preLoaderRoute: typeof ApiAuthWorkspaceLogoRouteImport
+      parentRoute: typeof ApiAuthWorkspaceRoute
+    }
+    '/api/bing/connections/': {
+      id: '/api/bing/connections/'
+      path: '/api/bing/connections'
+      fullPath: '/api/bing/connections/'
+      preLoaderRoute: typeof ApiBingConnectionsIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/bing/connections/api-token': {
+      id: '/api/bing/connections/api-token'
+      path: '/api/bing/connections/api-token'
+      fullPath: '/api/bing/connections/api-token'
+      preLoaderRoute: typeof ApiBingConnectionsApiTokenRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/bing/connections/connect': {
+      id: '/api/bing/connections/connect'
+      path: '/api/bing/connections/connect'
+      fullPath: '/api/bing/connections/connect'
+      preLoaderRoute: typeof ApiBingConnectionsConnectRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/bing/oauth/callback': {
+      id: '/api/bing/oauth/callback'
+      path: '/api/bing/oauth/callback'
+      fullPath: '/api/bing/oauth/callback'
+      preLoaderRoute: typeof ApiBingOauthCallbackRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/email/connections/': {
+      id: '/api/email/connections/'
+      path: '/api/email/connections'
+      fullPath: '/api/email/connections/'
+      preLoaderRoute: typeof ApiEmailConnectionsIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/email/oauth-cleanups/retry': {
+      id: '/api/email/oauth-cleanups/retry'
+      path: '/api/email/oauth-cleanups/retry'
+      fullPath: '/api/email/oauth-cleanups/retry'
+      preLoaderRoute: typeof ApiEmailOauthCleanupsRetryRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/event-deliveries/$id/replay': {
+      id: '/api/event-deliveries/$id/replay'
+      path: '/api/event-deliveries/$id/replay'
+      fullPath: '/api/event-deliveries/$id/replay'
+      preLoaderRoute: typeof ApiEventDeliveriesIdReplayRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/github/connections/': {
+      id: '/api/github/connections/'
+      path: '/api/github/connections'
+      fullPath: '/api/github/connections/'
+      preLoaderRoute: typeof ApiGithubConnectionsIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/github/connections/connect': {
+      id: '/api/github/connections/connect'
+      path: '/api/github/connections/connect'
+      fullPath: '/api/github/connections/connect'
+      preLoaderRoute: typeof ApiGithubConnectionsConnectRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/gsc/connections/': {
+      id: '/api/gsc/connections/'
+      path: '/api/gsc/connections'
+      fullPath: '/api/gsc/connections/'
+      preLoaderRoute: typeof ApiGscConnectionsIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/gsc/connections/connect': {
+      id: '/api/gsc/connections/connect'
+      path: '/api/gsc/connections/connect'
+      fullPath: '/api/gsc/connections/connect'
+      preLoaderRoute: typeof ApiGscConnectionsConnectRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/gsc/oauth-cleanups/retry': {
+      id: '/api/gsc/oauth-cleanups/retry'
+      path: '/api/gsc/oauth-cleanups/retry'
+      fullPath: '/api/gsc/oauth-cleanups/retry'
+      preLoaderRoute: typeof ApiGscOauthCleanupsRetryRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/identity/github/repos': {
+      id: '/api/identity/github/repos'
+      path: '/api/identity/github/repos'
+      fullPath: '/api/identity/github/repos'
+      preLoaderRoute: typeof ApiIdentityGithubReposRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/inbox/threads/$threadId': {
+      id: '/api/inbox/threads/$threadId'
+      path: '/$threadId'
+      fullPath: '/api/inbox/threads/$threadId'
+      preLoaderRoute: typeof ApiInboxThreadsThreadIdRouteImport
+      parentRoute: typeof ApiInboxThreadsRoute
+    }
+    '/api/inbox/webhook/$siteId': {
+      id: '/api/inbox/webhook/$siteId'
+      path: '/$siteId'
+      fullPath: '/api/inbox/webhook/$siteId'
+      preLoaderRoute: typeof ApiInboxWebhookSiteIdRouteImport
+      parentRoute: typeof ApiInboxWebhookRoute
+    }
+    '/api/inbox/webhook/generic': {
+      id: '/api/inbox/webhook/generic'
+      path: '/generic'
+      fullPath: '/api/inbox/webhook/generic'
+      preLoaderRoute: typeof ApiInboxWebhookGenericRouteImport
+      parentRoute: typeof ApiInboxWebhookRoute
+    }
+    '/api/integrations/$provider/doctor': {
+      id: '/api/integrations/$provider/doctor'
+      path: '/api/integrations/$provider/doctor'
+      fullPath: '/api/integrations/$provider/doctor'
+      preLoaderRoute: typeof ApiIntegrationsProviderDoctorRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/payments/webhook/$siteId': {
+      id: '/api/payments/webhook/$siteId'
+      path: '/api/payments/webhook/$siteId'
+      fullPath: '/api/payments/webhook/$siteId'
+      preLoaderRoute: typeof ApiPaymentsWebhookSiteIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/public/shared-reports/$token': {
+      id: '/api/public/shared-reports/$token'
+      path: '/api/public/shared-reports/$token'
+      fullPath: '/api/public/shared-reports/$token'
+      preLoaderRoute: typeof ApiPublicSharedReportsTokenRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/sites/$id/agent-knowledge': {
+      id: '/api/sites/$id/agent-knowledge'
+      path: '/agent-knowledge'
+      fullPath: '/api/sites/$id/agent-knowledge'
+      preLoaderRoute: typeof ApiSitesIdAgentKnowledgeRouteImport
       parentRoute: typeof ApiSitesIdRoute
     }
-    '/api/sites/$id/submissions/': {
-      id: '/api/sites/$id/submissions/'
-      path: '/submissions'
-      fullPath: '/api/sites/$id/submissions/'
-      preLoaderRoute: typeof ApiSitesIdSubmissionsIndexRouteImport
+    '/api/sites/$id/agent-policy': {
+      id: '/api/sites/$id/agent-policy'
+      path: '/agent-policy'
+      fullPath: '/api/sites/$id/agent-policy'
+      preLoaderRoute: typeof ApiSitesIdAgentPolicyRouteImport
       parentRoute: typeof ApiSitesIdRoute
     }
-    '/api/sites/$id/profile/': {
-      id: '/api/sites/$id/profile/'
-      path: '/profile'
-      fullPath: '/api/sites/$id/profile/'
-      preLoaderRoute: typeof ApiSitesIdProfileIndexRouteImport
+    '/api/sites/$id/approval-metrics': {
+      id: '/api/sites/$id/approval-metrics'
+      path: '/approval-metrics'
+      fullPath: '/api/sites/$id/approval-metrics'
+      preLoaderRoute: typeof ApiSitesIdApprovalMetricsRouteImport
       parentRoute: typeof ApiSitesIdRoute
     }
-    '/api/sites/$id/gsc/': {
-      id: '/api/sites/$id/gsc/'
-      path: '/gsc'
-      fullPath: '/api/sites/$id/gsc/'
-      preLoaderRoute: typeof ApiSitesIdGscIndexRouteImport
+    '/api/sites/$id/attention-records': {
+      id: '/api/sites/$id/attention-records'
+      path: '/attention-records'
+      fullPath: '/api/sites/$id/attention-records'
+      preLoaderRoute: typeof ApiSitesIdAttentionRecordsRouteImport
       parentRoute: typeof ApiSitesIdRoute
     }
-    '/api/sites/$id/funnels/': {
-      id: '/api/sites/$id/funnels/'
-      path: '/funnels'
-      fullPath: '/api/sites/$id/funnels/'
-      preLoaderRoute: typeof ApiSitesIdFunnelsIndexRouteImport
+    '/api/sites/$id/attribution-backfill': {
+      id: '/api/sites/$id/attribution-backfill'
+      path: '/attribution-backfill'
+      fullPath: '/api/sites/$id/attribution-backfill'
+      preLoaderRoute: typeof ApiSitesIdAttributionBackfillRouteImport
       parentRoute: typeof ApiSitesIdRoute
     }
-    '/api/sites/$id/facts/': {
-      id: '/api/sites/$id/facts/'
-      path: '/facts'
-      fullPath: '/api/sites/$id/facts/'
-      preLoaderRoute: typeof ApiSitesIdFactsIndexRouteImport
+    '/api/sites/$id/attribution-diag': {
+      id: '/api/sites/$id/attribution-diag'
+      path: '/attribution-diag'
+      fullPath: '/api/sites/$id/attribution-diag'
+      preLoaderRoute: typeof ApiSitesIdAttributionDiagRouteImport
       parentRoute: typeof ApiSitesIdRoute
     }
-    '/api/sites/$id/events/': {
-      id: '/api/sites/$id/events/'
-      path: '/events'
-      fullPath: '/api/sites/$id/events/'
-      preLoaderRoute: typeof ApiSitesIdEventsIndexRouteImport
+    '/api/sites/$id/attribution-repair': {
+      id: '/api/sites/$id/attribution-repair'
+      path: '/attribution-repair'
+      fullPath: '/api/sites/$id/attribution-repair'
+      preLoaderRoute: typeof ApiSitesIdAttributionRepairRouteImport
       parentRoute: typeof ApiSitesIdRoute
     }
-    '/api/sites/$id/customers/': {
-      id: '/api/sites/$id/customers/'
-      path: '/customers'
-      fullPath: '/api/sites/$id/customers/'
-      preLoaderRoute: typeof ApiSitesIdCustomersIndexRouteImport
+    '/api/sites/$id/audit': {
+      id: '/api/sites/$id/audit'
+      path: '/audit'
+      fullPath: '/api/sites/$id/audit'
+      preLoaderRoute: typeof ApiSitesIdAuditRouteImport
       parentRoute: typeof ApiSitesIdRoute
     }
-    '/api/sites/$id/context/': {
-      id: '/api/sites/$id/context/'
-      path: '/context'
-      fullPath: '/api/sites/$id/context/'
-      preLoaderRoute: typeof ApiSitesIdContextIndexRouteImport
+    '/api/sites/$id/billing': {
+      id: '/api/sites/$id/billing'
+      path: '/billing'
+      fullPath: '/api/sites/$id/billing'
+      preLoaderRoute: typeof ApiSitesIdBillingRouteImport
       parentRoute: typeof ApiSitesIdRoute
     }
-    '/api/sites/$id/campaigns/': {
-      id: '/api/sites/$id/campaigns/'
-      path: '/campaigns'
-      fullPath: '/api/sites/$id/campaigns/'
-      preLoaderRoute: typeof ApiSitesIdCampaignsIndexRouteImport
+    '/api/sites/$id/github': {
+      id: '/api/sites/$id/github'
+      path: '/github'
+      fullPath: '/api/sites/$id/github'
+      preLoaderRoute: typeof ApiSitesIdGithubRouteImport
       parentRoute: typeof ApiSitesIdRoute
     }
-    '/_app/w/$workspaceSlug/sites/': {
-      id: '/_app/w/$workspaceSlug/sites/'
-      path: '/'
-      fullPath: '/w/$workspaceSlug/sites/'
-      preLoaderRoute: typeof AppWWorkspaceSlugSitesIndexRouteImport
-      parentRoute: typeof AppWWorkspaceSlugSitesRoute
+    '/api/sites/$id/learned-rules': {
+      id: '/api/sites/$id/learned-rules'
+      path: '/learned-rules'
+      fullPath: '/api/sites/$id/learned-rules'
+      preLoaderRoute: typeof ApiSitesIdLearnedRulesRouteImport
+      parentRoute: typeof ApiSitesIdRoute
+    }
+    '/api/sites/$id/move': {
+      id: '/api/sites/$id/move'
+      path: '/move'
+      fullPath: '/api/sites/$id/move'
+      preLoaderRoute: typeof ApiSitesIdMoveRouteImport
+      parentRoute: typeof ApiSitesIdRoute
+    }
+    '/api/sites/$id/onboarding': {
+      id: '/api/sites/$id/onboarding'
+      path: '/onboarding'
+      fullPath: '/api/sites/$id/onboarding'
+      preLoaderRoute: typeof ApiSitesIdOnboardingRouteImport
+      parentRoute: typeof ApiSitesIdRoute
+    }
+    '/api/sites/$id/seo-audit': {
+      id: '/api/sites/$id/seo-audit'
+      path: '/seo-audit'
+      fullPath: '/api/sites/$id/seo-audit'
+      preLoaderRoute: typeof ApiSitesIdSeoAuditRouteImport
+      parentRoute: typeof ApiSitesIdRoute
+    }
+    '/api/sites/$id/share-links': {
+      id: '/api/sites/$id/share-links'
+      path: '/share-links'
+      fullPath: '/api/sites/$id/share-links'
+      preLoaderRoute: typeof ApiSitesIdShareLinksRouteImport
+      parentRoute: typeof ApiSitesIdRoute
+    }
+    '/api/sites/$id/snippet': {
+      id: '/api/sites/$id/snippet'
+      path: '/snippet'
+      fullPath: '/api/sites/$id/snippet'
+      preLoaderRoute: typeof ApiSitesIdSnippetRouteImport
+      parentRoute: typeof ApiSitesIdRoute
+    }
+    '/api/sites/$id/social': {
+      id: '/api/sites/$id/social'
+      path: '/social'
+      fullPath: '/api/sites/$id/social'
+      preLoaderRoute: typeof ApiSitesIdSocialRouteImport
+      parentRoute: typeof ApiSitesIdRoute
+    }
+    '/api/sites/$id/social-media': {
+      id: '/api/sites/$id/social-media'
+      path: '/social-media'
+      fullPath: '/api/sites/$id/social-media'
+      preLoaderRoute: typeof ApiSitesIdSocialMediaRouteImport
+      parentRoute: typeof ApiSitesIdRoute
+    }
+    '/api/sites/$id/social-preview': {
+      id: '/api/sites/$id/social-preview'
+      path: '/social-preview'
+      fullPath: '/api/sites/$id/social-preview'
+      preLoaderRoute: typeof ApiSitesIdSocialPreviewRouteImport
+      parentRoute: typeof ApiSitesIdRoute
+    }
+    '/api/sites/$id/source-mapping': {
+      id: '/api/sites/$id/source-mapping'
+      path: '/source-mapping'
+      fullPath: '/api/sites/$id/source-mapping'
+      preLoaderRoute: typeof ApiSitesIdSourceMappingRouteImport
+      parentRoute: typeof ApiSitesIdRoute
+    }
+    '/api/sites/$id/stripe': {
+      id: '/api/sites/$id/stripe'
+      path: '/stripe'
+      fullPath: '/api/sites/$id/stripe'
+      preLoaderRoute: typeof ApiSitesIdStripeRouteImport
+      parentRoute: typeof ApiSitesIdRoute
+    }
+    '/api/sites/$id/stripe-diagnose': {
+      id: '/api/sites/$id/stripe-diagnose'
+      path: '/stripe-diagnose'
+      fullPath: '/api/sites/$id/stripe-diagnose'
+      preLoaderRoute: typeof ApiSitesIdStripeDiagnoseRouteImport
+      parentRoute: typeof ApiSitesIdRoute
+    }
+    '/api/sites/$id/stripe-reclassify': {
+      id: '/api/sites/$id/stripe-reclassify'
+      path: '/stripe-reclassify'
+      fullPath: '/api/sites/$id/stripe-reclassify'
+      preLoaderRoute: typeof ApiSitesIdStripeReclassifyRouteImport
+      parentRoute: typeof ApiSitesIdRoute
+    }
+    '/api/sites/$id/summary': {
+      id: '/api/sites/$id/summary'
+      path: '/summary'
+      fullPath: '/api/sites/$id/summary'
+      preLoaderRoute: typeof ApiSitesIdSummaryRouteImport
+      parentRoute: typeof ApiSitesIdRoute
+    }
+    '/api/stripe/connections/': {
+      id: '/api/stripe/connections/'
+      path: '/api/stripe/connections'
+      fullPath: '/api/stripe/connections/'
+      preLoaderRoute: typeof ApiStripeConnectionsIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/stripe/webhook/$siteId': {
+      id: '/api/stripe/webhook/$siteId'
+      path: '/api/stripe/webhook/$siteId'
+      fullPath: '/api/stripe/webhook/$siteId'
+      preLoaderRoute: typeof ApiStripeWebhookSiteIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/webhook-endpoints/$id/deliveries': {
+      id: '/api/webhook-endpoints/$id/deliveries'
+      path: '/deliveries'
+      fullPath: '/api/webhook-endpoints/$id/deliveries'
+      preLoaderRoute: typeof ApiWebhookEndpointsIdDeliveriesRouteImport
+      parentRoute: typeof ApiWebhookEndpointsIdRoute
+    }
+    '/api/webhook-endpoints/$id/test': {
+      id: '/api/webhook-endpoints/$id/test'
+      path: '/test'
+      fullPath: '/api/webhook-endpoints/$id/test'
+      preLoaderRoute: typeof ApiWebhookEndpointsIdTestRouteImport
+      parentRoute: typeof ApiWebhookEndpointsIdRoute
+    }
+    '/api/widget/threads/': {
+      id: '/api/widget/threads/'
+      path: '/api/widget/threads'
+      fullPath: '/api/widget/threads/'
+      preLoaderRoute: typeof ApiWidgetThreadsIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/workspace/issues/': {
+      id: '/api/workspace/issues/'
+      path: '/api/workspace/issues'
+      fullPath: '/api/workspace/issues/'
+      preLoaderRoute: typeof ApiWorkspaceIssuesIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/workspace/tools/usage': {
+      id: '/api/workspace/tools/usage'
+      path: '/api/workspace/tools/usage'
+      fullPath: '/api/workspace/tools/usage'
+      preLoaderRoute: typeof ApiWorkspaceToolsUsageRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/yandex/connections/': {
+      id: '/api/yandex/connections/'
+      path: '/api/yandex/connections'
+      fullPath: '/api/yandex/connections/'
+      preLoaderRoute: typeof ApiYandexConnectionsIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/yandex/connections/api-token': {
+      id: '/api/yandex/connections/api-token'
+      path: '/api/yandex/connections/api-token'
+      fullPath: '/api/yandex/connections/api-token'
+      preLoaderRoute: typeof ApiYandexConnectionsApiTokenRouteImport
+      parentRoute: typeof rootRouteImport
     }
     '/_app/w/$workspaceSlug/settings/': {
       id: '/_app/w/$workspaceSlug/settings/'
@@ -5854,627 +5763,32 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppWWorkspaceSlugSettingsIndexRouteImport
       parentRoute: typeof AppWWorkspaceSlugSettingsRoute
     }
-    '/api/yandex/connections/$connectionUid/disconnect': {
-      id: '/api/yandex/connections/$connectionUid/disconnect'
-      path: '/api/yandex/connections/$connectionUid/disconnect'
-      fullPath: '/api/yandex/connections/$connectionUid/disconnect'
-      preLoaderRoute: typeof ApiYandexConnectionsConnectionUidDisconnectRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/api/workspace/issues/$issueId/verify': {
-      id: '/api/workspace/issues/$issueId/verify'
-      path: '/api/workspace/issues/$issueId/verify'
-      fullPath: '/api/workspace/issues/$issueId/verify'
-      preLoaderRoute: typeof ApiWorkspaceIssuesIssueIdVerifyRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/api/workspace/issues/$issueId/submit': {
-      id: '/api/workspace/issues/$issueId/submit'
-      path: '/api/workspace/issues/$issueId/submit'
-      fullPath: '/api/workspace/issues/$issueId/submit'
-      preLoaderRoute: typeof ApiWorkspaceIssuesIssueIdSubmitRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/api/workspace/issues/$issueId/dispatch': {
-      id: '/api/workspace/issues/$issueId/dispatch'
-      path: '/api/workspace/issues/$issueId/dispatch'
-      fullPath: '/api/workspace/issues/$issueId/dispatch'
-      preLoaderRoute: typeof ApiWorkspaceIssuesIssueIdDispatchRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/api/workspace/issues/$issueId/dismiss': {
-      id: '/api/workspace/issues/$issueId/dismiss'
-      path: '/api/workspace/issues/$issueId/dismiss'
-      fullPath: '/api/workspace/issues/$issueId/dismiss'
-      preLoaderRoute: typeof ApiWorkspaceIssuesIssueIdDismissRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/api/workspace/issues/$issueId/claim': {
-      id: '/api/workspace/issues/$issueId/claim'
-      path: '/api/workspace/issues/$issueId/claim'
-      fullPath: '/api/workspace/issues/$issueId/claim'
-      preLoaderRoute: typeof ApiWorkspaceIssuesIssueIdClaimRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/api/workspace/agent-runtimes/$runtimeId/policy': {
-      id: '/api/workspace/agent-runtimes/$runtimeId/policy'
-      path: '/api/workspace/agent-runtimes/$runtimeId/policy'
-      fullPath: '/api/workspace/agent-runtimes/$runtimeId/policy'
-      preLoaderRoute: typeof ApiWorkspaceAgentRuntimesRuntimeIdPolicyRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/api/widget/threads/$threadId/messages': {
-      id: '/api/widget/threads/$threadId/messages'
-      path: '/api/widget/threads/$threadId/messages'
-      fullPath: '/api/widget/threads/$threadId/messages'
-      preLoaderRoute: typeof ApiWidgetThreadsThreadIdMessagesRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/api/sites/$id/yandex/recrawl': {
-      id: '/api/sites/$id/yandex/recrawl'
-      path: '/yandex/recrawl'
-      fullPath: '/api/sites/$id/yandex/recrawl'
-      preLoaderRoute: typeof ApiSitesIdYandexRecrawlRouteImport
-      parentRoute: typeof ApiSitesIdRoute
-    }
-    '/api/sites/$id/yandex/quota': {
-      id: '/api/sites/$id/yandex/quota'
-      path: '/yandex/quota'
-      fullPath: '/api/sites/$id/yandex/quota'
-      preLoaderRoute: typeof ApiSitesIdYandexQuotaRouteImport
-      parentRoute: typeof ApiSitesIdRoute
-    }
-    '/api/sites/$id/yandex/properties': {
-      id: '/api/sites/$id/yandex/properties'
-      path: '/yandex/properties'
-      fullPath: '/api/sites/$id/yandex/properties'
-      preLoaderRoute: typeof ApiSitesIdYandexPropertiesRouteImport
-      parentRoute: typeof ApiSitesIdRoute
-    }
-    '/api/sites/$id/yandex/link': {
-      id: '/api/sites/$id/yandex/link'
-      path: '/yandex/link'
-      fullPath: '/api/sites/$id/yandex/link'
-      preLoaderRoute: typeof ApiSitesIdYandexLinkRouteImport
-      parentRoute: typeof ApiSitesIdRoute
-    }
-    '/api/sites/$id/yandex/doctor': {
-      id: '/api/sites/$id/yandex/doctor'
-      path: '/yandex/doctor'
-      fullPath: '/api/sites/$id/yandex/doctor'
-      preLoaderRoute: typeof ApiSitesIdYandexDoctorRouteImport
-      parentRoute: typeof ApiSitesIdRoute
-    }
-    '/api/sites/$id/yandex/data': {
-      id: '/api/sites/$id/yandex/data'
-      path: '/yandex/data'
-      fullPath: '/api/sites/$id/yandex/data'
-      preLoaderRoute: typeof ApiSitesIdYandexDataRouteImport
-      parentRoute: typeof ApiSitesIdRoute
-    }
-    '/api/sites/$id/widget/rotate-secret': {
-      id: '/api/sites/$id/widget/rotate-secret'
-      path: '/widget/rotate-secret'
-      fullPath: '/api/sites/$id/widget/rotate-secret'
-      preLoaderRoute: typeof ApiSitesIdWidgetRotateSecretRouteImport
-      parentRoute: typeof ApiSitesIdRoute
-    }
-    '/api/sites/$id/telegram/link-token': {
-      id: '/api/sites/$id/telegram/link-token'
-      path: '/telegram/link-token'
-      fullPath: '/api/sites/$id/telegram/link-token'
-      preLoaderRoute: typeof ApiSitesIdTelegramLinkTokenRouteImport
-      parentRoute: typeof ApiSitesIdRoute
-    }
-    '/api/sites/$id/submissions/$submissionId': {
-      id: '/api/sites/$id/submissions/$submissionId'
-      path: '/submissions/$submissionId'
-      fullPath: '/api/sites/$id/submissions/$submissionId'
-      preLoaderRoute: typeof ApiSitesIdSubmissionsSubmissionIdRouteImport
-      parentRoute: typeof ApiSitesIdRoute
-    }
-    '/api/sites/$id/source-mapping/release-contract': {
-      id: '/api/sites/$id/source-mapping/release-contract'
-      path: '/release-contract'
-      fullPath: '/api/sites/$id/source-mapping/release-contract'
-      preLoaderRoute: typeof ApiSitesIdSourceMappingReleaseContractRouteImport
-      parentRoute: typeof ApiSitesIdSourceMappingRoute
-    }
-    '/api/sites/$id/source-mapping/archive': {
-      id: '/api/sites/$id/source-mapping/archive'
-      path: '/archive'
-      fullPath: '/api/sites/$id/source-mapping/archive'
-      preLoaderRoute: typeof ApiSitesIdSourceMappingArchiveRouteImport
-      parentRoute: typeof ApiSitesIdSourceMappingRoute
-    }
-    '/api/sites/$id/payments/ingest': {
-      id: '/api/sites/$id/payments/ingest'
-      path: '/payments/ingest'
-      fullPath: '/api/sites/$id/payments/ingest'
-      preLoaderRoute: typeof ApiSitesIdPaymentsIngestRouteImport
-      parentRoute: typeof ApiSitesIdRoute
-    }
-    '/api/sites/$id/learned-rules/$ruleUid': {
-      id: '/api/sites/$id/learned-rules/$ruleUid'
-      path: '/$ruleUid'
-      fullPath: '/api/sites/$id/learned-rules/$ruleUid'
-      preLoaderRoute: typeof ApiSitesIdLearnedRulesRuleUidRouteImport
-      parentRoute: typeof ApiSitesIdLearnedRulesRoute
-    }
-    '/api/sites/$id/indexnow/submit': {
-      id: '/api/sites/$id/indexnow/submit'
-      path: '/indexnow/submit'
-      fullPath: '/api/sites/$id/indexnow/submit'
-      preLoaderRoute: typeof ApiSitesIdIndexnowSubmitRouteImport
-      parentRoute: typeof ApiSitesIdRoute
-    }
-    '/api/sites/$id/indexnow/doctor': {
-      id: '/api/sites/$id/indexnow/doctor'
-      path: '/indexnow/doctor'
-      fullPath: '/api/sites/$id/indexnow/doctor'
-      preLoaderRoute: typeof ApiSitesIdIndexnowDoctorRouteImport
-      parentRoute: typeof ApiSitesIdRoute
-    }
-    '/api/sites/$id/indexnow/credentials': {
-      id: '/api/sites/$id/indexnow/credentials'
-      path: '/indexnow/credentials'
-      fullPath: '/api/sites/$id/indexnow/credentials'
-      preLoaderRoute: typeof ApiSitesIdIndexnowCredentialsRouteImport
-      parentRoute: typeof ApiSitesIdRoute
-    }
-    '/api/sites/$id/inbox/unread-count': {
-      id: '/api/sites/$id/inbox/unread-count'
-      path: '/inbox/unread-count'
-      fullPath: '/api/sites/$id/inbox/unread-count'
-      preLoaderRoute: typeof ApiSitesIdInboxUnreadCountRouteImport
-      parentRoute: typeof ApiSitesIdRoute
-    }
-    '/api/sites/$id/inbox/send': {
-      id: '/api/sites/$id/inbox/send'
-      path: '/inbox/send'
-      fullPath: '/api/sites/$id/inbox/send'
-      preLoaderRoute: typeof ApiSitesIdInboxSendRouteImport
-      parentRoute: typeof ApiSitesIdRoute
-    }
-    '/api/sites/$id/inbox/events': {
-      id: '/api/sites/$id/inbox/events'
-      path: '/inbox/events'
-      fullPath: '/api/sites/$id/inbox/events'
-      preLoaderRoute: typeof ApiSitesIdInboxEventsRouteImport
-      parentRoute: typeof ApiSitesIdRoute
-    }
-    '/api/sites/$id/inbox/decision-policy': {
-      id: '/api/sites/$id/inbox/decision-policy'
-      path: '/inbox/decision-policy'
-      fullPath: '/api/sites/$id/inbox/decision-policy'
-      preLoaderRoute: typeof ApiSitesIdInboxDecisionPolicyRouteImport
-      parentRoute: typeof ApiSitesIdRoute
-    }
-    '/api/sites/$id/inbox/blocklist': {
-      id: '/api/sites/$id/inbox/blocklist'
-      path: '/inbox/blocklist'
-      fullPath: '/api/sites/$id/inbox/blocklist'
-      preLoaderRoute: typeof ApiSitesIdInboxBlocklistRouteImport
-      parentRoute: typeof ApiSitesIdRoute
-    }
-    '/api/sites/$id/gsc/sync': {
-      id: '/api/sites/$id/gsc/sync'
-      path: '/gsc/sync'
-      fullPath: '/api/sites/$id/gsc/sync'
-      preLoaderRoute: typeof ApiSitesIdGscSyncRouteImport
-      parentRoute: typeof ApiSitesIdRoute
-    }
-    '/api/sites/$id/gsc/sitemaps': {
-      id: '/api/sites/$id/gsc/sitemaps'
-      path: '/gsc/sitemaps'
-      fullPath: '/api/sites/$id/gsc/sitemaps'
-      preLoaderRoute: typeof ApiSitesIdGscSitemapsRouteImport
-      parentRoute: typeof ApiSitesIdRoute
-    }
-    '/api/sites/$id/gsc/properties': {
-      id: '/api/sites/$id/gsc/properties'
-      path: '/gsc/properties'
-      fullPath: '/api/sites/$id/gsc/properties'
-      preLoaderRoute: typeof ApiSitesIdGscPropertiesRouteImport
-      parentRoute: typeof ApiSitesIdRoute
-    }
-    '/api/sites/$id/gsc/page-queries': {
-      id: '/api/sites/$id/gsc/page-queries'
-      path: '/gsc/page-queries'
-      fullPath: '/api/sites/$id/gsc/page-queries'
-      preLoaderRoute: typeof ApiSitesIdGscPageQueriesRouteImport
-      parentRoute: typeof ApiSitesIdRoute
-    }
-    '/api/sites/$id/gsc/link': {
-      id: '/api/sites/$id/gsc/link'
-      path: '/gsc/link'
-      fullPath: '/api/sites/$id/gsc/link'
-      preLoaderRoute: typeof ApiSitesIdGscLinkRouteImport
-      parentRoute: typeof ApiSitesIdRoute
-    }
-    '/api/sites/$id/gsc/keyword': {
-      id: '/api/sites/$id/gsc/keyword'
-      path: '/gsc/keyword'
-      fullPath: '/api/sites/$id/gsc/keyword'
-      preLoaderRoute: typeof ApiSitesIdGscKeywordRouteImport
-      parentRoute: typeof ApiSitesIdRoute
-    }
-    '/api/sites/$id/gsc/index-health': {
-      id: '/api/sites/$id/gsc/index-health'
-      path: '/gsc/index-health'
-      fullPath: '/api/sites/$id/gsc/index-health'
-      preLoaderRoute: typeof ApiSitesIdGscIndexHealthRouteImport
-      parentRoute: typeof ApiSitesIdRoute
-    }
-    '/api/sites/$id/gsc/doctor': {
-      id: '/api/sites/$id/gsc/doctor'
-      path: '/gsc/doctor'
-      fullPath: '/api/sites/$id/gsc/doctor'
-      preLoaderRoute: typeof ApiSitesIdGscDoctorRouteImport
-      parentRoute: typeof ApiSitesIdRoute
-    }
-    '/api/sites/$id/gsc/disconnect': {
-      id: '/api/sites/$id/gsc/disconnect'
-      path: '/gsc/disconnect'
-      fullPath: '/api/sites/$id/gsc/disconnect'
-      preLoaderRoute: typeof ApiSitesIdGscDisconnectRouteImport
-      parentRoute: typeof ApiSitesIdRoute
-    }
-    '/api/sites/$id/gsc/data': {
-      id: '/api/sites/$id/gsc/data'
-      path: '/gsc/data'
-      fullPath: '/api/sites/$id/gsc/data'
-      preLoaderRoute: typeof ApiSitesIdGscDataRouteImport
-      parentRoute: typeof ApiSitesIdRoute
-    }
-    '/api/sites/$id/gsc/connect': {
-      id: '/api/sites/$id/gsc/connect'
-      path: '/gsc/connect'
-      fullPath: '/api/sites/$id/gsc/connect'
-      preLoaderRoute: typeof ApiSitesIdGscConnectRouteImport
-      parentRoute: typeof ApiSitesIdRoute
-    }
-    '/api/sites/$id/gsc/anomalies': {
-      id: '/api/sites/$id/gsc/anomalies'
-      path: '/gsc/anomalies'
-      fullPath: '/api/sites/$id/gsc/anomalies'
-      preLoaderRoute: typeof ApiSitesIdGscAnomaliesRouteImport
-      parentRoute: typeof ApiSitesIdRoute
-    }
-    '/api/sites/$id/growth/identity': {
-      id: '/api/sites/$id/growth/identity'
-      path: '/growth/identity'
-      fullPath: '/api/sites/$id/growth/identity'
-      preLoaderRoute: typeof ApiSitesIdGrowthIdentityRouteImport
-      parentRoute: typeof ApiSitesIdRoute
-    }
-    '/api/sites/$id/github/setup-suggestion': {
-      id: '/api/sites/$id/github/setup-suggestion'
-      path: '/setup-suggestion'
-      fullPath: '/api/sites/$id/github/setup-suggestion'
-      preLoaderRoute: typeof ApiSitesIdGithubSetupSuggestionRouteImport
-      parentRoute: typeof ApiSitesIdGithubRoute
-    }
-    '/api/sites/$id/github/confirm-setup': {
-      id: '/api/sites/$id/github/confirm-setup'
-      path: '/confirm-setup'
-      fullPath: '/api/sites/$id/github/confirm-setup'
-      preLoaderRoute: typeof ApiSitesIdGithubConfirmSetupRouteImport
-      parentRoute: typeof ApiSitesIdGithubRoute
-    }
-    '/api/sites/$id/geo/referrals': {
-      id: '/api/sites/$id/geo/referrals'
-      path: '/geo/referrals'
-      fullPath: '/api/sites/$id/geo/referrals'
-      preLoaderRoute: typeof ApiSitesIdGeoReferralsRouteImport
-      parentRoute: typeof ApiSitesIdRoute
-    }
-    '/api/sites/$id/geo/overview': {
-      id: '/api/sites/$id/geo/overview'
-      path: '/geo/overview'
-      fullPath: '/api/sites/$id/geo/overview'
-      preLoaderRoute: typeof ApiSitesIdGeoOverviewRouteImport
-      parentRoute: typeof ApiSitesIdRoute
-    }
-    '/api/sites/$id/geo/crawlers': {
-      id: '/api/sites/$id/geo/crawlers'
-      path: '/geo/crawlers'
-      fullPath: '/api/sites/$id/geo/crawlers'
-      preLoaderRoute: typeof ApiSitesIdGeoCrawlersRouteImport
-      parentRoute: typeof ApiSitesIdRoute
-    }
-    '/api/sites/$id/geo/crawler-ingest': {
-      id: '/api/sites/$id/geo/crawler-ingest'
-      path: '/geo/crawler-ingest'
-      fullPath: '/api/sites/$id/geo/crawler-ingest'
-      preLoaderRoute: typeof ApiSitesIdGeoCrawlerIngestRouteImport
-      parentRoute: typeof ApiSitesIdRoute
-    }
-    '/api/sites/$id/funnels/suggest': {
-      id: '/api/sites/$id/funnels/suggest'
-      path: '/funnels/suggest'
-      fullPath: '/api/sites/$id/funnels/suggest'
-      preLoaderRoute: typeof ApiSitesIdFunnelsSuggestRouteImport
-      parentRoute: typeof ApiSitesIdRoute
-    }
-    '/api/sites/$id/funnels/$funnelId': {
-      id: '/api/sites/$id/funnels/$funnelId'
-      path: '/funnels/$funnelId'
-      fullPath: '/api/sites/$id/funnels/$funnelId'
-      preLoaderRoute: typeof ApiSitesIdFunnelsFunnelIdRouteImport
-      parentRoute: typeof ApiSitesIdRoute
-    }
-    '/api/sites/$id/facts/push': {
-      id: '/api/sites/$id/facts/push'
-      path: '/facts/push'
-      fullPath: '/api/sites/$id/facts/push'
-      preLoaderRoute: typeof ApiSitesIdFactsPushRouteImport
-      parentRoute: typeof ApiSitesIdRoute
-    }
-    '/api/sites/$id/evidence/overview': {
-      id: '/api/sites/$id/evidence/overview'
-      path: '/evidence/overview'
-      fullPath: '/api/sites/$id/evidence/overview'
-      preLoaderRoute: typeof ApiSitesIdEvidenceOverviewRouteImport
-      parentRoute: typeof ApiSitesIdRoute
-    }
-    '/api/sites/$id/events/names': {
-      id: '/api/sites/$id/events/names'
-      path: '/events/names'
-      fullPath: '/api/sites/$id/events/names'
-      preLoaderRoute: typeof ApiSitesIdEventsNamesRouteImport
-      parentRoute: typeof ApiSitesIdRoute
-    }
-    '/api/sites/$id/campaigns/unknown': {
-      id: '/api/sites/$id/campaigns/unknown'
-      path: '/campaigns/unknown'
-      fullPath: '/api/sites/$id/campaigns/unknown'
-      preLoaderRoute: typeof ApiSitesIdCampaignsUnknownRouteImport
-      parentRoute: typeof ApiSitesIdRoute
-    }
-    '/api/sites/$id/campaigns/$campaignId': {
-      id: '/api/sites/$id/campaigns/$campaignId'
-      path: '/campaigns/$campaignId'
-      fullPath: '/api/sites/$id/campaigns/$campaignId'
-      preLoaderRoute: typeof ApiSitesIdCampaignsCampaignIdRouteImport
-      parentRoute: typeof ApiSitesIdRoute
-    }
-    '/api/sites/$id/bing/submit': {
-      id: '/api/sites/$id/bing/submit'
-      path: '/bing/submit'
-      fullPath: '/api/sites/$id/bing/submit'
-      preLoaderRoute: typeof ApiSitesIdBingSubmitRouteImport
-      parentRoute: typeof ApiSitesIdRoute
-    }
-    '/api/sites/$id/bing/quota': {
-      id: '/api/sites/$id/bing/quota'
-      path: '/bing/quota'
-      fullPath: '/api/sites/$id/bing/quota'
-      preLoaderRoute: typeof ApiSitesIdBingQuotaRouteImport
-      parentRoute: typeof ApiSitesIdRoute
-    }
-    '/api/sites/$id/bing/properties': {
-      id: '/api/sites/$id/bing/properties'
-      path: '/bing/properties'
-      fullPath: '/api/sites/$id/bing/properties'
-      preLoaderRoute: typeof ApiSitesIdBingPropertiesRouteImport
-      parentRoute: typeof ApiSitesIdRoute
-    }
-    '/api/sites/$id/bing/link': {
-      id: '/api/sites/$id/bing/link'
-      path: '/bing/link'
-      fullPath: '/api/sites/$id/bing/link'
-      preLoaderRoute: typeof ApiSitesIdBingLinkRouteImport
-      parentRoute: typeof ApiSitesIdRoute
-    }
-    '/api/sites/$id/bing/doctor': {
-      id: '/api/sites/$id/bing/doctor'
-      path: '/bing/doctor'
-      fullPath: '/api/sites/$id/bing/doctor'
-      preLoaderRoute: typeof ApiSitesIdBingDoctorRouteImport
-      parentRoute: typeof ApiSitesIdRoute
-    }
-    '/api/sites/$id/bing/data': {
-      id: '/api/sites/$id/bing/data'
-      path: '/bing/data'
-      fullPath: '/api/sites/$id/bing/data'
-      preLoaderRoute: typeof ApiSitesIdBingDataRouteImport
-      parentRoute: typeof ApiSitesIdRoute
-    }
-    '/api/sites/$id/billing/portal': {
-      id: '/api/sites/$id/billing/portal'
-      path: '/portal'
-      fullPath: '/api/sites/$id/billing/portal'
-      preLoaderRoute: typeof ApiSitesIdBillingPortalRouteImport
-      parentRoute: typeof ApiSitesIdBillingRoute
-    }
-    '/api/sites/$id/billing/invoices': {
-      id: '/api/sites/$id/billing/invoices'
-      path: '/invoices'
-      fullPath: '/api/sites/$id/billing/invoices'
-      preLoaderRoute: typeof ApiSitesIdBillingInvoicesRouteImport
-      parentRoute: typeof ApiSitesIdBillingRoute
-    }
-    '/api/sites/$id/billing/confirm': {
-      id: '/api/sites/$id/billing/confirm'
-      path: '/confirm'
-      fullPath: '/api/sites/$id/billing/confirm'
-      preLoaderRoute: typeof ApiSitesIdBillingConfirmRouteImport
-      parentRoute: typeof ApiSitesIdBillingRoute
-    }
-    '/api/sites/$id/billing/checkout': {
-      id: '/api/sites/$id/billing/checkout'
-      path: '/checkout'
-      fullPath: '/api/sites/$id/billing/checkout'
-      preLoaderRoute: typeof ApiSitesIdBillingCheckoutRouteImport
-      parentRoute: typeof ApiSitesIdBillingRoute
-    }
-    '/api/sites/$id/authority/snapshots': {
-      id: '/api/sites/$id/authority/snapshots'
-      path: '/authority/snapshots'
-      fullPath: '/api/sites/$id/authority/snapshots'
-      preLoaderRoute: typeof ApiSitesIdAuthoritySnapshotsRouteImport
-      parentRoute: typeof ApiSitesIdRoute
-    }
-    '/api/sites/$id/authority/placements': {
-      id: '/api/sites/$id/authority/placements'
-      path: '/authority/placements'
-      fullPath: '/api/sites/$id/authority/placements'
-      preLoaderRoute: typeof ApiSitesIdAuthorityPlacementsRouteImport
-      parentRoute: typeof ApiSitesIdRoute
-    }
-    '/api/sites/$id/analytics/traffic': {
-      id: '/api/sites/$id/analytics/traffic'
-      path: '/analytics/traffic'
-      fullPath: '/api/sites/$id/analytics/traffic'
-      preLoaderRoute: typeof ApiSitesIdAnalyticsTrafficRouteImport
-      parentRoute: typeof ApiSitesIdRoute
-    }
-    '/api/sites/$id/analytics/revenue': {
-      id: '/api/sites/$id/analytics/revenue'
-      path: '/analytics/revenue'
-      fullPath: '/api/sites/$id/analytics/revenue'
-      preLoaderRoute: typeof ApiSitesIdAnalyticsRevenueRouteImport
-      parentRoute: typeof ApiSitesIdRoute
-    }
-    '/api/sites/$id/agent/runtimes': {
-      id: '/api/sites/$id/agent/runtimes'
-      path: '/agent/runtimes'
-      fullPath: '/api/sites/$id/agent/runtimes'
-      preLoaderRoute: typeof ApiSitesIdAgentRuntimesRouteImport
-      parentRoute: typeof ApiSitesIdRoute
-    }
-    '/api/settings/integrations/gsc/status': {
-      id: '/api/settings/integrations/gsc/status'
-      path: '/api/settings/integrations/gsc/status'
-      fullPath: '/api/settings/integrations/gsc/status'
-      preLoaderRoute: typeof ApiSettingsIntegrationsGscStatusRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/api/settings/integrations/gsc/disconnect': {
-      id: '/api/settings/integrations/gsc/disconnect'
-      path: '/api/settings/integrations/gsc/disconnect'
-      fullPath: '/api/settings/integrations/gsc/disconnect'
-      preLoaderRoute: typeof ApiSettingsIntegrationsGscDisconnectRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/api/settings/integrations/gsc/credentials': {
-      id: '/api/settings/integrations/gsc/credentials'
-      path: '/api/settings/integrations/gsc/credentials'
-      fullPath: '/api/settings/integrations/gsc/credentials'
-      preLoaderRoute: typeof ApiSettingsIntegrationsGscCredentialsRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/api/settings/integrations/gsc/connect': {
-      id: '/api/settings/integrations/gsc/connect'
-      path: '/api/settings/integrations/gsc/connect'
-      fullPath: '/api/settings/integrations/gsc/connect'
-      preLoaderRoute: typeof ApiSettingsIntegrationsGscConnectRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/api/settings/integrations/bing/credentials': {
-      id: '/api/settings/integrations/bing/credentials'
-      path: '/api/settings/integrations/bing/credentials'
-      fullPath: '/api/settings/integrations/bing/credentials'
-      preLoaderRoute: typeof ApiSettingsIntegrationsBingCredentialsRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/api/inbox/telegram/webhook/$botUid': {
-      id: '/api/inbox/telegram/webhook/$botUid'
-      path: '/api/inbox/telegram/webhook/$botUid'
-      fullPath: '/api/inbox/telegram/webhook/$botUid'
-      preLoaderRoute: typeof ApiInboxTelegramWebhookBotUidRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/api/gsc/connections/$connectionUid/health': {
-      id: '/api/gsc/connections/$connectionUid/health'
-      path: '/api/gsc/connections/$connectionUid/health'
-      fullPath: '/api/gsc/connections/$connectionUid/health'
-      preLoaderRoute: typeof ApiGscConnectionsConnectionUidHealthRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/api/gsc/connections/$connectionUid/doctor': {
-      id: '/api/gsc/connections/$connectionUid/doctor'
-      path: '/api/gsc/connections/$connectionUid/doctor'
-      fullPath: '/api/gsc/connections/$connectionUid/doctor'
-      preLoaderRoute: typeof ApiGscConnectionsConnectionUidDoctorRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/api/gsc/connections/$connectionUid/disconnect': {
-      id: '/api/gsc/connections/$connectionUid/disconnect'
-      path: '/api/gsc/connections/$connectionUid/disconnect'
-      fullPath: '/api/gsc/connections/$connectionUid/disconnect'
-      preLoaderRoute: typeof ApiGscConnectionsConnectionUidDisconnectRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/api/github/connections/$connectionUid/repositories': {
-      id: '/api/github/connections/$connectionUid/repositories'
-      path: '/api/github/connections/$connectionUid/repositories'
-      fullPath: '/api/github/connections/$connectionUid/repositories'
-      preLoaderRoute: typeof ApiGithubConnectionsConnectionUidRepositoriesRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/api/email/webhooks/resend/$connectionUid': {
-      id: '/api/email/webhooks/resend/$connectionUid'
-      path: '/api/email/webhooks/resend/$connectionUid'
-      fullPath: '/api/email/webhooks/resend/$connectionUid'
-      preLoaderRoute: typeof ApiEmailWebhooksResendConnectionUidRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/api/email/webhooks/cloudflare/$connectionUid': {
-      id: '/api/email/webhooks/cloudflare/$connectionUid'
-      path: '/api/email/webhooks/cloudflare/$connectionUid'
-      fullPath: '/api/email/webhooks/cloudflare/$connectionUid'
-      preLoaderRoute: typeof ApiEmailWebhooksCloudflareConnectionUidRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/api/email/oauth/$provider/callback': {
-      id: '/api/email/oauth/$provider/callback'
-      path: '/api/email/oauth/$provider/callback'
-      fullPath: '/api/email/oauth/$provider/callback'
-      preLoaderRoute: typeof ApiEmailOauthProviderCallbackRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/api/email/connections/$provider/connect': {
-      id: '/api/email/connections/$provider/connect'
-      path: '/api/email/connections/$provider/connect'
-      fullPath: '/api/email/connections/$provider/connect'
-      preLoaderRoute: typeof ApiEmailConnectionsProviderConnectRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/api/email/connections/$provider/adopt-legacy': {
-      id: '/api/email/connections/$provider/adopt-legacy'
-      path: '/api/email/connections/$provider/adopt-legacy'
-      fullPath: '/api/email/connections/$provider/adopt-legacy'
-      preLoaderRoute: typeof ApiEmailConnectionsProviderAdoptLegacyRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/api/email/connections/$connectionUid/resources': {
-      id: '/api/email/connections/$connectionUid/resources'
-      path: '/api/email/connections/$connectionUid/resources'
-      fullPath: '/api/email/connections/$connectionUid/resources'
-      preLoaderRoute: typeof ApiEmailConnectionsConnectionUidResourcesRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/api/email/connections/$connectionUid/health': {
-      id: '/api/email/connections/$connectionUid/health'
-      path: '/api/email/connections/$connectionUid/health'
-      fullPath: '/api/email/connections/$connectionUid/health'
-      preLoaderRoute: typeof ApiEmailConnectionsConnectionUidHealthRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/api/email/connections/$connectionUid/disconnect': {
-      id: '/api/email/connections/$connectionUid/disconnect'
-      path: '/api/email/connections/$connectionUid/disconnect'
-      fullPath: '/api/email/connections/$connectionUid/disconnect'
-      preLoaderRoute: typeof ApiEmailConnectionsConnectionUidDisconnectRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/api/bing/connections/$connectionUid/disconnect': {
-      id: '/api/bing/connections/$connectionUid/disconnect'
-      path: '/api/bing/connections/$connectionUid/disconnect'
-      fullPath: '/api/bing/connections/$connectionUid/disconnect'
-      preLoaderRoute: typeof ApiBingConnectionsConnectionUidDisconnectRouteImport
+    '/_app/w/$workspaceSlug/settings/$section': {
+      id: '/_app/w/$workspaceSlug/settings/$section'
+      path: '/$section'
+      fullPath: '/w/$workspaceSlug/settings/$section'
+      preLoaderRoute: typeof AppWWorkspaceSlugSettingsSectionRouteImport
+      parentRoute: typeof AppWWorkspaceSlugSettingsRoute
+    }
+    '/_app/w/$workspaceSlug/sites/': {
+      id: '/_app/w/$workspaceSlug/sites/'
+      path: '/'
+      fullPath: '/w/$workspaceSlug/sites/'
+      preLoaderRoute: typeof AppWWorkspaceSlugSitesIndexRouteImport
+      parentRoute: typeof AppWWorkspaceSlugSitesRoute
+    }
+    '/_app/w/$workspaceSlug/sites/$id': {
+      id: '/_app/w/$workspaceSlug/sites/$id'
+      path: '/$id'
+      fullPath: '/w/$workspaceSlug/sites/$id'
+      preLoaderRoute: typeof AppWWorkspaceSlugSitesIdRouteImport
+      parentRoute: typeof AppWWorkspaceSlugSitesRoute
+    }
+    '/api/agent/jobs/$jobUid/complete': {
+      id: '/api/agent/jobs/$jobUid/complete'
+      path: '/api/agent/jobs/$jobUid/complete'
+      fullPath: '/api/agent/jobs/$jobUid/complete'
+      preLoaderRoute: typeof ApiAgentJobsJobUidCompleteRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/agent/jobs/$jobUid/logs': {
@@ -6484,165 +5798,746 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiAgentJobsJobUidLogsRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/api/agent/jobs/$jobUid/complete': {
-      id: '/api/agent/jobs/$jobUid/complete'
-      path: '/api/agent/jobs/$jobUid/complete'
-      fullPath: '/api/agent/jobs/$jobUid/complete'
-      preLoaderRoute: typeof ApiAgentJobsJobUidCompleteRouteImport
+    '/api/bing/connections/$connectionUid/disconnect': {
+      id: '/api/bing/connections/$connectionUid/disconnect'
+      path: '/api/bing/connections/$connectionUid/disconnect'
+      fullPath: '/api/bing/connections/$connectionUid/disconnect'
+      preLoaderRoute: typeof ApiBingConnectionsConnectionUidDisconnectRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/_app/w/$workspaceSlug/sites/$id': {
-      id: '/_app/w/$workspaceSlug/sites/$id'
-      path: '/$id'
-      fullPath: '/w/$workspaceSlug/sites/$id'
-      preLoaderRoute: typeof AppWWorkspaceSlugSitesIdRouteImport
-      parentRoute: typeof AppWWorkspaceSlugSitesRoute
+    '/api/email/connections/$connectionUid/disconnect': {
+      id: '/api/email/connections/$connectionUid/disconnect'
+      path: '/api/email/connections/$connectionUid/disconnect'
+      fullPath: '/api/email/connections/$connectionUid/disconnect'
+      preLoaderRoute: typeof ApiEmailConnectionsConnectionUidDisconnectRouteImport
+      parentRoute: typeof rootRouteImport
     }
-    '/_app/w/$workspaceSlug/settings/$section': {
-      id: '/_app/w/$workspaceSlug/settings/$section'
-      path: '/$section'
-      fullPath: '/w/$workspaceSlug/settings/$section'
-      preLoaderRoute: typeof AppWWorkspaceSlugSettingsSectionRouteImport
+    '/api/email/connections/$connectionUid/health': {
+      id: '/api/email/connections/$connectionUid/health'
+      path: '/api/email/connections/$connectionUid/health'
+      fullPath: '/api/email/connections/$connectionUid/health'
+      preLoaderRoute: typeof ApiEmailConnectionsConnectionUidHealthRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/email/connections/$connectionUid/resources': {
+      id: '/api/email/connections/$connectionUid/resources'
+      path: '/api/email/connections/$connectionUid/resources'
+      fullPath: '/api/email/connections/$connectionUid/resources'
+      preLoaderRoute: typeof ApiEmailConnectionsConnectionUidResourcesRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/email/connections/$provider/adopt-legacy': {
+      id: '/api/email/connections/$provider/adopt-legacy'
+      path: '/api/email/connections/$provider/adopt-legacy'
+      fullPath: '/api/email/connections/$provider/adopt-legacy'
+      preLoaderRoute: typeof ApiEmailConnectionsProviderAdoptLegacyRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/email/connections/$provider/connect': {
+      id: '/api/email/connections/$provider/connect'
+      path: '/api/email/connections/$provider/connect'
+      fullPath: '/api/email/connections/$provider/connect'
+      preLoaderRoute: typeof ApiEmailConnectionsProviderConnectRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/email/oauth/$provider/callback': {
+      id: '/api/email/oauth/$provider/callback'
+      path: '/api/email/oauth/$provider/callback'
+      fullPath: '/api/email/oauth/$provider/callback'
+      preLoaderRoute: typeof ApiEmailOauthProviderCallbackRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/email/webhooks/cloudflare/$connectionUid': {
+      id: '/api/email/webhooks/cloudflare/$connectionUid'
+      path: '/api/email/webhooks/cloudflare/$connectionUid'
+      fullPath: '/api/email/webhooks/cloudflare/$connectionUid'
+      preLoaderRoute: typeof ApiEmailWebhooksCloudflareConnectionUidRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/email/webhooks/resend/$connectionUid': {
+      id: '/api/email/webhooks/resend/$connectionUid'
+      path: '/api/email/webhooks/resend/$connectionUid'
+      fullPath: '/api/email/webhooks/resend/$connectionUid'
+      preLoaderRoute: typeof ApiEmailWebhooksResendConnectionUidRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/github/connections/$connectionUid/repositories': {
+      id: '/api/github/connections/$connectionUid/repositories'
+      path: '/api/github/connections/$connectionUid/repositories'
+      fullPath: '/api/github/connections/$connectionUid/repositories'
+      preLoaderRoute: typeof ApiGithubConnectionsConnectionUidRepositoriesRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/gsc/connections/$connectionUid/disconnect': {
+      id: '/api/gsc/connections/$connectionUid/disconnect'
+      path: '/api/gsc/connections/$connectionUid/disconnect'
+      fullPath: '/api/gsc/connections/$connectionUid/disconnect'
+      preLoaderRoute: typeof ApiGscConnectionsConnectionUidDisconnectRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/gsc/connections/$connectionUid/doctor': {
+      id: '/api/gsc/connections/$connectionUid/doctor'
+      path: '/api/gsc/connections/$connectionUid/doctor'
+      fullPath: '/api/gsc/connections/$connectionUid/doctor'
+      preLoaderRoute: typeof ApiGscConnectionsConnectionUidDoctorRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/gsc/connections/$connectionUid/health': {
+      id: '/api/gsc/connections/$connectionUid/health'
+      path: '/api/gsc/connections/$connectionUid/health'
+      fullPath: '/api/gsc/connections/$connectionUid/health'
+      preLoaderRoute: typeof ApiGscConnectionsConnectionUidHealthRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/inbox/telegram/webhook/$botUid': {
+      id: '/api/inbox/telegram/webhook/$botUid'
+      path: '/api/inbox/telegram/webhook/$botUid'
+      fullPath: '/api/inbox/telegram/webhook/$botUid'
+      preLoaderRoute: typeof ApiInboxTelegramWebhookBotUidRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/settings/integrations/bing/credentials': {
+      id: '/api/settings/integrations/bing/credentials'
+      path: '/api/settings/integrations/bing/credentials'
+      fullPath: '/api/settings/integrations/bing/credentials'
+      preLoaderRoute: typeof ApiSettingsIntegrationsBingCredentialsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/settings/integrations/gsc/connect': {
+      id: '/api/settings/integrations/gsc/connect'
+      path: '/api/settings/integrations/gsc/connect'
+      fullPath: '/api/settings/integrations/gsc/connect'
+      preLoaderRoute: typeof ApiSettingsIntegrationsGscConnectRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/settings/integrations/gsc/credentials': {
+      id: '/api/settings/integrations/gsc/credentials'
+      path: '/api/settings/integrations/gsc/credentials'
+      fullPath: '/api/settings/integrations/gsc/credentials'
+      preLoaderRoute: typeof ApiSettingsIntegrationsGscCredentialsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/settings/integrations/gsc/disconnect': {
+      id: '/api/settings/integrations/gsc/disconnect'
+      path: '/api/settings/integrations/gsc/disconnect'
+      fullPath: '/api/settings/integrations/gsc/disconnect'
+      preLoaderRoute: typeof ApiSettingsIntegrationsGscDisconnectRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/settings/integrations/gsc/status': {
+      id: '/api/settings/integrations/gsc/status'
+      path: '/api/settings/integrations/gsc/status'
+      fullPath: '/api/settings/integrations/gsc/status'
+      preLoaderRoute: typeof ApiSettingsIntegrationsGscStatusRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/sites/$id/agent/runtimes': {
+      id: '/api/sites/$id/agent/runtimes'
+      path: '/agent/runtimes'
+      fullPath: '/api/sites/$id/agent/runtimes'
+      preLoaderRoute: typeof ApiSitesIdAgentRuntimesRouteImport
+      parentRoute: typeof ApiSitesIdRoute
+    }
+    '/api/sites/$id/analytics/revenue': {
+      id: '/api/sites/$id/analytics/revenue'
+      path: '/analytics/revenue'
+      fullPath: '/api/sites/$id/analytics/revenue'
+      preLoaderRoute: typeof ApiSitesIdAnalyticsRevenueRouteImport
+      parentRoute: typeof ApiSitesIdRoute
+    }
+    '/api/sites/$id/analytics/traffic': {
+      id: '/api/sites/$id/analytics/traffic'
+      path: '/analytics/traffic'
+      fullPath: '/api/sites/$id/analytics/traffic'
+      preLoaderRoute: typeof ApiSitesIdAnalyticsTrafficRouteImport
+      parentRoute: typeof ApiSitesIdRoute
+    }
+    '/api/sites/$id/authority/placements': {
+      id: '/api/sites/$id/authority/placements'
+      path: '/authority/placements'
+      fullPath: '/api/sites/$id/authority/placements'
+      preLoaderRoute: typeof ApiSitesIdAuthorityPlacementsRouteImport
+      parentRoute: typeof ApiSitesIdRoute
+    }
+    '/api/sites/$id/authority/snapshots': {
+      id: '/api/sites/$id/authority/snapshots'
+      path: '/authority/snapshots'
+      fullPath: '/api/sites/$id/authority/snapshots'
+      preLoaderRoute: typeof ApiSitesIdAuthoritySnapshotsRouteImport
+      parentRoute: typeof ApiSitesIdRoute
+    }
+    '/api/sites/$id/billing/checkout': {
+      id: '/api/sites/$id/billing/checkout'
+      path: '/checkout'
+      fullPath: '/api/sites/$id/billing/checkout'
+      preLoaderRoute: typeof ApiSitesIdBillingCheckoutRouteImport
+      parentRoute: typeof ApiSitesIdBillingRoute
+    }
+    '/api/sites/$id/billing/confirm': {
+      id: '/api/sites/$id/billing/confirm'
+      path: '/confirm'
+      fullPath: '/api/sites/$id/billing/confirm'
+      preLoaderRoute: typeof ApiSitesIdBillingConfirmRouteImport
+      parentRoute: typeof ApiSitesIdBillingRoute
+    }
+    '/api/sites/$id/billing/invoices': {
+      id: '/api/sites/$id/billing/invoices'
+      path: '/invoices'
+      fullPath: '/api/sites/$id/billing/invoices'
+      preLoaderRoute: typeof ApiSitesIdBillingInvoicesRouteImport
+      parentRoute: typeof ApiSitesIdBillingRoute
+    }
+    '/api/sites/$id/billing/portal': {
+      id: '/api/sites/$id/billing/portal'
+      path: '/portal'
+      fullPath: '/api/sites/$id/billing/portal'
+      preLoaderRoute: typeof ApiSitesIdBillingPortalRouteImport
+      parentRoute: typeof ApiSitesIdBillingRoute
+    }
+    '/api/sites/$id/bing/data': {
+      id: '/api/sites/$id/bing/data'
+      path: '/bing/data'
+      fullPath: '/api/sites/$id/bing/data'
+      preLoaderRoute: typeof ApiSitesIdBingDataRouteImport
+      parentRoute: typeof ApiSitesIdRoute
+    }
+    '/api/sites/$id/bing/doctor': {
+      id: '/api/sites/$id/bing/doctor'
+      path: '/bing/doctor'
+      fullPath: '/api/sites/$id/bing/doctor'
+      preLoaderRoute: typeof ApiSitesIdBingDoctorRouteImport
+      parentRoute: typeof ApiSitesIdRoute
+    }
+    '/api/sites/$id/bing/link': {
+      id: '/api/sites/$id/bing/link'
+      path: '/bing/link'
+      fullPath: '/api/sites/$id/bing/link'
+      preLoaderRoute: typeof ApiSitesIdBingLinkRouteImport
+      parentRoute: typeof ApiSitesIdRoute
+    }
+    '/api/sites/$id/bing/properties': {
+      id: '/api/sites/$id/bing/properties'
+      path: '/bing/properties'
+      fullPath: '/api/sites/$id/bing/properties'
+      preLoaderRoute: typeof ApiSitesIdBingPropertiesRouteImport
+      parentRoute: typeof ApiSitesIdRoute
+    }
+    '/api/sites/$id/bing/quota': {
+      id: '/api/sites/$id/bing/quota'
+      path: '/bing/quota'
+      fullPath: '/api/sites/$id/bing/quota'
+      preLoaderRoute: typeof ApiSitesIdBingQuotaRouteImport
+      parentRoute: typeof ApiSitesIdRoute
+    }
+    '/api/sites/$id/bing/submit': {
+      id: '/api/sites/$id/bing/submit'
+      path: '/bing/submit'
+      fullPath: '/api/sites/$id/bing/submit'
+      preLoaderRoute: typeof ApiSitesIdBingSubmitRouteImport
+      parentRoute: typeof ApiSitesIdRoute
+    }
+    '/api/sites/$id/campaigns/': {
+      id: '/api/sites/$id/campaigns/'
+      path: '/campaigns'
+      fullPath: '/api/sites/$id/campaigns/'
+      preLoaderRoute: typeof ApiSitesIdCampaignsIndexRouteImport
+      parentRoute: typeof ApiSitesIdRoute
+    }
+    '/api/sites/$id/campaigns/$campaignId': {
+      id: '/api/sites/$id/campaigns/$campaignId'
+      path: '/campaigns/$campaignId'
+      fullPath: '/api/sites/$id/campaigns/$campaignId'
+      preLoaderRoute: typeof ApiSitesIdCampaignsCampaignIdRouteImport
+      parentRoute: typeof ApiSitesIdRoute
+    }
+    '/api/sites/$id/campaigns/unknown': {
+      id: '/api/sites/$id/campaigns/unknown'
+      path: '/campaigns/unknown'
+      fullPath: '/api/sites/$id/campaigns/unknown'
+      preLoaderRoute: typeof ApiSitesIdCampaignsUnknownRouteImport
+      parentRoute: typeof ApiSitesIdRoute
+    }
+    '/api/sites/$id/context/': {
+      id: '/api/sites/$id/context/'
+      path: '/context'
+      fullPath: '/api/sites/$id/context/'
+      preLoaderRoute: typeof ApiSitesIdContextIndexRouteImport
+      parentRoute: typeof ApiSitesIdRoute
+    }
+    '/api/sites/$id/customers/': {
+      id: '/api/sites/$id/customers/'
+      path: '/customers'
+      fullPath: '/api/sites/$id/customers/'
+      preLoaderRoute: typeof ApiSitesIdCustomersIndexRouteImport
+      parentRoute: typeof ApiSitesIdRoute
+    }
+    '/api/sites/$id/events/': {
+      id: '/api/sites/$id/events/'
+      path: '/events'
+      fullPath: '/api/sites/$id/events/'
+      preLoaderRoute: typeof ApiSitesIdEventsIndexRouteImport
+      parentRoute: typeof ApiSitesIdRoute
+    }
+    '/api/sites/$id/events/names': {
+      id: '/api/sites/$id/events/names'
+      path: '/events/names'
+      fullPath: '/api/sites/$id/events/names'
+      preLoaderRoute: typeof ApiSitesIdEventsNamesRouteImport
+      parentRoute: typeof ApiSitesIdRoute
+    }
+    '/api/sites/$id/evidence/overview': {
+      id: '/api/sites/$id/evidence/overview'
+      path: '/evidence/overview'
+      fullPath: '/api/sites/$id/evidence/overview'
+      preLoaderRoute: typeof ApiSitesIdEvidenceOverviewRouteImport
+      parentRoute: typeof ApiSitesIdRoute
+    }
+    '/api/sites/$id/facts/': {
+      id: '/api/sites/$id/facts/'
+      path: '/facts'
+      fullPath: '/api/sites/$id/facts/'
+      preLoaderRoute: typeof ApiSitesIdFactsIndexRouteImport
+      parentRoute: typeof ApiSitesIdRoute
+    }
+    '/api/sites/$id/facts/push': {
+      id: '/api/sites/$id/facts/push'
+      path: '/facts/push'
+      fullPath: '/api/sites/$id/facts/push'
+      preLoaderRoute: typeof ApiSitesIdFactsPushRouteImport
+      parentRoute: typeof ApiSitesIdRoute
+    }
+    '/api/sites/$id/funnels/': {
+      id: '/api/sites/$id/funnels/'
+      path: '/funnels'
+      fullPath: '/api/sites/$id/funnels/'
+      preLoaderRoute: typeof ApiSitesIdFunnelsIndexRouteImport
+      parentRoute: typeof ApiSitesIdRoute
+    }
+    '/api/sites/$id/funnels/$funnelId': {
+      id: '/api/sites/$id/funnels/$funnelId'
+      path: '/funnels/$funnelId'
+      fullPath: '/api/sites/$id/funnels/$funnelId'
+      preLoaderRoute: typeof ApiSitesIdFunnelsFunnelIdRouteImport
+      parentRoute: typeof ApiSitesIdRoute
+    }
+    '/api/sites/$id/funnels/suggest': {
+      id: '/api/sites/$id/funnels/suggest'
+      path: '/funnels/suggest'
+      fullPath: '/api/sites/$id/funnels/suggest'
+      preLoaderRoute: typeof ApiSitesIdFunnelsSuggestRouteImport
+      parentRoute: typeof ApiSitesIdRoute
+    }
+    '/api/sites/$id/geo/crawler-ingest': {
+      id: '/api/sites/$id/geo/crawler-ingest'
+      path: '/geo/crawler-ingest'
+      fullPath: '/api/sites/$id/geo/crawler-ingest'
+      preLoaderRoute: typeof ApiSitesIdGeoCrawlerIngestRouteImport
+      parentRoute: typeof ApiSitesIdRoute
+    }
+    '/api/sites/$id/geo/crawlers': {
+      id: '/api/sites/$id/geo/crawlers'
+      path: '/geo/crawlers'
+      fullPath: '/api/sites/$id/geo/crawlers'
+      preLoaderRoute: typeof ApiSitesIdGeoCrawlersRouteImport
+      parentRoute: typeof ApiSitesIdRoute
+    }
+    '/api/sites/$id/geo/overview': {
+      id: '/api/sites/$id/geo/overview'
+      path: '/geo/overview'
+      fullPath: '/api/sites/$id/geo/overview'
+      preLoaderRoute: typeof ApiSitesIdGeoOverviewRouteImport
+      parentRoute: typeof ApiSitesIdRoute
+    }
+    '/api/sites/$id/geo/referrals': {
+      id: '/api/sites/$id/geo/referrals'
+      path: '/geo/referrals'
+      fullPath: '/api/sites/$id/geo/referrals'
+      preLoaderRoute: typeof ApiSitesIdGeoReferralsRouteImport
+      parentRoute: typeof ApiSitesIdRoute
+    }
+    '/api/sites/$id/github/confirm-setup': {
+      id: '/api/sites/$id/github/confirm-setup'
+      path: '/confirm-setup'
+      fullPath: '/api/sites/$id/github/confirm-setup'
+      preLoaderRoute: typeof ApiSitesIdGithubConfirmSetupRouteImport
+      parentRoute: typeof ApiSitesIdGithubRoute
+    }
+    '/api/sites/$id/github/setup-suggestion': {
+      id: '/api/sites/$id/github/setup-suggestion'
+      path: '/setup-suggestion'
+      fullPath: '/api/sites/$id/github/setup-suggestion'
+      preLoaderRoute: typeof ApiSitesIdGithubSetupSuggestionRouteImport
+      parentRoute: typeof ApiSitesIdGithubRoute
+    }
+    '/api/sites/$id/growth/identity': {
+      id: '/api/sites/$id/growth/identity'
+      path: '/growth/identity'
+      fullPath: '/api/sites/$id/growth/identity'
+      preLoaderRoute: typeof ApiSitesIdGrowthIdentityRouteImport
+      parentRoute: typeof ApiSitesIdRoute
+    }
+    '/api/sites/$id/gsc/': {
+      id: '/api/sites/$id/gsc/'
+      path: '/gsc'
+      fullPath: '/api/sites/$id/gsc/'
+      preLoaderRoute: typeof ApiSitesIdGscIndexRouteImport
+      parentRoute: typeof ApiSitesIdRoute
+    }
+    '/api/sites/$id/gsc/anomalies': {
+      id: '/api/sites/$id/gsc/anomalies'
+      path: '/gsc/anomalies'
+      fullPath: '/api/sites/$id/gsc/anomalies'
+      preLoaderRoute: typeof ApiSitesIdGscAnomaliesRouteImport
+      parentRoute: typeof ApiSitesIdRoute
+    }
+    '/api/sites/$id/gsc/connect': {
+      id: '/api/sites/$id/gsc/connect'
+      path: '/gsc/connect'
+      fullPath: '/api/sites/$id/gsc/connect'
+      preLoaderRoute: typeof ApiSitesIdGscConnectRouteImport
+      parentRoute: typeof ApiSitesIdRoute
+    }
+    '/api/sites/$id/gsc/data': {
+      id: '/api/sites/$id/gsc/data'
+      path: '/gsc/data'
+      fullPath: '/api/sites/$id/gsc/data'
+      preLoaderRoute: typeof ApiSitesIdGscDataRouteImport
+      parentRoute: typeof ApiSitesIdRoute
+    }
+    '/api/sites/$id/gsc/disconnect': {
+      id: '/api/sites/$id/gsc/disconnect'
+      path: '/gsc/disconnect'
+      fullPath: '/api/sites/$id/gsc/disconnect'
+      preLoaderRoute: typeof ApiSitesIdGscDisconnectRouteImport
+      parentRoute: typeof ApiSitesIdRoute
+    }
+    '/api/sites/$id/gsc/doctor': {
+      id: '/api/sites/$id/gsc/doctor'
+      path: '/gsc/doctor'
+      fullPath: '/api/sites/$id/gsc/doctor'
+      preLoaderRoute: typeof ApiSitesIdGscDoctorRouteImport
+      parentRoute: typeof ApiSitesIdRoute
+    }
+    '/api/sites/$id/gsc/index-health': {
+      id: '/api/sites/$id/gsc/index-health'
+      path: '/gsc/index-health'
+      fullPath: '/api/sites/$id/gsc/index-health'
+      preLoaderRoute: typeof ApiSitesIdGscIndexHealthRouteImport
+      parentRoute: typeof ApiSitesIdRoute
+    }
+    '/api/sites/$id/gsc/keyword': {
+      id: '/api/sites/$id/gsc/keyword'
+      path: '/gsc/keyword'
+      fullPath: '/api/sites/$id/gsc/keyword'
+      preLoaderRoute: typeof ApiSitesIdGscKeywordRouteImport
+      parentRoute: typeof ApiSitesIdRoute
+    }
+    '/api/sites/$id/gsc/link': {
+      id: '/api/sites/$id/gsc/link'
+      path: '/gsc/link'
+      fullPath: '/api/sites/$id/gsc/link'
+      preLoaderRoute: typeof ApiSitesIdGscLinkRouteImport
+      parentRoute: typeof ApiSitesIdRoute
+    }
+    '/api/sites/$id/gsc/page-queries': {
+      id: '/api/sites/$id/gsc/page-queries'
+      path: '/gsc/page-queries'
+      fullPath: '/api/sites/$id/gsc/page-queries'
+      preLoaderRoute: typeof ApiSitesIdGscPageQueriesRouteImport
+      parentRoute: typeof ApiSitesIdRoute
+    }
+    '/api/sites/$id/gsc/properties': {
+      id: '/api/sites/$id/gsc/properties'
+      path: '/gsc/properties'
+      fullPath: '/api/sites/$id/gsc/properties'
+      preLoaderRoute: typeof ApiSitesIdGscPropertiesRouteImport
+      parentRoute: typeof ApiSitesIdRoute
+    }
+    '/api/sites/$id/gsc/sitemaps': {
+      id: '/api/sites/$id/gsc/sitemaps'
+      path: '/gsc/sitemaps'
+      fullPath: '/api/sites/$id/gsc/sitemaps'
+      preLoaderRoute: typeof ApiSitesIdGscSitemapsRouteImport
+      parentRoute: typeof ApiSitesIdRoute
+    }
+    '/api/sites/$id/gsc/sync': {
+      id: '/api/sites/$id/gsc/sync'
+      path: '/gsc/sync'
+      fullPath: '/api/sites/$id/gsc/sync'
+      preLoaderRoute: typeof ApiSitesIdGscSyncRouteImport
+      parentRoute: typeof ApiSitesIdRoute
+    }
+    '/api/sites/$id/inbox/blocklist': {
+      id: '/api/sites/$id/inbox/blocklist'
+      path: '/inbox/blocklist'
+      fullPath: '/api/sites/$id/inbox/blocklist'
+      preLoaderRoute: typeof ApiSitesIdInboxBlocklistRouteImport
+      parentRoute: typeof ApiSitesIdRoute
+    }
+    '/api/sites/$id/inbox/decision-policy': {
+      id: '/api/sites/$id/inbox/decision-policy'
+      path: '/inbox/decision-policy'
+      fullPath: '/api/sites/$id/inbox/decision-policy'
+      preLoaderRoute: typeof ApiSitesIdInboxDecisionPolicyRouteImport
+      parentRoute: typeof ApiSitesIdRoute
+    }
+    '/api/sites/$id/inbox/events': {
+      id: '/api/sites/$id/inbox/events'
+      path: '/inbox/events'
+      fullPath: '/api/sites/$id/inbox/events'
+      preLoaderRoute: typeof ApiSitesIdInboxEventsRouteImport
+      parentRoute: typeof ApiSitesIdRoute
+    }
+    '/api/sites/$id/inbox/send': {
+      id: '/api/sites/$id/inbox/send'
+      path: '/inbox/send'
+      fullPath: '/api/sites/$id/inbox/send'
+      preLoaderRoute: typeof ApiSitesIdInboxSendRouteImport
+      parentRoute: typeof ApiSitesIdRoute
+    }
+    '/api/sites/$id/inbox/unread-count': {
+      id: '/api/sites/$id/inbox/unread-count'
+      path: '/inbox/unread-count'
+      fullPath: '/api/sites/$id/inbox/unread-count'
+      preLoaderRoute: typeof ApiSitesIdInboxUnreadCountRouteImport
+      parentRoute: typeof ApiSitesIdRoute
+    }
+    '/api/sites/$id/indexnow/credentials': {
+      id: '/api/sites/$id/indexnow/credentials'
+      path: '/indexnow/credentials'
+      fullPath: '/api/sites/$id/indexnow/credentials'
+      preLoaderRoute: typeof ApiSitesIdIndexnowCredentialsRouteImport
+      parentRoute: typeof ApiSitesIdRoute
+    }
+    '/api/sites/$id/indexnow/doctor': {
+      id: '/api/sites/$id/indexnow/doctor'
+      path: '/indexnow/doctor'
+      fullPath: '/api/sites/$id/indexnow/doctor'
+      preLoaderRoute: typeof ApiSitesIdIndexnowDoctorRouteImport
+      parentRoute: typeof ApiSitesIdRoute
+    }
+    '/api/sites/$id/indexnow/submit': {
+      id: '/api/sites/$id/indexnow/submit'
+      path: '/indexnow/submit'
+      fullPath: '/api/sites/$id/indexnow/submit'
+      preLoaderRoute: typeof ApiSitesIdIndexnowSubmitRouteImport
+      parentRoute: typeof ApiSitesIdRoute
+    }
+    '/api/sites/$id/learned-rules/$ruleUid': {
+      id: '/api/sites/$id/learned-rules/$ruleUid'
+      path: '/$ruleUid'
+      fullPath: '/api/sites/$id/learned-rules/$ruleUid'
+      preLoaderRoute: typeof ApiSitesIdLearnedRulesRuleUidRouteImport
+      parentRoute: typeof ApiSitesIdLearnedRulesRoute
+    }
+    '/api/sites/$id/payments/ingest': {
+      id: '/api/sites/$id/payments/ingest'
+      path: '/payments/ingest'
+      fullPath: '/api/sites/$id/payments/ingest'
+      preLoaderRoute: typeof ApiSitesIdPaymentsIngestRouteImport
+      parentRoute: typeof ApiSitesIdRoute
+    }
+    '/api/sites/$id/profile/': {
+      id: '/api/sites/$id/profile/'
+      path: '/profile'
+      fullPath: '/api/sites/$id/profile/'
+      preLoaderRoute: typeof ApiSitesIdProfileIndexRouteImport
+      parentRoute: typeof ApiSitesIdRoute
+    }
+    '/api/sites/$id/source-mapping/archive': {
+      id: '/api/sites/$id/source-mapping/archive'
+      path: '/archive'
+      fullPath: '/api/sites/$id/source-mapping/archive'
+      preLoaderRoute: typeof ApiSitesIdSourceMappingArchiveRouteImport
+      parentRoute: typeof ApiSitesIdSourceMappingRoute
+    }
+    '/api/sites/$id/source-mapping/release-contract': {
+      id: '/api/sites/$id/source-mapping/release-contract'
+      path: '/release-contract'
+      fullPath: '/api/sites/$id/source-mapping/release-contract'
+      preLoaderRoute: typeof ApiSitesIdSourceMappingReleaseContractRouteImport
+      parentRoute: typeof ApiSitesIdSourceMappingRoute
+    }
+    '/api/sites/$id/submissions/': {
+      id: '/api/sites/$id/submissions/'
+      path: '/submissions'
+      fullPath: '/api/sites/$id/submissions/'
+      preLoaderRoute: typeof ApiSitesIdSubmissionsIndexRouteImport
+      parentRoute: typeof ApiSitesIdRoute
+    }
+    '/api/sites/$id/submissions/$submissionId': {
+      id: '/api/sites/$id/submissions/$submissionId'
+      path: '/submissions/$submissionId'
+      fullPath: '/api/sites/$id/submissions/$submissionId'
+      preLoaderRoute: typeof ApiSitesIdSubmissionsSubmissionIdRouteImport
+      parentRoute: typeof ApiSitesIdRoute
+    }
+    '/api/sites/$id/telegram/link-token': {
+      id: '/api/sites/$id/telegram/link-token'
+      path: '/telegram/link-token'
+      fullPath: '/api/sites/$id/telegram/link-token'
+      preLoaderRoute: typeof ApiSitesIdTelegramLinkTokenRouteImport
+      parentRoute: typeof ApiSitesIdRoute
+    }
+    '/api/sites/$id/widget/': {
+      id: '/api/sites/$id/widget/'
+      path: '/widget'
+      fullPath: '/api/sites/$id/widget/'
+      preLoaderRoute: typeof ApiSitesIdWidgetIndexRouteImport
+      parentRoute: typeof ApiSitesIdRoute
+    }
+    '/api/sites/$id/widget/rotate-secret': {
+      id: '/api/sites/$id/widget/rotate-secret'
+      path: '/widget/rotate-secret'
+      fullPath: '/api/sites/$id/widget/rotate-secret'
+      preLoaderRoute: typeof ApiSitesIdWidgetRotateSecretRouteImport
+      parentRoute: typeof ApiSitesIdRoute
+    }
+    '/api/sites/$id/yandex/data': {
+      id: '/api/sites/$id/yandex/data'
+      path: '/yandex/data'
+      fullPath: '/api/sites/$id/yandex/data'
+      preLoaderRoute: typeof ApiSitesIdYandexDataRouteImport
+      parentRoute: typeof ApiSitesIdRoute
+    }
+    '/api/sites/$id/yandex/doctor': {
+      id: '/api/sites/$id/yandex/doctor'
+      path: '/yandex/doctor'
+      fullPath: '/api/sites/$id/yandex/doctor'
+      preLoaderRoute: typeof ApiSitesIdYandexDoctorRouteImport
+      parentRoute: typeof ApiSitesIdRoute
+    }
+    '/api/sites/$id/yandex/link': {
+      id: '/api/sites/$id/yandex/link'
+      path: '/yandex/link'
+      fullPath: '/api/sites/$id/yandex/link'
+      preLoaderRoute: typeof ApiSitesIdYandexLinkRouteImport
+      parentRoute: typeof ApiSitesIdRoute
+    }
+    '/api/sites/$id/yandex/properties': {
+      id: '/api/sites/$id/yandex/properties'
+      path: '/yandex/properties'
+      fullPath: '/api/sites/$id/yandex/properties'
+      preLoaderRoute: typeof ApiSitesIdYandexPropertiesRouteImport
+      parentRoute: typeof ApiSitesIdRoute
+    }
+    '/api/sites/$id/yandex/quota': {
+      id: '/api/sites/$id/yandex/quota'
+      path: '/yandex/quota'
+      fullPath: '/api/sites/$id/yandex/quota'
+      preLoaderRoute: typeof ApiSitesIdYandexQuotaRouteImport
+      parentRoute: typeof ApiSitesIdRoute
+    }
+    '/api/sites/$id/yandex/recrawl': {
+      id: '/api/sites/$id/yandex/recrawl'
+      path: '/yandex/recrawl'
+      fullPath: '/api/sites/$id/yandex/recrawl'
+      preLoaderRoute: typeof ApiSitesIdYandexRecrawlRouteImport
+      parentRoute: typeof ApiSitesIdRoute
+    }
+    '/api/widget/threads/$threadId/': {
+      id: '/api/widget/threads/$threadId/'
+      path: '/api/widget/threads/$threadId'
+      fullPath: '/api/widget/threads/$threadId/'
+      preLoaderRoute: typeof ApiWidgetThreadsThreadIdIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/widget/threads/$threadId/messages': {
+      id: '/api/widget/threads/$threadId/messages'
+      path: '/api/widget/threads/$threadId/messages'
+      fullPath: '/api/widget/threads/$threadId/messages'
+      preLoaderRoute: typeof ApiWidgetThreadsThreadIdMessagesRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/workspace/agent-runtimes/$runtimeId/policy': {
+      id: '/api/workspace/agent-runtimes/$runtimeId/policy'
+      path: '/api/workspace/agent-runtimes/$runtimeId/policy'
+      fullPath: '/api/workspace/agent-runtimes/$runtimeId/policy'
+      preLoaderRoute: typeof ApiWorkspaceAgentRuntimesRuntimeIdPolicyRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/workspace/issues/$issueId/': {
+      id: '/api/workspace/issues/$issueId/'
+      path: '/api/workspace/issues/$issueId'
+      fullPath: '/api/workspace/issues/$issueId/'
+      preLoaderRoute: typeof ApiWorkspaceIssuesIssueIdIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/workspace/issues/$issueId/claim': {
+      id: '/api/workspace/issues/$issueId/claim'
+      path: '/api/workspace/issues/$issueId/claim'
+      fullPath: '/api/workspace/issues/$issueId/claim'
+      preLoaderRoute: typeof ApiWorkspaceIssuesIssueIdClaimRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/workspace/issues/$issueId/dismiss': {
+      id: '/api/workspace/issues/$issueId/dismiss'
+      path: '/api/workspace/issues/$issueId/dismiss'
+      fullPath: '/api/workspace/issues/$issueId/dismiss'
+      preLoaderRoute: typeof ApiWorkspaceIssuesIssueIdDismissRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/workspace/issues/$issueId/dispatch': {
+      id: '/api/workspace/issues/$issueId/dispatch'
+      path: '/api/workspace/issues/$issueId/dispatch'
+      fullPath: '/api/workspace/issues/$issueId/dispatch'
+      preLoaderRoute: typeof ApiWorkspaceIssuesIssueIdDispatchRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/workspace/issues/$issueId/submit': {
+      id: '/api/workspace/issues/$issueId/submit'
+      path: '/api/workspace/issues/$issueId/submit'
+      fullPath: '/api/workspace/issues/$issueId/submit'
+      preLoaderRoute: typeof ApiWorkspaceIssuesIssueIdSubmitRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/workspace/issues/$issueId/verify': {
+      id: '/api/workspace/issues/$issueId/verify'
+      path: '/api/workspace/issues/$issueId/verify'
+      fullPath: '/api/workspace/issues/$issueId/verify'
+      preLoaderRoute: typeof ApiWorkspaceIssuesIssueIdVerifyRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/yandex/connections/$connectionUid/disconnect': {
+      id: '/api/yandex/connections/$connectionUid/disconnect'
+      path: '/api/yandex/connections/$connectionUid/disconnect'
+      fullPath: '/api/yandex/connections/$connectionUid/disconnect'
+      preLoaderRoute: typeof ApiYandexConnectionsConnectionUidDisconnectRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/_app/w/$workspaceSlug/settings/integrations/$provider': {
+      id: '/_app/w/$workspaceSlug/settings/integrations/$provider'
+      path: '/integrations/$provider'
+      fullPath: '/w/$workspaceSlug/settings/integrations/$provider'
+      preLoaderRoute: typeof AppWWorkspaceSlugSettingsIntegrationsProviderRouteImport
       parentRoute: typeof AppWWorkspaceSlugSettingsRoute
     }
-    '/api/sites/$id/tools/authority/': {
-      id: '/api/sites/$id/tools/authority/'
-      path: '/tools/authority'
-      fullPath: '/api/sites/$id/tools/authority/'
-      preLoaderRoute: typeof ApiSitesIdToolsAuthorityIndexRouteImport
-      parentRoute: typeof ApiSitesIdRoute
+    '/_app/w/$workspaceSlug/sites/$id/$view': {
+      id: '/_app/w/$workspaceSlug/sites/$id/$view'
+      path: '/$view'
+      fullPath: '/w/$workspaceSlug/sites/$id/$view'
+      preLoaderRoute: typeof AppWWorkspaceSlugSitesIdViewRouteImport
+      parentRoute: typeof AppWWorkspaceSlugSitesIdRoute
     }
-    '/api/sites/$id/telegram/bots/': {
-      id: '/api/sites/$id/telegram/bots/'
-      path: '/telegram/bots'
-      fullPath: '/api/sites/$id/telegram/bots/'
-      preLoaderRoute: typeof ApiSitesIdTelegramBotsIndexRouteImport
-      parentRoute: typeof ApiSitesIdRoute
+    '/api/agent/jobs/$jobUid/attachments/$attachmentId': {
+      id: '/api/agent/jobs/$jobUid/attachments/$attachmentId'
+      path: '/api/agent/jobs/$jobUid/attachments/$attachmentId'
+      fullPath: '/api/agent/jobs/$jobUid/attachments/$attachmentId'
+      preLoaderRoute: typeof ApiAgentJobsJobUidAttachmentsAttachmentIdRouteImport
+      parentRoute: typeof rootRouteImport
     }
-    '/api/sites/$id/inbox/threads/': {
-      id: '/api/sites/$id/inbox/threads/'
-      path: '/inbox/threads'
-      fullPath: '/api/sites/$id/inbox/threads/'
-      preLoaderRoute: typeof ApiSitesIdInboxThreadsIndexRouteImport
-      parentRoute: typeof ApiSitesIdRoute
-    }
-    '/api/sites/$id/geo/prompts/': {
-      id: '/api/sites/$id/geo/prompts/'
-      path: '/geo/prompts'
-      fullPath: '/api/sites/$id/geo/prompts/'
-      preLoaderRoute: typeof ApiSitesIdGeoPromptsIndexRouteImport
-      parentRoute: typeof ApiSitesIdRoute
-    }
-    '/api/sites/$id/geo/citation-gaps/': {
-      id: '/api/sites/$id/geo/citation-gaps/'
-      path: '/geo/citation-gaps'
-      fullPath: '/api/sites/$id/geo/citation-gaps/'
-      preLoaderRoute: typeof ApiSitesIdGeoCitationGapsIndexRouteImport
-      parentRoute: typeof ApiSitesIdRoute
-    }
-    '/api/sites/$id/email/channels/': {
-      id: '/api/sites/$id/email/channels/'
-      path: '/email/channels'
-      fullPath: '/api/sites/$id/email/channels/'
-      preLoaderRoute: typeof ApiSitesIdEmailChannelsIndexRouteImport
-      parentRoute: typeof ApiSitesIdRoute
-    }
-    '/api/sites/$id/discord/bots/': {
-      id: '/api/sites/$id/discord/bots/'
-      path: '/discord/bots'
-      fullPath: '/api/sites/$id/discord/bots/'
-      preLoaderRoute: typeof ApiSitesIdDiscordBotsIndexRouteImport
-      parentRoute: typeof ApiSitesIdRoute
+    '/api/sites/$id/agent/runtimes/bind': {
+      id: '/api/sites/$id/agent/runtimes/bind'
+      path: '/bind'
+      fullPath: '/api/sites/$id/agent/runtimes/bind'
+      preLoaderRoute: typeof ApiSitesIdAgentRuntimesBindRouteImport
+      parentRoute: typeof ApiSitesIdAgentRuntimesRoute
     }
     '/api/sites/$id/context/nodes/': {
       id: '/api/sites/$id/context/nodes/'
       path: '/context/nodes'
       fullPath: '/api/sites/$id/context/nodes/'
       preLoaderRoute: typeof ApiSitesIdContextNodesIndexRouteImport
-      parentRoute: typeof ApiSitesIdRoute
-    }
-    '/api/sites/$id/tools/seo/serp': {
-      id: '/api/sites/$id/tools/seo/serp'
-      path: '/tools/seo/serp'
-      fullPath: '/api/sites/$id/tools/seo/serp'
-      preLoaderRoute: typeof ApiSitesIdToolsSeoSerpRouteImport
-      parentRoute: typeof ApiSitesIdRoute
-    }
-    '/api/sites/$id/tools/seo/keywords': {
-      id: '/api/sites/$id/tools/seo/keywords'
-      path: '/tools/seo/keywords'
-      fullPath: '/api/sites/$id/tools/seo/keywords'
-      preLoaderRoute: typeof ApiSitesIdToolsSeoKeywordsRouteImport
-      parentRoute: typeof ApiSitesIdRoute
-    }
-    '/api/sites/$id/tools/authority/refresh': {
-      id: '/api/sites/$id/tools/authority/refresh'
-      path: '/tools/authority/refresh'
-      fullPath: '/api/sites/$id/tools/authority/refresh'
-      preLoaderRoute: typeof ApiSitesIdToolsAuthorityRefreshRouteImport
-      parentRoute: typeof ApiSitesIdRoute
-    }
-    '/api/sites/$id/telegram/moderation/actions': {
-      id: '/api/sites/$id/telegram/moderation/actions'
-      path: '/telegram/moderation/actions'
-      fullPath: '/api/sites/$id/telegram/moderation/actions'
-      preLoaderRoute: typeof ApiSitesIdTelegramModerationActionsRouteImport
-      parentRoute: typeof ApiSitesIdRoute
-    }
-    '/api/sites/$id/integrations/$provider/doctor': {
-      id: '/api/sites/$id/integrations/$provider/doctor'
-      path: '/integrations/$provider/doctor'
-      fullPath: '/api/sites/$id/integrations/$provider/doctor'
-      preLoaderRoute: typeof ApiSitesIdIntegrationsProviderDoctorRouteImport
-      parentRoute: typeof ApiSitesIdRoute
-    }
-    '/api/sites/$id/inbox/threads/mark-all-read': {
-      id: '/api/sites/$id/inbox/threads/mark-all-read'
-      path: '/inbox/threads/mark-all-read'
-      fullPath: '/api/sites/$id/inbox/threads/mark-all-read'
-      preLoaderRoute: typeof ApiSitesIdInboxThreadsMarkAllReadRouteImport
-      parentRoute: typeof ApiSitesIdRoute
-    }
-    '/api/sites/$id/inbox/deliveries/$deliveryUid': {
-      id: '/api/sites/$id/inbox/deliveries/$deliveryUid'
-      path: '/inbox/deliveries/$deliveryUid'
-      fullPath: '/api/sites/$id/inbox/deliveries/$deliveryUid'
-      preLoaderRoute: typeof ApiSitesIdInboxDeliveriesDeliveryUidRouteImport
-      parentRoute: typeof ApiSitesIdRoute
-    }
-    '/api/sites/$id/geo/runs/import': {
-      id: '/api/sites/$id/geo/runs/import'
-      path: '/geo/runs/import'
-      fullPath: '/api/sites/$id/geo/runs/import'
-      preLoaderRoute: typeof ApiSitesIdGeoRunsImportRouteImport
-      parentRoute: typeof ApiSitesIdRoute
-    }
-    '/api/sites/$id/geo/prompts/run': {
-      id: '/api/sites/$id/geo/prompts/run'
-      path: '/geo/prompts/run'
-      fullPath: '/api/sites/$id/geo/prompts/run'
-      preLoaderRoute: typeof ApiSitesIdGeoPromptsRunRouteImport
-      parentRoute: typeof ApiSitesIdRoute
-    }
-    '/api/sites/$id/geo/prompts/$promptId': {
-      id: '/api/sites/$id/geo/prompts/$promptId'
-      path: '/geo/prompts/$promptId'
-      fullPath: '/api/sites/$id/geo/prompts/$promptId'
-      preLoaderRoute: typeof ApiSitesIdGeoPromptsPromptIdRouteImport
-      parentRoute: typeof ApiSitesIdRoute
-    }
-    '/api/sites/$id/facts/policies/$slug': {
-      id: '/api/sites/$id/facts/policies/$slug'
-      path: '/facts/policies/$slug'
-      fullPath: '/api/sites/$id/facts/policies/$slug'
-      preLoaderRoute: typeof ApiSitesIdFactsPoliciesSlugRouteImport
-      parentRoute: typeof ApiSitesIdRoute
-    }
-    '/api/sites/$id/discord/moderation/actions': {
-      id: '/api/sites/$id/discord/moderation/actions'
-      path: '/discord/moderation/actions'
-      fullPath: '/api/sites/$id/discord/moderation/actions'
-      preLoaderRoute: typeof ApiSitesIdDiscordModerationActionsRouteImport
       parentRoute: typeof ApiSitesIdRoute
     }
     '/api/sites/$id/context/nodes/$nodeId': {
@@ -6652,67 +6547,137 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiSitesIdContextNodesNodeIdRouteImport
       parentRoute: typeof ApiSitesIdRoute
     }
-    '/api/sites/$id/agent/runtimes/bind': {
-      id: '/api/sites/$id/agent/runtimes/bind'
-      path: '/bind'
-      fullPath: '/api/sites/$id/agent/runtimes/bind'
-      preLoaderRoute: typeof ApiSitesIdAgentRuntimesBindRouteImport
-      parentRoute: typeof ApiSitesIdAgentRuntimesRoute
-    }
-    '/api/agent/jobs/$jobUid/attachments/$attachmentId': {
-      id: '/api/agent/jobs/$jobUid/attachments/$attachmentId'
-      path: '/api/agent/jobs/$jobUid/attachments/$attachmentId'
-      fullPath: '/api/agent/jobs/$jobUid/attachments/$attachmentId'
-      preLoaderRoute: typeof ApiAgentJobsJobUidAttachmentsAttachmentIdRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/_app/w/$workspaceSlug/sites/$id/$view': {
-      id: '/_app/w/$workspaceSlug/sites/$id/$view'
-      path: '/$view'
-      fullPath: '/w/$workspaceSlug/sites/$id/$view'
-      preLoaderRoute: typeof AppWWorkspaceSlugSitesIdViewRouteImport
-      parentRoute: typeof AppWWorkspaceSlugSitesIdRoute
-    }
-    '/_app/w/$workspaceSlug/settings/integrations/$provider': {
-      id: '/_app/w/$workspaceSlug/settings/integrations/$provider'
-      path: '/integrations/$provider'
-      fullPath: '/w/$workspaceSlug/settings/integrations/$provider'
-      preLoaderRoute: typeof AppWWorkspaceSlugSettingsIntegrationsProviderRouteImport
-      parentRoute: typeof AppWWorkspaceSlugSettingsRoute
-    }
-    '/api/sites/$id/telegram/bots/$botId/': {
-      id: '/api/sites/$id/telegram/bots/$botId/'
-      path: '/telegram/bots/$botId'
-      fullPath: '/api/sites/$id/telegram/bots/$botId/'
-      preLoaderRoute: typeof ApiSitesIdTelegramBotsBotIdIndexRouteImport
+    '/api/sites/$id/discord/bots/': {
+      id: '/api/sites/$id/discord/bots/'
+      path: '/discord/bots'
+      fullPath: '/api/sites/$id/discord/bots/'
+      preLoaderRoute: typeof ApiSitesIdDiscordBotsIndexRouteImport
       parentRoute: typeof ApiSitesIdRoute
     }
-    '/api/sites/$id/inbox/threads/$threadId/': {
-      id: '/api/sites/$id/inbox/threads/$threadId/'
-      path: '/inbox/threads/$threadId'
-      fullPath: '/api/sites/$id/inbox/threads/$threadId/'
-      preLoaderRoute: typeof ApiSitesIdInboxThreadsThreadIdIndexRouteImport
+    '/api/sites/$id/discord/moderation/actions': {
+      id: '/api/sites/$id/discord/moderation/actions'
+      path: '/discord/moderation/actions'
+      fullPath: '/api/sites/$id/discord/moderation/actions'
+      preLoaderRoute: typeof ApiSitesIdDiscordModerationActionsRouteImport
       parentRoute: typeof ApiSitesIdRoute
     }
-    '/api/sites/$id/geo/citation-gaps/$gapId/': {
-      id: '/api/sites/$id/geo/citation-gaps/$gapId/'
-      path: '/geo/citation-gaps/$gapId'
-      fullPath: '/api/sites/$id/geo/citation-gaps/$gapId/'
-      preLoaderRoute: typeof ApiSitesIdGeoCitationGapsGapIdIndexRouteImport
+    '/api/sites/$id/email/channels/': {
+      id: '/api/sites/$id/email/channels/'
+      path: '/email/channels'
+      fullPath: '/api/sites/$id/email/channels/'
+      preLoaderRoute: typeof ApiSitesIdEmailChannelsIndexRouteImport
       parentRoute: typeof ApiSitesIdRoute
     }
-    '/api/sites/$id/email/channels/$direction/': {
-      id: '/api/sites/$id/email/channels/$direction/'
-      path: '/email/channels/$direction'
-      fullPath: '/api/sites/$id/email/channels/$direction/'
-      preLoaderRoute: typeof ApiSitesIdEmailChannelsDirectionIndexRouteImport
+    '/api/sites/$id/facts/policies/$slug': {
+      id: '/api/sites/$id/facts/policies/$slug'
+      path: '/facts/policies/$slug'
+      fullPath: '/api/sites/$id/facts/policies/$slug'
+      preLoaderRoute: typeof ApiSitesIdFactsPoliciesSlugRouteImport
       parentRoute: typeof ApiSitesIdRoute
     }
-    '/api/sites/$id/discord/bots/$botId/': {
-      id: '/api/sites/$id/discord/bots/$botId/'
-      path: '/discord/bots/$botId'
-      fullPath: '/api/sites/$id/discord/bots/$botId/'
-      preLoaderRoute: typeof ApiSitesIdDiscordBotsBotIdIndexRouteImport
+    '/api/sites/$id/geo/citation-gaps/': {
+      id: '/api/sites/$id/geo/citation-gaps/'
+      path: '/geo/citation-gaps'
+      fullPath: '/api/sites/$id/geo/citation-gaps/'
+      preLoaderRoute: typeof ApiSitesIdGeoCitationGapsIndexRouteImport
+      parentRoute: typeof ApiSitesIdRoute
+    }
+    '/api/sites/$id/geo/prompts/': {
+      id: '/api/sites/$id/geo/prompts/'
+      path: '/geo/prompts'
+      fullPath: '/api/sites/$id/geo/prompts/'
+      preLoaderRoute: typeof ApiSitesIdGeoPromptsIndexRouteImport
+      parentRoute: typeof ApiSitesIdRoute
+    }
+    '/api/sites/$id/geo/prompts/$promptId': {
+      id: '/api/sites/$id/geo/prompts/$promptId'
+      path: '/geo/prompts/$promptId'
+      fullPath: '/api/sites/$id/geo/prompts/$promptId'
+      preLoaderRoute: typeof ApiSitesIdGeoPromptsPromptIdRouteImport
+      parentRoute: typeof ApiSitesIdRoute
+    }
+    '/api/sites/$id/geo/prompts/run': {
+      id: '/api/sites/$id/geo/prompts/run'
+      path: '/geo/prompts/run'
+      fullPath: '/api/sites/$id/geo/prompts/run'
+      preLoaderRoute: typeof ApiSitesIdGeoPromptsRunRouteImport
+      parentRoute: typeof ApiSitesIdRoute
+    }
+    '/api/sites/$id/geo/runs/import': {
+      id: '/api/sites/$id/geo/runs/import'
+      path: '/geo/runs/import'
+      fullPath: '/api/sites/$id/geo/runs/import'
+      preLoaderRoute: typeof ApiSitesIdGeoRunsImportRouteImport
+      parentRoute: typeof ApiSitesIdRoute
+    }
+    '/api/sites/$id/inbox/deliveries/$deliveryUid': {
+      id: '/api/sites/$id/inbox/deliveries/$deliveryUid'
+      path: '/inbox/deliveries/$deliveryUid'
+      fullPath: '/api/sites/$id/inbox/deliveries/$deliveryUid'
+      preLoaderRoute: typeof ApiSitesIdInboxDeliveriesDeliveryUidRouteImport
+      parentRoute: typeof ApiSitesIdRoute
+    }
+    '/api/sites/$id/inbox/threads/': {
+      id: '/api/sites/$id/inbox/threads/'
+      path: '/inbox/threads'
+      fullPath: '/api/sites/$id/inbox/threads/'
+      preLoaderRoute: typeof ApiSitesIdInboxThreadsIndexRouteImport
+      parentRoute: typeof ApiSitesIdRoute
+    }
+    '/api/sites/$id/inbox/threads/mark-all-read': {
+      id: '/api/sites/$id/inbox/threads/mark-all-read'
+      path: '/inbox/threads/mark-all-read'
+      fullPath: '/api/sites/$id/inbox/threads/mark-all-read'
+      preLoaderRoute: typeof ApiSitesIdInboxThreadsMarkAllReadRouteImport
+      parentRoute: typeof ApiSitesIdRoute
+    }
+    '/api/sites/$id/integrations/$provider/doctor': {
+      id: '/api/sites/$id/integrations/$provider/doctor'
+      path: '/integrations/$provider/doctor'
+      fullPath: '/api/sites/$id/integrations/$provider/doctor'
+      preLoaderRoute: typeof ApiSitesIdIntegrationsProviderDoctorRouteImport
+      parentRoute: typeof ApiSitesIdRoute
+    }
+    '/api/sites/$id/telegram/bots/': {
+      id: '/api/sites/$id/telegram/bots/'
+      path: '/telegram/bots'
+      fullPath: '/api/sites/$id/telegram/bots/'
+      preLoaderRoute: typeof ApiSitesIdTelegramBotsIndexRouteImport
+      parentRoute: typeof ApiSitesIdRoute
+    }
+    '/api/sites/$id/telegram/moderation/actions': {
+      id: '/api/sites/$id/telegram/moderation/actions'
+      path: '/telegram/moderation/actions'
+      fullPath: '/api/sites/$id/telegram/moderation/actions'
+      preLoaderRoute: typeof ApiSitesIdTelegramModerationActionsRouteImport
+      parentRoute: typeof ApiSitesIdRoute
+    }
+    '/api/sites/$id/tools/authority/': {
+      id: '/api/sites/$id/tools/authority/'
+      path: '/tools/authority'
+      fullPath: '/api/sites/$id/tools/authority/'
+      preLoaderRoute: typeof ApiSitesIdToolsAuthorityIndexRouteImport
+      parentRoute: typeof ApiSitesIdRoute
+    }
+    '/api/sites/$id/tools/authority/refresh': {
+      id: '/api/sites/$id/tools/authority/refresh'
+      path: '/tools/authority/refresh'
+      fullPath: '/api/sites/$id/tools/authority/refresh'
+      preLoaderRoute: typeof ApiSitesIdToolsAuthorityRefreshRouteImport
+      parentRoute: typeof ApiSitesIdRoute
+    }
+    '/api/sites/$id/tools/seo/keywords': {
+      id: '/api/sites/$id/tools/seo/keywords'
+      path: '/tools/seo/keywords'
+      fullPath: '/api/sites/$id/tools/seo/keywords'
+      preLoaderRoute: typeof ApiSitesIdToolsSeoKeywordsRouteImport
+      parentRoute: typeof ApiSitesIdRoute
+    }
+    '/api/sites/$id/tools/seo/serp': {
+      id: '/api/sites/$id/tools/seo/serp'
+      path: '/tools/seo/serp'
+      fullPath: '/api/sites/$id/tools/seo/serp'
+      preLoaderRoute: typeof ApiSitesIdToolsSeoSerpRouteImport
       parentRoute: typeof ApiSitesIdRoute
     }
     '/_app/w/$workspaceSlug/sites/$id/integrations/': {
@@ -6722,172 +6687,18 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppWWorkspaceSlugSitesIdIntegrationsIndexRouteImport
       parentRoute: typeof AppWWorkspaceSlugSitesIdRoute
     }
-    '/api/sites/$id/telegram/bots/$botId/permissions': {
-      id: '/api/sites/$id/telegram/bots/$botId/permissions'
-      path: '/telegram/bots/$botId/permissions'
-      fullPath: '/api/sites/$id/telegram/bots/$botId/permissions'
-      preLoaderRoute: typeof ApiSitesIdTelegramBotsBotIdPermissionsRouteImport
-      parentRoute: typeof ApiSitesIdRoute
+    '/_app/w/$workspaceSlug/sites/$id/integrations/$integration': {
+      id: '/_app/w/$workspaceSlug/sites/$id/integrations/$integration'
+      path: '/integrations/$integration'
+      fullPath: '/w/$workspaceSlug/sites/$id/integrations/$integration'
+      preLoaderRoute: typeof AppWWorkspaceSlugSitesIdIntegrationsIntegrationRouteImport
+      parentRoute: typeof AppWWorkspaceSlugSitesIdRoute
     }
-    '/api/sites/$id/telegram/bots/$botId/activate': {
-      id: '/api/sites/$id/telegram/bots/$botId/activate'
-      path: '/telegram/bots/$botId/activate'
-      fullPath: '/api/sites/$id/telegram/bots/$botId/activate'
-      preLoaderRoute: typeof ApiSitesIdTelegramBotsBotIdActivateRouteImport
-      parentRoute: typeof ApiSitesIdRoute
-    }
-    '/api/sites/$id/inbox/threads/$threadId/spam': {
-      id: '/api/sites/$id/inbox/threads/$threadId/spam'
-      path: '/inbox/threads/$threadId/spam'
-      fullPath: '/api/sites/$id/inbox/threads/$threadId/spam'
-      preLoaderRoute: typeof ApiSitesIdInboxThreadsThreadIdSpamRouteImport
-      parentRoute: typeof ApiSitesIdRoute
-    }
-    '/api/sites/$id/inbox/threads/$threadId/snooze': {
-      id: '/api/sites/$id/inbox/threads/$threadId/snooze'
-      path: '/inbox/threads/$threadId/snooze'
-      fullPath: '/api/sites/$id/inbox/threads/$threadId/snooze'
-      preLoaderRoute: typeof ApiSitesIdInboxThreadsThreadIdSnoozeRouteImport
-      parentRoute: typeof ApiSitesIdRoute
-    }
-    '/api/sites/$id/inbox/threads/$threadId/reply': {
-      id: '/api/sites/$id/inbox/threads/$threadId/reply'
-      path: '/inbox/threads/$threadId/reply'
-      fullPath: '/api/sites/$id/inbox/threads/$threadId/reply'
-      preLoaderRoute: typeof ApiSitesIdInboxThreadsThreadIdReplyRouteImport
-      parentRoute: typeof ApiSitesIdRoute
-    }
-    '/api/sites/$id/inbox/threads/$threadId/open': {
-      id: '/api/sites/$id/inbox/threads/$threadId/open'
-      path: '/inbox/threads/$threadId/open'
-      fullPath: '/api/sites/$id/inbox/threads/$threadId/open'
-      preLoaderRoute: typeof ApiSitesIdInboxThreadsThreadIdOpenRouteImport
-      parentRoute: typeof ApiSitesIdRoute
-    }
-    '/api/sites/$id/inbox/threads/$threadId/mark-unread': {
-      id: '/api/sites/$id/inbox/threads/$threadId/mark-unread'
-      path: '/inbox/threads/$threadId/mark-unread'
-      fullPath: '/api/sites/$id/inbox/threads/$threadId/mark-unread'
-      preLoaderRoute: typeof ApiSitesIdInboxThreadsThreadIdMarkUnreadRouteImport
-      parentRoute: typeof ApiSitesIdRoute
-    }
-    '/api/sites/$id/inbox/threads/$threadId/mark-read': {
-      id: '/api/sites/$id/inbox/threads/$threadId/mark-read'
-      path: '/inbox/threads/$threadId/mark-read'
-      fullPath: '/api/sites/$id/inbox/threads/$threadId/mark-read'
-      preLoaderRoute: typeof ApiSitesIdInboxThreadsThreadIdMarkReadRouteImport
-      parentRoute: typeof ApiSitesIdRoute
-    }
-    '/api/sites/$id/inbox/threads/$threadId/drafts': {
-      id: '/api/sites/$id/inbox/threads/$threadId/drafts'
-      path: '/inbox/threads/$threadId/drafts'
-      fullPath: '/api/sites/$id/inbox/threads/$threadId/drafts'
-      preLoaderRoute: typeof ApiSitesIdInboxThreadsThreadIdDraftsRouteImport
-      parentRoute: typeof ApiSitesIdRoute
-    }
-    '/api/sites/$id/inbox/threads/$threadId/draft-jobs': {
-      id: '/api/sites/$id/inbox/threads/$threadId/draft-jobs'
-      path: '/inbox/threads/$threadId/draft-jobs'
-      fullPath: '/api/sites/$id/inbox/threads/$threadId/draft-jobs'
-      preLoaderRoute: typeof ApiSitesIdInboxThreadsThreadIdDraftJobsRouteImport
-      parentRoute: typeof ApiSitesIdRoute
-    }
-    '/api/sites/$id/inbox/threads/$threadId/draft-job': {
-      id: '/api/sites/$id/inbox/threads/$threadId/draft-job'
-      path: '/inbox/threads/$threadId/draft-job'
-      fullPath: '/api/sites/$id/inbox/threads/$threadId/draft-job'
-      preLoaderRoute: typeof ApiSitesIdInboxThreadsThreadIdDraftJobRouteImport
-      parentRoute: typeof ApiSitesIdRoute
-    }
-    '/api/sites/$id/inbox/threads/$threadId/context': {
-      id: '/api/sites/$id/inbox/threads/$threadId/context'
-      path: '/inbox/threads/$threadId/context'
-      fullPath: '/api/sites/$id/inbox/threads/$threadId/context'
-      preLoaderRoute: typeof ApiSitesIdInboxThreadsThreadIdContextRouteImport
-      parentRoute: typeof ApiSitesIdRoute
-    }
-    '/api/sites/$id/inbox/threads/$threadId/close': {
-      id: '/api/sites/$id/inbox/threads/$threadId/close'
-      path: '/inbox/threads/$threadId/close'
-      fullPath: '/api/sites/$id/inbox/threads/$threadId/close'
-      preLoaderRoute: typeof ApiSitesIdInboxThreadsThreadIdCloseRouteImport
-      parentRoute: typeof ApiSitesIdRoute
-    }
-    '/api/sites/$id/inbox/threads/$threadId/assign': {
-      id: '/api/sites/$id/inbox/threads/$threadId/assign'
-      path: '/inbox/threads/$threadId/assign'
-      fullPath: '/api/sites/$id/inbox/threads/$threadId/assign'
-      preLoaderRoute: typeof ApiSitesIdInboxThreadsThreadIdAssignRouteImport
-      parentRoute: typeof ApiSitesIdRoute
-    }
-    '/api/sites/$id/inbox/messages/$messageId/body': {
-      id: '/api/sites/$id/inbox/messages/$messageId/body'
-      path: '/inbox/messages/$messageId/body'
-      fullPath: '/api/sites/$id/inbox/messages/$messageId/body'
-      preLoaderRoute: typeof ApiSitesIdInboxMessagesMessageIdBodyRouteImport
-      parentRoute: typeof ApiSitesIdRoute
-    }
-    '/api/sites/$id/inbox/deliveries/$deliveryUid/retry': {
-      id: '/api/sites/$id/inbox/deliveries/$deliveryUid/retry'
-      path: '/retry'
-      fullPath: '/api/sites/$id/inbox/deliveries/$deliveryUid/retry'
-      preLoaderRoute: typeof ApiSitesIdInboxDeliveriesDeliveryUidRetryRouteImport
-      parentRoute: typeof ApiSitesIdInboxDeliveriesDeliveryUidRoute
-    }
-    '/api/sites/$id/geo/citation-gaps/$gapId/promote': {
-      id: '/api/sites/$id/geo/citation-gaps/$gapId/promote'
-      path: '/geo/citation-gaps/$gapId/promote'
-      fullPath: '/api/sites/$id/geo/citation-gaps/$gapId/promote'
-      preLoaderRoute: typeof ApiSitesIdGeoCitationGapsGapIdPromoteRouteImport
-      parentRoute: typeof ApiSitesIdRoute
-    }
-    '/api/sites/$id/email/channels/$direction/provision': {
-      id: '/api/sites/$id/email/channels/$direction/provision'
-      path: '/email/channels/$direction/provision'
-      fullPath: '/api/sites/$id/email/channels/$direction/provision'
-      preLoaderRoute: typeof ApiSitesIdEmailChannelsDirectionProvisionRouteImport
-      parentRoute: typeof ApiSitesIdRoute
-    }
-    '/api/sites/$id/email/channels/$direction/plan': {
-      id: '/api/sites/$id/email/channels/$direction/plan'
-      path: '/email/channels/$direction/plan'
-      fullPath: '/api/sites/$id/email/channels/$direction/plan'
-      preLoaderRoute: typeof ApiSitesIdEmailChannelsDirectionPlanRouteImport
-      parentRoute: typeof ApiSitesIdRoute
-    }
-    '/api/sites/$id/email/channels/$direction/health': {
-      id: '/api/sites/$id/email/channels/$direction/health'
-      path: '/email/channels/$direction/health'
-      fullPath: '/api/sites/$id/email/channels/$direction/health'
-      preLoaderRoute: typeof ApiSitesIdEmailChannelsDirectionHealthRouteImport
-      parentRoute: typeof ApiSitesIdRoute
-    }
-    '/api/sites/$id/email/channels/$direction/disable': {
-      id: '/api/sites/$id/email/channels/$direction/disable'
-      path: '/email/channels/$direction/disable'
-      fullPath: '/api/sites/$id/email/channels/$direction/disable'
-      preLoaderRoute: typeof ApiSitesIdEmailChannelsDirectionDisableRouteImport
-      parentRoute: typeof ApiSitesIdRoute
-    }
-    '/api/sites/$id/discord/bots/$botId/ticket-panel': {
-      id: '/api/sites/$id/discord/bots/$botId/ticket-panel'
-      path: '/discord/bots/$botId/ticket-panel'
-      fullPath: '/api/sites/$id/discord/bots/$botId/ticket-panel'
-      preLoaderRoute: typeof ApiSitesIdDiscordBotsBotIdTicketPanelRouteImport
-      parentRoute: typeof ApiSitesIdRoute
-    }
-    '/api/sites/$id/discord/bots/$botId/permissions': {
-      id: '/api/sites/$id/discord/bots/$botId/permissions'
-      path: '/discord/bots/$botId/permissions'
-      fullPath: '/api/sites/$id/discord/bots/$botId/permissions'
-      preLoaderRoute: typeof ApiSitesIdDiscordBotsBotIdPermissionsRouteImport
-      parentRoute: typeof ApiSitesIdRoute
-    }
-    '/api/sites/$id/discord/bots/$botId/channels': {
-      id: '/api/sites/$id/discord/bots/$botId/channels'
-      path: '/discord/bots/$botId/channels'
-      fullPath: '/api/sites/$id/discord/bots/$botId/channels'
-      preLoaderRoute: typeof ApiSitesIdDiscordBotsBotIdChannelsRouteImport
+    '/api/sites/$id/discord/bots/$botId/': {
+      id: '/api/sites/$id/discord/bots/$botId/'
+      path: '/discord/bots/$botId'
+      fullPath: '/api/sites/$id/discord/bots/$botId/'
+      preLoaderRoute: typeof ApiSitesIdDiscordBotsBotIdIndexRouteImport
       parentRoute: typeof ApiSitesIdRoute
     }
     '/api/sites/$id/discord/bots/$botId/activate': {
@@ -6897,39 +6708,207 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiSitesIdDiscordBotsBotIdActivateRouteImport
       parentRoute: typeof ApiSitesIdRoute
     }
-    '/_app/w/$workspaceSlug/sites/$id/integrations/$integration': {
-      id: '/_app/w/$workspaceSlug/sites/$id/integrations/$integration'
-      path: '/integrations/$integration'
-      fullPath: '/w/$workspaceSlug/sites/$id/integrations/$integration'
-      preLoaderRoute: typeof AppWWorkspaceSlugSitesIdIntegrationsIntegrationRouteImport
-      parentRoute: typeof AppWWorkspaceSlugSitesIdRoute
+    '/api/sites/$id/discord/bots/$botId/channels': {
+      id: '/api/sites/$id/discord/bots/$botId/channels'
+      path: '/discord/bots/$botId/channels'
+      fullPath: '/api/sites/$id/discord/bots/$botId/channels'
+      preLoaderRoute: typeof ApiSitesIdDiscordBotsBotIdChannelsRouteImport
+      parentRoute: typeof ApiSitesIdRoute
+    }
+    '/api/sites/$id/discord/bots/$botId/permissions': {
+      id: '/api/sites/$id/discord/bots/$botId/permissions'
+      path: '/discord/bots/$botId/permissions'
+      fullPath: '/api/sites/$id/discord/bots/$botId/permissions'
+      preLoaderRoute: typeof ApiSitesIdDiscordBotsBotIdPermissionsRouteImport
+      parentRoute: typeof ApiSitesIdRoute
+    }
+    '/api/sites/$id/discord/bots/$botId/ticket-panel': {
+      id: '/api/sites/$id/discord/bots/$botId/ticket-panel'
+      path: '/discord/bots/$botId/ticket-panel'
+      fullPath: '/api/sites/$id/discord/bots/$botId/ticket-panel'
+      preLoaderRoute: typeof ApiSitesIdDiscordBotsBotIdTicketPanelRouteImport
+      parentRoute: typeof ApiSitesIdRoute
+    }
+    '/api/sites/$id/email/channels/$direction/': {
+      id: '/api/sites/$id/email/channels/$direction/'
+      path: '/email/channels/$direction'
+      fullPath: '/api/sites/$id/email/channels/$direction/'
+      preLoaderRoute: typeof ApiSitesIdEmailChannelsDirectionIndexRouteImport
+      parentRoute: typeof ApiSitesIdRoute
+    }
+    '/api/sites/$id/email/channels/$direction/disable': {
+      id: '/api/sites/$id/email/channels/$direction/disable'
+      path: '/email/channels/$direction/disable'
+      fullPath: '/api/sites/$id/email/channels/$direction/disable'
+      preLoaderRoute: typeof ApiSitesIdEmailChannelsDirectionDisableRouteImport
+      parentRoute: typeof ApiSitesIdRoute
+    }
+    '/api/sites/$id/email/channels/$direction/health': {
+      id: '/api/sites/$id/email/channels/$direction/health'
+      path: '/email/channels/$direction/health'
+      fullPath: '/api/sites/$id/email/channels/$direction/health'
+      preLoaderRoute: typeof ApiSitesIdEmailChannelsDirectionHealthRouteImport
+      parentRoute: typeof ApiSitesIdRoute
+    }
+    '/api/sites/$id/email/channels/$direction/plan': {
+      id: '/api/sites/$id/email/channels/$direction/plan'
+      path: '/email/channels/$direction/plan'
+      fullPath: '/api/sites/$id/email/channels/$direction/plan'
+      preLoaderRoute: typeof ApiSitesIdEmailChannelsDirectionPlanRouteImport
+      parentRoute: typeof ApiSitesIdRoute
+    }
+    '/api/sites/$id/email/channels/$direction/provision': {
+      id: '/api/sites/$id/email/channels/$direction/provision'
+      path: '/email/channels/$direction/provision'
+      fullPath: '/api/sites/$id/email/channels/$direction/provision'
+      preLoaderRoute: typeof ApiSitesIdEmailChannelsDirectionProvisionRouteImport
+      parentRoute: typeof ApiSitesIdRoute
+    }
+    '/api/sites/$id/geo/citation-gaps/$gapId/': {
+      id: '/api/sites/$id/geo/citation-gaps/$gapId/'
+      path: '/geo/citation-gaps/$gapId'
+      fullPath: '/api/sites/$id/geo/citation-gaps/$gapId/'
+      preLoaderRoute: typeof ApiSitesIdGeoCitationGapsGapIdIndexRouteImport
+      parentRoute: typeof ApiSitesIdRoute
+    }
+    '/api/sites/$id/geo/citation-gaps/$gapId/promote': {
+      id: '/api/sites/$id/geo/citation-gaps/$gapId/promote'
+      path: '/geo/citation-gaps/$gapId/promote'
+      fullPath: '/api/sites/$id/geo/citation-gaps/$gapId/promote'
+      preLoaderRoute: typeof ApiSitesIdGeoCitationGapsGapIdPromoteRouteImport
+      parentRoute: typeof ApiSitesIdRoute
+    }
+    '/api/sites/$id/inbox/deliveries/$deliveryUid/retry': {
+      id: '/api/sites/$id/inbox/deliveries/$deliveryUid/retry'
+      path: '/retry'
+      fullPath: '/api/sites/$id/inbox/deliveries/$deliveryUid/retry'
+      preLoaderRoute: typeof ApiSitesIdInboxDeliveriesDeliveryUidRetryRouteImport
+      parentRoute: typeof ApiSitesIdInboxDeliveriesDeliveryUidRoute
+    }
+    '/api/sites/$id/inbox/messages/$messageId/body': {
+      id: '/api/sites/$id/inbox/messages/$messageId/body'
+      path: '/inbox/messages/$messageId/body'
+      fullPath: '/api/sites/$id/inbox/messages/$messageId/body'
+      preLoaderRoute: typeof ApiSitesIdInboxMessagesMessageIdBodyRouteImport
+      parentRoute: typeof ApiSitesIdRoute
+    }
+    '/api/sites/$id/inbox/threads/$threadId/': {
+      id: '/api/sites/$id/inbox/threads/$threadId/'
+      path: '/inbox/threads/$threadId'
+      fullPath: '/api/sites/$id/inbox/threads/$threadId/'
+      preLoaderRoute: typeof ApiSitesIdInboxThreadsThreadIdIndexRouteImport
+      parentRoute: typeof ApiSitesIdRoute
+    }
+    '/api/sites/$id/inbox/threads/$threadId/assign': {
+      id: '/api/sites/$id/inbox/threads/$threadId/assign'
+      path: '/inbox/threads/$threadId/assign'
+      fullPath: '/api/sites/$id/inbox/threads/$threadId/assign'
+      preLoaderRoute: typeof ApiSitesIdInboxThreadsThreadIdAssignRouteImport
+      parentRoute: typeof ApiSitesIdRoute
+    }
+    '/api/sites/$id/inbox/threads/$threadId/close': {
+      id: '/api/sites/$id/inbox/threads/$threadId/close'
+      path: '/inbox/threads/$threadId/close'
+      fullPath: '/api/sites/$id/inbox/threads/$threadId/close'
+      preLoaderRoute: typeof ApiSitesIdInboxThreadsThreadIdCloseRouteImport
+      parentRoute: typeof ApiSitesIdRoute
+    }
+    '/api/sites/$id/inbox/threads/$threadId/context': {
+      id: '/api/sites/$id/inbox/threads/$threadId/context'
+      path: '/inbox/threads/$threadId/context'
+      fullPath: '/api/sites/$id/inbox/threads/$threadId/context'
+      preLoaderRoute: typeof ApiSitesIdInboxThreadsThreadIdContextRouteImport
+      parentRoute: typeof ApiSitesIdRoute
+    }
+    '/api/sites/$id/inbox/threads/$threadId/draft-job': {
+      id: '/api/sites/$id/inbox/threads/$threadId/draft-job'
+      path: '/inbox/threads/$threadId/draft-job'
+      fullPath: '/api/sites/$id/inbox/threads/$threadId/draft-job'
+      preLoaderRoute: typeof ApiSitesIdInboxThreadsThreadIdDraftJobRouteImport
+      parentRoute: typeof ApiSitesIdRoute
+    }
+    '/api/sites/$id/inbox/threads/$threadId/draft-jobs': {
+      id: '/api/sites/$id/inbox/threads/$threadId/draft-jobs'
+      path: '/inbox/threads/$threadId/draft-jobs'
+      fullPath: '/api/sites/$id/inbox/threads/$threadId/draft-jobs'
+      preLoaderRoute: typeof ApiSitesIdInboxThreadsThreadIdDraftJobsRouteImport
+      parentRoute: typeof ApiSitesIdRoute
+    }
+    '/api/sites/$id/inbox/threads/$threadId/drafts': {
+      id: '/api/sites/$id/inbox/threads/$threadId/drafts'
+      path: '/inbox/threads/$threadId/drafts'
+      fullPath: '/api/sites/$id/inbox/threads/$threadId/drafts'
+      preLoaderRoute: typeof ApiSitesIdInboxThreadsThreadIdDraftsRouteImport
+      parentRoute: typeof ApiSitesIdRoute
+    }
+    '/api/sites/$id/inbox/threads/$threadId/mark-read': {
+      id: '/api/sites/$id/inbox/threads/$threadId/mark-read'
+      path: '/inbox/threads/$threadId/mark-read'
+      fullPath: '/api/sites/$id/inbox/threads/$threadId/mark-read'
+      preLoaderRoute: typeof ApiSitesIdInboxThreadsThreadIdMarkReadRouteImport
+      parentRoute: typeof ApiSitesIdRoute
+    }
+    '/api/sites/$id/inbox/threads/$threadId/mark-unread': {
+      id: '/api/sites/$id/inbox/threads/$threadId/mark-unread'
+      path: '/inbox/threads/$threadId/mark-unread'
+      fullPath: '/api/sites/$id/inbox/threads/$threadId/mark-unread'
+      preLoaderRoute: typeof ApiSitesIdInboxThreadsThreadIdMarkUnreadRouteImport
+      parentRoute: typeof ApiSitesIdRoute
+    }
+    '/api/sites/$id/inbox/threads/$threadId/open': {
+      id: '/api/sites/$id/inbox/threads/$threadId/open'
+      path: '/inbox/threads/$threadId/open'
+      fullPath: '/api/sites/$id/inbox/threads/$threadId/open'
+      preLoaderRoute: typeof ApiSitesIdInboxThreadsThreadIdOpenRouteImport
+      parentRoute: typeof ApiSitesIdRoute
+    }
+    '/api/sites/$id/inbox/threads/$threadId/reply': {
+      id: '/api/sites/$id/inbox/threads/$threadId/reply'
+      path: '/inbox/threads/$threadId/reply'
+      fullPath: '/api/sites/$id/inbox/threads/$threadId/reply'
+      preLoaderRoute: typeof ApiSitesIdInboxThreadsThreadIdReplyRouteImport
+      parentRoute: typeof ApiSitesIdRoute
+    }
+    '/api/sites/$id/inbox/threads/$threadId/snooze': {
+      id: '/api/sites/$id/inbox/threads/$threadId/snooze'
+      path: '/inbox/threads/$threadId/snooze'
+      fullPath: '/api/sites/$id/inbox/threads/$threadId/snooze'
+      preLoaderRoute: typeof ApiSitesIdInboxThreadsThreadIdSnoozeRouteImport
+      parentRoute: typeof ApiSitesIdRoute
+    }
+    '/api/sites/$id/inbox/threads/$threadId/spam': {
+      id: '/api/sites/$id/inbox/threads/$threadId/spam'
+      path: '/inbox/threads/$threadId/spam'
+      fullPath: '/api/sites/$id/inbox/threads/$threadId/spam'
+      preLoaderRoute: typeof ApiSitesIdInboxThreadsThreadIdSpamRouteImport
+      parentRoute: typeof ApiSitesIdRoute
+    }
+    '/api/sites/$id/telegram/bots/$botId/': {
+      id: '/api/sites/$id/telegram/bots/$botId/'
+      path: '/telegram/bots/$botId'
+      fullPath: '/api/sites/$id/telegram/bots/$botId/'
+      preLoaderRoute: typeof ApiSitesIdTelegramBotsBotIdIndexRouteImport
+      parentRoute: typeof ApiSitesIdRoute
+    }
+    '/api/sites/$id/telegram/bots/$botId/activate': {
+      id: '/api/sites/$id/telegram/bots/$botId/activate'
+      path: '/telegram/bots/$botId/activate'
+      fullPath: '/api/sites/$id/telegram/bots/$botId/activate'
+      preLoaderRoute: typeof ApiSitesIdTelegramBotsBotIdActivateRouteImport
+      parentRoute: typeof ApiSitesIdRoute
+    }
+    '/api/sites/$id/telegram/bots/$botId/permissions': {
+      id: '/api/sites/$id/telegram/bots/$botId/permissions'
+      path: '/telegram/bots/$botId/permissions'
+      fullPath: '/api/sites/$id/telegram/bots/$botId/permissions'
+      preLoaderRoute: typeof ApiSitesIdTelegramBotsBotIdPermissionsRouteImport
+      parentRoute: typeof ApiSitesIdRoute
     }
     '/api/sites/$id/email/channels/receive/addresses/': {
       id: '/api/sites/$id/email/channels/receive/addresses/'
       path: '/email/channels/receive/addresses'
       fullPath: '/api/sites/$id/email/channels/receive/addresses/'
       preLoaderRoute: typeof ApiSitesIdEmailChannelsReceiveAddressesIndexRouteImport
-      parentRoute: typeof ApiSitesIdRoute
-    }
-    '/api/widget/threads/$threadId/messages/$messageId/attachments/$idx': {
-      id: '/api/widget/threads/$threadId/messages/$messageId/attachments/$idx'
-      path: '/$messageId/attachments/$idx'
-      fullPath: '/api/widget/threads/$threadId/messages/$messageId/attachments/$idx'
-      preLoaderRoute: typeof ApiWidgetThreadsThreadIdMessagesMessageIdAttachmentsIdxRouteImport
-      parentRoute: typeof ApiWidgetThreadsThreadIdMessagesRoute
-    }
-    '/api/sites/$id/inbox/threads/$threadId/drafts/$draftId': {
-      id: '/api/sites/$id/inbox/threads/$threadId/drafts/$draftId'
-      path: '/$draftId'
-      fullPath: '/api/sites/$id/inbox/threads/$threadId/drafts/$draftId'
-      preLoaderRoute: typeof ApiSitesIdInboxThreadsThreadIdDraftsDraftIdRouteImport
-      parentRoute: typeof ApiSitesIdInboxThreadsThreadIdDraftsRoute
-    }
-    '/api/sites/$id/inbox/messages/$messageId/attachments/$idx': {
-      id: '/api/sites/$id/inbox/messages/$messageId/attachments/$idx'
-      path: '/inbox/messages/$messageId/attachments/$idx'
-      fullPath: '/api/sites/$id/inbox/messages/$messageId/attachments/$idx'
-      preLoaderRoute: typeof ApiSitesIdInboxMessagesMessageIdAttachmentsIdxRouteImport
       parentRoute: typeof ApiSitesIdRoute
     }
     '/api/sites/$id/email/channels/receive/addresses/$addressUid': {
@@ -6939,11 +6918,32 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiSitesIdEmailChannelsReceiveAddressesAddressUidRouteImport
       parentRoute: typeof ApiSitesIdRoute
     }
-    '/api/sites/$id/inbox/threads/$threadId/drafts/$draftId/send': {
-      id: '/api/sites/$id/inbox/threads/$threadId/drafts/$draftId/send'
-      path: '/send'
-      fullPath: '/api/sites/$id/inbox/threads/$threadId/drafts/$draftId/send'
-      preLoaderRoute: typeof ApiSitesIdInboxThreadsThreadIdDraftsDraftIdSendRouteImport
+    '/api/sites/$id/inbox/messages/$messageId/attachments/$idx': {
+      id: '/api/sites/$id/inbox/messages/$messageId/attachments/$idx'
+      path: '/inbox/messages/$messageId/attachments/$idx'
+      fullPath: '/api/sites/$id/inbox/messages/$messageId/attachments/$idx'
+      preLoaderRoute: typeof ApiSitesIdInboxMessagesMessageIdAttachmentsIdxRouteImport
+      parentRoute: typeof ApiSitesIdRoute
+    }
+    '/api/sites/$id/inbox/threads/$threadId/drafts/$draftId': {
+      id: '/api/sites/$id/inbox/threads/$threadId/drafts/$draftId'
+      path: '/$draftId'
+      fullPath: '/api/sites/$id/inbox/threads/$threadId/drafts/$draftId'
+      preLoaderRoute: typeof ApiSitesIdInboxThreadsThreadIdDraftsDraftIdRouteImport
+      parentRoute: typeof ApiSitesIdInboxThreadsThreadIdDraftsRoute
+    }
+    '/api/widget/threads/$threadId/messages/$messageId/attachments/$idx': {
+      id: '/api/widget/threads/$threadId/messages/$messageId/attachments/$idx'
+      path: '/$messageId/attachments/$idx'
+      fullPath: '/api/widget/threads/$threadId/messages/$messageId/attachments/$idx'
+      preLoaderRoute: typeof ApiWidgetThreadsThreadIdMessagesMessageIdAttachmentsIdxRouteImport
+      parentRoute: typeof ApiWidgetThreadsThreadIdMessagesRoute
+    }
+    '/api/sites/$id/inbox/threads/$threadId/drafts/$draftId/approve': {
+      id: '/api/sites/$id/inbox/threads/$threadId/drafts/$draftId/approve'
+      path: '/approve'
+      fullPath: '/api/sites/$id/inbox/threads/$threadId/drafts/$draftId/approve'
+      preLoaderRoute: typeof ApiSitesIdInboxThreadsThreadIdDraftsDraftIdApproveRouteImport
       parentRoute: typeof ApiSitesIdInboxThreadsThreadIdDraftsDraftIdRoute
     }
     '/api/sites/$id/inbox/threads/$threadId/drafts/$draftId/reject': {
@@ -6953,11 +6953,11 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiSitesIdInboxThreadsThreadIdDraftsDraftIdRejectRouteImport
       parentRoute: typeof ApiSitesIdInboxThreadsThreadIdDraftsDraftIdRoute
     }
-    '/api/sites/$id/inbox/threads/$threadId/drafts/$draftId/approve': {
-      id: '/api/sites/$id/inbox/threads/$threadId/drafts/$draftId/approve'
-      path: '/approve'
-      fullPath: '/api/sites/$id/inbox/threads/$threadId/drafts/$draftId/approve'
-      preLoaderRoute: typeof ApiSitesIdInboxThreadsThreadIdDraftsDraftIdApproveRouteImport
+    '/api/sites/$id/inbox/threads/$threadId/drafts/$draftId/send': {
+      id: '/api/sites/$id/inbox/threads/$threadId/drafts/$draftId/send'
+      path: '/send'
+      fullPath: '/api/sites/$id/inbox/threads/$threadId/drafts/$draftId/send'
+      preLoaderRoute: typeof ApiSitesIdInboxThreadsThreadIdDraftsDraftIdSendRouteImport
       parentRoute: typeof ApiSitesIdInboxThreadsThreadIdDraftsDraftIdRoute
     }
   }

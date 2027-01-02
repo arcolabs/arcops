@@ -9,7 +9,7 @@ Arcops runs as a single Bun/Nitro application (`arcops-server`) backed by Postgr
 ### Prerequisites
 
 - Docker Engine 24+ and Docker Compose v2
-- Two 32-byte hex secrets for authentication and credential encryption
+- Unique secrets for PostgreSQL, authentication, and credential encryption
 
 ### Setup
 
@@ -19,9 +19,10 @@ cd arcops
 cp .env.example .env
 ```
 
-Generate `BETTER_AUTH_SECRET` and `ENCRYPTION_KEY` (64 hex characters each) and add them to `.env`:
+Generate `POSTGRES_PASSWORD`, `BETTER_AUTH_SECRET`, and `ENCRYPTION_KEY` (64 hex characters each) and add them to `.env`. `docker-compose.yml` requires all three secrets to be non-empty and fails fast if any is missing (for existing v2.0.0/v2.0.1 volumes, keep the existing PostgreSQL password in `.env` or rotate it via `ALTER USER` inside PostgreSQL before changing `POSTGRES_PASSWORD`):
 
 ```bash
+openssl rand -hex 32   # POSTGRES_PASSWORD
 openssl rand -hex 32   # BETTER_AUTH_SECRET
 openssl rand -hex 32   # ENCRYPTION_KEY
 ```
@@ -31,6 +32,8 @@ Set `BETTER_AUTH_URL` to the URL where you access the app (default `http://local
 ```bash
 docker compose up -d
 ```
+
+By default, `docker-compose.yml` publishes the server on loopback only (`127.0.0.1:${PORT:-8080}`). Put a local reverse proxy (Caddy, Nginx, Traefik, or Cloudflare Tunnel) in front for public HTTPS, or set `BIND_HOST=0.0.0.0` in `.env` if you intentionally want direct network binding.
 
 On startup, `arcops-server` waits for PostgreSQL 17 to pass its `pg_isready` healthcheck, runs all Drizzle migrations automatically (`ARCOPS_MIGRATIONS_FOLDER=/app/ops/migrations`), and listens on port `8080` (`/healthz` healthcheck).
 

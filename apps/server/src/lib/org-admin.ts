@@ -157,6 +157,14 @@ export interface CurrentOrgAdminActor extends OrgAdminActor {
   role: 'owner' | 'admin';
 }
 
+export interface CurrentOrgAdminKeyActor {
+  baUserId: string;
+  actor: string;
+  source: OrgAdminSource | 'ba-key';
+  orgId: string;
+  role: 'owner' | 'admin';
+}
+
 // Resolve an identified human and prove owner/admin membership in the exact
 // organization already pinned by the auth layer. Org-scoped BA API keys are
 // intentionally rejected: they carry an org but no attributable human whose
@@ -171,6 +179,54 @@ export async function requireCurrentOrgAdminActor(req: any): Promise<CurrentOrgA
   }
   return {
     ...actor,
+    orgId,
+    role: membership.role,
+  };
+}
+
+// Authorize org-scoped webhook-endpoint mutations for either:
+// 1. An identified human org owner/admin (browser session or legacy ts_ token), OR
+// 2. An unrestricted write/send BA API key whose server-recorded createdByUserId
+//    still holds live owner/admin membership in the exact pinned organization.
+// Strictly denies: read-only/agent_runtime keys, site-constrained keys, unattributed
+// keys (missing createdByUserId), keys whose creator is a plain member or removed
+// from the org, and non-admin browser sessions.
+export async function requireCurrentOrgAdminOrAdminApiKeyActor(
+  req: any,
+  deps?: { resolveMembership?: typeof resolveBaUserOrgMembership },
+): Promise<CurrentOrgAdminKeyActor | null> {
+  const human = await requireCurrentOrgAdminActor(req);
+  if (human) return human;
+
+  const apiKey = req?.apiKey;
+  const org = req?.org;
+  const orgId = org?.orgId;
+  if (!apiKey || apiKey.source !== 'ba-key' || typeof orgId !== 'string' || !orgId) {
+    return null;
+  }
+  if (apiKey.scope !== 'write' && apiKey.scope !== 'send') {
+    return null;
+  }
+  const hasSiteConstraint =
+    org?.siteConstraint != null ||
+    (Array.isArray(org?.siteConstraints) && org.siteConstraints.length > 0);
+  if (hasSiteConstraint) {
+    return null;
+  }
+  const createdByUserId =
+    typeof apiKey.createdByUserId === 'string' ? apiKey.createdByUserId.trim() : '';
+  if (!createdByUserId) {
+    return null;
+  }
+  const resolveMembership = deps?.resolveMembership ?? resolveBaUserOrgMembership;
+  const membership = await resolveMembership(createdByUserId, orgId);
+  if (!membership || (membership.role !== 'owner' && membership.role !== 'admin')) {
+    return null;
+  }
+  return {
+    baUserId: createdByUserId,
+    actor: `ba-key:${apiKey.id ?? 'unknown'}:creator:${createdByUserId}`,
+    source: 'ba-key',
     orgId,
     role: membership.role,
   };

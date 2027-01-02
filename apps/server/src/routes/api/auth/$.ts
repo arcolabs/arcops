@@ -1,10 +1,13 @@
 import { createFileRoute } from '@tanstack/react-router';
 import { auth } from '@/lib/auth';
 
-// Native Better Auth /api/auth/api-key/* HTTP endpoints allow metadata/userId
-// manipulation; all Arcops API-key issuance/revocation goes through
-// /api/auth/api-keys and /api/auth/api-keys/$id.
-function guardNativeApiKeyPath(request: Request): Response | null {
+// Native Better Auth HTTP endpoints that bypass Arcops authorization or allow
+// direct metadata/deletion tampering:
+// - /api/auth/api-key/* -> use /api/auth/api-keys and /api/auth/api-keys/$id
+// - /api/auth/organization/update -> allows arbitrary organization.metadata
+//   writes (which hold server-owned _arcops_billing state); use /api/auth/workspace
+// - /api/auth/organization/delete -> bypasses subscription/site cleanup safeguards
+function guardNativeBetterAuthPath(request: Request): Response | null {
   let pathname = '';
   try {
     pathname = new URL(request.url, 'http://localhost').pathname;
@@ -17,6 +20,12 @@ function guardNativeApiKeyPath(request: Request): Response | null {
       { status: 404 },
     );
   }
+  if (/^\/api\/auth\/organization\/(update|delete)(\/|$)/i.test(pathname)) {
+    return Response.json(
+      { error: 'Not found. Manage workspace settings via /api/auth/workspace.' },
+      { status: 404 },
+    );
+  }
   return null;
 }
 
@@ -26,8 +35,8 @@ function guardNativeApiKeyPath(request: Request): Response | null {
 export const Route = createFileRoute('/api/auth/$')({
   server: {
     handlers: {
-      GET: async ({ request }) => guardNativeApiKeyPath(request) ?? auth.handler(request),
-      POST: async ({ request }) => guardNativeApiKeyPath(request) ?? auth.handler(request),
+      GET: async ({ request }) => guardNativeBetterAuthPath(request) ?? auth.handler(request),
+      POST: async ({ request }) => guardNativeBetterAuthPath(request) ?? auth.handler(request),
     },
   },
 });

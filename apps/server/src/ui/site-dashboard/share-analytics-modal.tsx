@@ -28,6 +28,7 @@ import {
 } from '@/lib/share-links-shared';
 import { formatCount, formatRelative } from '@/ui/format';
 import { apiFetch } from '@/ui/query-request';
+import { resolveRuntimeOrigin } from '@/ui/runtime-origin';
 
 export type ShareableSectionKey = ShareableAnalyticsSection;
 
@@ -115,11 +116,7 @@ const SECTION_SHORT_LABEL: Record<ShareableSectionKey, string> = {
 };
 
 export function buildShareReportUrl(token: string): string {
-  const origin =
-    typeof window !== 'undefined' && window.location?.origin
-      ? window.location.origin
-      : 'https://arcops.cc';
-  return `${origin}/s/${encodeURIComponent(token)}`;
+  return `${resolveRuntimeOrigin()}/s/${encodeURIComponent(token)}`;
 }
 
 export function siteShareLinksQueryKey(workspaceId: string, siteId: number) {

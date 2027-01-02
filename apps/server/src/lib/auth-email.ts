@@ -3,6 +3,7 @@ import net from 'node:net';
 import tls from 'node:tls';
 
 import { isSelfHostedMode } from '@/lib/auth-policy';
+import { resolveRuntimeOrigin } from '@/ui/runtime-origin';
 
 const RESEND_API_URL = 'https://api.resend.com/emails';
 const SEND_TIMEOUT_MS = 10_000;
@@ -346,11 +347,7 @@ export async function sendSmtpEmail(smtpUrl: string, message: SmtpMessage): Prom
 }
 
 function logoImageUrl(): string {
-  const baseUrl = process.env.BETTER_AUTH_URL?.trim();
-  if (baseUrl && URL.canParse(baseUrl)) {
-    return `${baseUrl.replace(/\/$/, '')}/arcops-logo.png`;
-  }
-  return 'https://arcops.cc/arcops-logo.png';
+  return `${resolveRuntimeOrigin()}/arcops-logo.png`;
 }
 
 function emailContent(otp: string, expiresInMinutes: number) {

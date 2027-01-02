@@ -6,6 +6,7 @@ import { withTenant } from '@/lib/db/tenant';
 import { db } from '@/lib/db';
 import { sites } from '@/db/schema';
 import { eq } from 'drizzle-orm';
+import { resolveRuntimeOrigin } from '@/ui/runtime-origin';
 
 const routeHandler = withAuthOrToken(
   async function handler(req, res) {
@@ -28,7 +29,7 @@ const routeHandler = withAuthOrToken(
 
       if (!site) return res.status(404).json({ error: 'Site not found' });
 
-      const appUrl = (process.env.BETTER_AUTH_URL || 'https://arcops.cc').replace(/\/$/, '');
+      const appUrl = resolveRuntimeOrigin();
 
       const trackingSnippet = `<!-- Arcops Analytics -->
 <script defer src="${appUrl}/t.js" data-site="${site.id}"></script>`;

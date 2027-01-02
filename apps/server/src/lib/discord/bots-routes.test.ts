@@ -166,6 +166,13 @@ describe('Discord bot API routes', () => {
       clientOpts: { fetchFn: mockFetch },
       logAuditFn: async () => {},
       verifySiteAccess: async () => 'org-1',
+      requireAdmin: async () => ({
+        baUserId: 'ba-admin-1',
+        actor: 'browser:ba-user:ba-admin-1',
+        source: 'browser' as const,
+        orgId: 'org-1',
+        role: 'owner' as const,
+      }),
     };
 
     const botsHandler = createDiscordBotsHandler(commonDeps);

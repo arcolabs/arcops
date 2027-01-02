@@ -245,16 +245,25 @@ const logAuditFn = async (entry: any) => {
   store.audits.push(entry);
 };
 
+const mockAdmin = async () => ({
+  baUserId: 'ba-admin-1',
+  actor: 'browser:ba-user:ba-admin-1',
+  source: 'browser' as const,
+  orgId: 'org-1',
+  role: 'owner' as const,
+});
 const webhookHandler = createTelegramWebhookHandler({ db: mockSystemDb });
 const botsCollectionHandler = createTelegramBotsHandler({
   db: mockSystemDb,
   logAuditFn: logAuditFn as any,
   verifySiteAccess,
+  requireAdmin: mockAdmin,
 });
 const botActivateHandler = createTelegramBotActivateHandler({
   db: mockSystemDb,
   logAuditFn: logAuditFn as any,
   verifySiteAccess,
+  requireAdmin: mockAdmin,
 });
 const draftApproveHandler = createDraftApproveHandler({
   db: mockSystemDb,

@@ -83,10 +83,31 @@ export async function resolveBaSessionOrg(user: BaSessionUser): Promise<OrgConte
   };
 }
 
+const MUTATING_METHODS = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
+
+function isSameOriginRequest(req: any): boolean {
+  const origin = req?.headers?.origin;
+  if (!origin) return true;
+  const host = req?.headers?.['x-forwarded-host'] || req?.headers?.host;
+  if (!host) return false;
+  try {
+    return new URL(String(origin)).host === String(host).split(',')[0].trim();
+  } catch {
+    return false;
+  }
+}
+
 // Wrap a handler with BA-session auth. 401 if no session. Sets req.user to the
 // BA session user; the handler resolves org/role/scope from the member table.
 export function withBaSession(handler: (req: any, res: any) => any) {
   return async (req: any, res: any) => {
+    if (MUTATING_METHODS.has(req.method) && !isSameOriginRequest(req)) {
+      return jsonError(res, {
+        code: 'cross_origin_blocked',
+        message: 'Cross-origin request blocked.',
+        httpStatus: 403,
+      });
+    }
     const user = await resolveBaSession(req);
     if (!user) {
       return jsonError(res, {

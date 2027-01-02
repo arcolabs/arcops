@@ -4,6 +4,21 @@ All notable changes to Arcops are documented in this file.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.0.2] - 2027-01-02
+
+White-box security audit remediation, dependency CVE upgrades, Docker Compose hardening, and CLI test isolation release.
+
+### Security
+
+- **White-Box Audit Remediation & Layer 1 Route/Egress Guards**: Hardened inbound email webhooks (including recipient ownership checks on legacy Resend webhooks and unused probe stream cleanup), enforced org-admin RBAC guards on sensitive site and webhook-endpoint management routes (preserving unrestricted `write`/`send` workspace API keys on webhook-endpoint mutations only when their server-recorded creator still holds live `owner`/`admin` membership, while denying read-only, site-scoped, unattributed, and non-admin-minted keys), tightened SSRF/egress URL guards across site inspection and DataForSEO clients, hardened email HTML frame sandboxing and canonical-host/self-host origin guards, and added comprehensive Layer 1 route-security matrix and self-host origin guard test suites.
+- **Runtime Dependency CVE Upgrades**: Upgraded `better-auth` (`1.7.32`), `@tanstack/react-start` (`1.170.3`), `seroval` (`1.9.14`), `@modelcontextprotocol/sdk` (`1.32.3`), `dompurify` (`3.5.3`), `vite` (`8.1.7`), and root `zod` override (`4.6.7`).
+- **Docker Compose Fail-Closed Defaults**: Required non-empty `POSTGRES_PASSWORD`, `BETTER_AUTH_SECRET`, and `ENCRYPTION_KEY` in `docker-compose.yml` (removing the hardcoded `arcops` database password fallback) and defaulted the published host port to loopback (`${BIND_HOST:-127.0.0.1}:${PORT:-8080}:8080`).
+
+### Fixed
+
+- **CLI Test HOME Isolation**: Resolved `HOME` dynamically in `@arcolab/arcops` CLI config so `bun test` never reads or mutates real user credentials.
+- **GSC Generative-AI Sync Test Stability**: Derived the missed-date backfill window dynamically relative to the sync end date so tests do not fail across calendar year rollovers.
+
 ## [2.0.1] - 2026-12-31
 
 Security hardening release for Arcops Server (`apps/server`) and companion CLI (`@arcolab/arcops` `0.13.1`). Zero database schema changes required for the security fixes.

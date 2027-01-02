@@ -410,11 +410,11 @@ describe('P0 #2 MCP authority placement tools', () => {
     return { tdb, calls };
   }
 
-  test('root package.json preserves Zod 4.3.6 override', () => {
+  test('root package.json preserves Zod 4.6.7 override', () => {
     const rootPkg = JSON.parse(
       readFileSync(join(import.meta.dir, '../../../../../../package.json'), 'utf8'),
     );
-    expect(rootPkg.overrides?.zod).toBe('4.3.6');
+    expect(rootPkg.overrides?.zod).toBe('4.6.7');
   });
 
   test('read-scope key sees list_authority_placements only and filters status cleanly', async () => {

@@ -45,7 +45,8 @@ function isProduction(): boolean {
 }
 
 export function isSelfHosted(env: NodeJS.ProcessEnv = process.env): boolean {
-  return env.ARCOPS_SELF_HOSTED === '1';
+  const raw = env.ARCOPS_SELF_HOSTED?.trim().toLowerCase();
+  return raw === '1' || raw === 'true';
 }
 
 // Per-feature global kill-switch. Off -> the feature is dark for EVERYONE

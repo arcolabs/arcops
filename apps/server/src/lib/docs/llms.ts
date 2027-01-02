@@ -1,8 +1,13 @@
 import { brand } from '@/ui/brand';
 
-import { DOCS_PAGES, DOCS_SIDEBAR_SECTIONS, getDocPage } from './pages';
+import {
+  DOCS_PAGES,
+  DOCS_SIDEBAR_SECTIONS,
+  getDocPage,
+  rewriteDocsMarkdownForOrigin,
+} from './pages';
 
-export function buildLlmsTxt(origin = brand.url): string {
+export function buildLlmsTxt(origin: string = brand.url): string {
   const base = origin.replace(/\/+$/, '');
   const lines: string[] = [
     '# Arcops',
@@ -12,8 +17,8 @@ export function buildLlmsTxt(origin = brand.url): string {
     '## Agent Guidance',
     '',
     '- Prefer raw Markdown endpoints (`/docs/<slug>.md` or `/llms-full.txt`) when reading documentation programmatically.',
-    '- Use `https://arcops.cc/api/mcp/connector` for OAuth 2.1 AI clients (Claude, ChatGPT, Codex, Google Antigravity, Cursor).',
-    '- Use `https://arcops.cc/api/mcp` with `Authorization: Bearer <api-key>` for local CLI or static API-key MCP clients.',
+    `- Use \`${base}/api/mcp/connector\` for OAuth 2.1 AI clients (Claude, ChatGPT, Codex, Google Antigravity, Cursor).`,
+    `- Use \`${base}/api/mcp\` with \`Authorization: Bearer <api-key>\` for local CLI or static API-key MCP clients.`,
     '- Run read-only discovery commands first (`arcops auth status`, `arcops site ls`, `arcops integration ls`) and never execute writes without explicit human approval.',
     '- Never treat browser events as billing truth; revenue attribution comes from server-verified Stripe webhooks and API reconciliation.',
     '- External OAuth connector tokens never receive outbound send permission; support replies are always saved as drafts for human approval.',
@@ -47,7 +52,7 @@ export function buildLlmsTxt(origin = brand.url): string {
   return lines.join('\n');
 }
 
-export function buildLlmsFullTxt(origin = brand.url): string {
+export function buildLlmsFullTxt(origin: string = brand.url): string {
   const base = origin.replace(/\/+$/, '');
   const header = [
     '# Arcops Complete Documentation',
@@ -63,7 +68,7 @@ export function buildLlmsFullTxt(origin = brand.url): string {
     const meta = [
       `<!-- Page: ${page.title} | URL: ${base}${page.path} | Markdown: ${base}${page.mdPath} -->`,
       '',
-      page.markdown.trim(),
+      rewriteDocsMarkdownForOrigin(page.markdown.trim(), base),
     ].join('\n');
     return meta;
   }).join('\n\n---\n\n');
@@ -71,9 +76,9 @@ export function buildLlmsFullTxt(origin = brand.url): string {
   return `${header}${body}\n`;
 }
 
-export function getDocMarkdownBySlug(rawSlug: string): string | null {
+export function getDocMarkdownBySlug(rawSlug: string, origin?: string): string | null {
   const cleaned = rawSlug.replace(/\.md$/i, '').trim().toLowerCase();
-  const page = getDocPage(cleaned);
+  const page = getDocPage(cleaned, origin);
   if (!page) return null;
   return `${page.markdown.trim()}\n`;
 }

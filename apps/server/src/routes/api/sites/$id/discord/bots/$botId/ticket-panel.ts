@@ -15,6 +15,7 @@ import { systemDb, withTenant } from '@/lib/db/tenant';
 import { isValidDiscordSnowflake } from '@/lib/discord/bots';
 import { DiscordApiError, type DiscordClientOptions } from '@/lib/discord/client';
 import { publishTicketPanel } from '@/lib/discord/tickets';
+import { requireCurrentOrgAdminActor, workspaceAdminRequired } from '@/lib/org-admin';
 import { withAuthOrToken } from '@/lib/withAuthOrToken';
 
 export function createDiscordBotTicketPanelHandler(
@@ -25,12 +26,14 @@ export function createDiscordBotTicketPanelHandler(
     publishTicketPanelFn?: typeof publishTicketPanel;
     clientOpts?: DiscordClientOptions;
     verifySiteAccess?: (req: any, res: any, siteId: number) => Promise<string | undefined>;
+    requireAdmin?: typeof requireCurrentOrgAdminActor;
   } = {},
 ) {
   const db = deps.db ?? systemDb;
   const auditFn = deps.logAuditFn ?? logAudit;
   const decryptFn = deps.decryptTokenFn ?? decrypt;
   const publishFn = deps.publishTicketPanelFn ?? publishTicketPanel;
+  const requireAdmin = deps.requireAdmin ?? requireCurrentOrgAdminActor;
   const verifySite =
     deps.verifySiteAccess ??
     (async (req: any, res: any, siteId: number) => {
@@ -59,6 +62,10 @@ export function createDiscordBotTicketPanelHandler(
 
       const orgId = await verifySite(req, res, siteId);
       if (!orgId) return;
+
+      if (!(await requireAdmin(req))) {
+        return workspaceAdminRequired(res);
+      }
 
       const [bot] = await db
         .select()

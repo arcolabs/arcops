@@ -11,6 +11,7 @@ import {
 import { AGENT_RUNTIME_STALE_MS, isAutoDraftEnabledByPolicy } from '@/lib/agent-jobs';
 import { systemDb } from '@/lib/db/tenant';
 import { getSiteFactSheet, type SiteFactSheet } from '@/lib/facts';
+import { resolveRuntimeOrigin } from '@/ui/runtime-origin';
 import {
   listIntegrationReadback,
   type IntegrationListItem,
@@ -668,7 +669,7 @@ export async function getSiteOnboardingChecklist(
       name: site.name,
     },
     workspaceSlug: orgRow?.slug ?? null,
-    appOrigin: input.appOrigin || process.env.BETTER_AUTH_URL || 'https://arcops.cc',
+    appOrigin: input.appOrigin || resolveRuntimeOrigin(),
     pageviewCount: Number(pvStats?.count ?? 0),
     lastPageviewAt: toIsoStringOrNull(pvStats?.lastAt),
     factSheet,

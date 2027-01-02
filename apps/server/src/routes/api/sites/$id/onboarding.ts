@@ -5,12 +5,10 @@ import { ApiError, methodNotAllowed, sendApiError, withApiErrorBoundary } from '
 import { systemDb, withTenant } from '@/lib/db/tenant';
 import { getSiteOnboardingChecklist } from '@/lib/site-onboarding';
 import { withAuthOrToken } from '@/lib/withAuthOrToken';
+import { resolveRuntimeOrigin } from '@/ui/runtime-origin';
 
 function resolveAppOrigin(): string {
-  return (
-    (process.env.BETTER_AUTH_URL || 'https://arcops.cc').trim().replace(/\/+$/, '') ||
-    'https://arcops.cc'
-  );
+  return resolveRuntimeOrigin();
 }
 
 export function createSiteOnboardingHandler(

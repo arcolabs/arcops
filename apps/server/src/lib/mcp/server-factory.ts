@@ -1,3 +1,4 @@
+import { resolveRuntimeOrigin } from '@/ui/runtime-origin';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
 import {
@@ -1289,7 +1290,7 @@ export function createArcopsMcpServer(input: {
     },
     async (args) => {
       try {
-        const appUrl = (process.env.BETTER_AUTH_URL || 'https://arcops.cc').replace(/\/$/, '');
+        const appUrl = resolveRuntimeOrigin();
 
         if (args.action === 'create_product') {
           if (isSiteConstrained) {

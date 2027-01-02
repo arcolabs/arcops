@@ -8,6 +8,7 @@ import {
   assertV2Enabled,
   emailProviderSchema,
   EmailIntegrationError,
+  normalizeEmailReturnTo,
   providerOAuthEnabled,
 } from '@/lib/email-integrations/contracts';
 import {
@@ -46,7 +47,8 @@ function redirectWithResult(
   key: 'email_connected' | 'email_error',
   value: string,
 ) {
-  const url = new URL(returnTo, 'https://arcops.local');
+  const safeReturnTo = normalizeEmailReturnTo(returnTo);
+  const url = new URL(safeReturnTo, 'https://arcops.local');
   url.searchParams.set(key, value.slice(0, 240));
   return res.redirect(`${url.pathname}${url.search}${url.hash}`);
 }

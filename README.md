@@ -47,7 +47,7 @@ Run Arcops locally or on any Docker host with PostgreSQL 17:
 git clone https://github.com/arcolabs/arcops.git
 cd arcops
 cp .env.example .env
-# Generate BETTER_AUTH_SECRET and ENCRYPTION_KEY:
+# Generate POSTGRES_PASSWORD, BETTER_AUTH_SECRET, and ENCRYPTION_KEY:
 # openssl rand -hex 32
 docker compose up -d
 ```

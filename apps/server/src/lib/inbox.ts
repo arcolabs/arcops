@@ -1451,6 +1451,66 @@ export type InboundRoute =
       addressUid: string;
     };
 
+export type InboundRecipientResolution =
+  | { siteId: number }
+  | { skipped: true; reason: 'bad_recipient' | 'ambiguous_domain' | 'unknown_domain' };
+
+/**
+ * Independently resolve which site owns an inbound SMTP envelope recipient
+ * using managed mailbox routing, explicit `inbox_receiving_domains`, or
+ * unambiguous `sites.domain` ownership.
+ */
+export async function resolveInboundRecipientSiteId(
+  envelopeTo: string,
+): Promise<InboundRecipientResolution> {
+  const recipientDomain = extractDomain(envelopeTo);
+  if (!recipientDomain) return { skipped: true, reason: 'bad_recipient' };
+
+  const managedDomains = getManagedMailboxDomains();
+  const isManagedRecipientDomain = managedDomains.some(
+    (d) => recipientDomain === d || recipientDomain.endsWith(`.${d}`),
+  );
+
+  if (isManagedRecipientDomain) {
+    const mailboxDomain = getDefaultMailboxDomain();
+    const allSites = await db
+      .select({ id: sites.id, domain: sites.domain, archivedAt: sites.archivedAt })
+      .from(sites);
+    const resolved = resolveManagedMailboxSiteId(envelopeTo, allSites, mailboxDomain);
+    if ('siteId' in resolved) {
+      return { siteId: resolved.siteId };
+    }
+    if (resolved.reason === 'ambiguous_domain') {
+      console.warn(`[inbox] ambiguous managed recipient address: ${envelopeTo}`);
+      return { skipped: true, reason: 'ambiguous_domain' };
+    }
+    return { skipped: true, reason: 'unknown_domain' };
+  }
+
+  const [explicit] = await db
+    .select({ siteId: inboxReceivingDomains.siteId })
+    .from(inboxReceivingDomains)
+    .where(eq(inboxReceivingDomains.domain, recipientDomain));
+  if (explicit) {
+    return { siteId: explicit.siteId };
+  }
+
+  const candidates = await db
+    .select({ id: sites.id })
+    .from(sites)
+    .where(eq(sites.domain, recipientDomain))
+    .limit(2);
+  if (candidates.length === 1) {
+    return { siteId: candidates[0]!.id };
+  }
+  if (candidates.length > 1) {
+    console.warn(`[inbox] ambiguous legacy recipient domain: ${recipientDomain}`);
+    return { skipped: true, reason: 'ambiguous_domain' };
+  }
+  console.warn(`[inbox] unknown recipient domain: ${recipientDomain}`);
+  return { skipped: true, reason: 'unknown_domain' };
+}
+
 export async function handleInboundWebhook(
   parsed: ParsedInbound,
   route?: InboundRoute,
@@ -1481,39 +1541,9 @@ export async function handleInboundWebhook(
     return { skipped: true, reason: 'recipient_channel_mismatch' };
   }
   if (!route) {
-    if (isManagedRecipientDomain) {
-      const mailboxDomain = getDefaultMailboxDomain();
-      const allSites = await db
-        .select({ id: sites.id, domain: sites.domain, archivedAt: sites.archivedAt })
-        .from(sites);
-      const resolved = resolveManagedMailboxSiteId(parsed.envelopeTo, allSites, mailboxDomain);
-      if ('siteId' in resolved) {
-        siteId = resolved.siteId;
-      } else if (resolved.reason === 'ambiguous_domain') {
-        console.warn(`[inbox] ambiguous managed recipient address: ${parsed.envelopeTo}`);
-        return resolved;
-      }
-    } else {
-      const [explicit] = await db
-        .select({ siteId: inboxReceivingDomains.siteId })
-        .from(inboxReceivingDomains)
-        .where(eq(inboxReceivingDomains.domain, recipientDomain));
-      if (explicit) {
-        siteId = explicit.siteId;
-      } else {
-        const candidates = await db
-          .select({ id: sites.id })
-          .from(sites)
-          .where(eq(sites.domain, recipientDomain))
-          .limit(2);
-        if (candidates.length === 1) {
-          siteId = candidates[0]!.id;
-        } else if (candidates.length > 1) {
-          console.warn(`[inbox] ambiguous legacy recipient domain: ${recipientDomain}`);
-          return { skipped: true, reason: 'ambiguous_domain' };
-        }
-      }
-    }
+    const resolved = await resolveInboundRecipientSiteId(parsed.envelopeTo);
+    if ('skipped' in resolved) return resolved;
+    siteId = resolved.siteId;
   }
   if (siteId === null) {
     console.warn(`[inbox] unknown recipient domain: ${recipientDomain}`);

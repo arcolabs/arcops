@@ -3,6 +3,7 @@ import { allMethods } from '@/server/next-shim';
 
 import Stripe from 'stripe';
 import { db } from '@/lib/db';
+import { requireCurrentOrgAdminActor, workspaceAdminRequired } from '@/lib/org-admin';
 import { withAuth } from '@/lib/withAuth';
 import { decrypt } from '@/lib/crypto';
 import { classifyCharge } from '@/lib/stripe-classify';
@@ -50,6 +51,10 @@ const routeHandler = withAuth(async function handler(req, res) {
 
   const orgId = req.org?.orgId;
   if (!orgId) return res.status(401).json({ error: 'Workspace is not resolved' });
+
+  if (!(await requireCurrentOrgAdminActor(req))) {
+    return workspaceAdminRequired(res);
+  }
 
   const [site] = await db.execute(
     sql`SELECT * FROM sites WHERE id = ${siteId} AND org_id = ${orgId}`,

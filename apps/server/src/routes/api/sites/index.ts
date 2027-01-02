@@ -5,7 +5,11 @@ import { logAudit } from '@/lib/audit';
 import { readPlatformBillingConfig } from '@/lib/platform-billing/contracts';
 import { isSelfHosted } from '@/lib/features/contracts';
 import { assertWorkspaceCapability } from '@/lib/platform-billing/service';
-import { inspectProductWebsite, type InspectedSiteProfile } from '@/lib/site-inspector';
+import {
+  inspectProductWebsite,
+  normalizeInspectDomain,
+  type InspectedSiteProfile,
+} from '@/lib/site-inspector';
 import { allMethods } from '@/server/next-shim';
 import { evaluateRevenueSilence, normalizeTimestampIso } from '@/lib/metrics/revenue-silence';
 import { utcDayKey } from '@/lib/utc-day';
@@ -161,12 +165,12 @@ export async function sitesHandler(req: any, res: any) {
       } = req.body ?? {};
 
       if (inspect_only === true && typeof domain === 'string' && domain.trim()) {
-        const cleanDomain = domain
-          .trim()
-          .replace(/^https?:\/\//i, '')
-          .replace(/\/+$/, '');
+        const validDomain = normalizeInspectDomain(domain);
+        if (!validDomain) {
+          return res.status(400).json({ error: 'Invalid domain for inspection' });
+        }
         const inspection = await inspectProductWebsite(
-          cleanDomain,
+          validDomain,
           typeof name === 'string' ? name : undefined,
         );
         return res.status(200).json({ inspection });

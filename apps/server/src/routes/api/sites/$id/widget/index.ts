@@ -3,6 +3,8 @@ import { allMethods } from '@/server/next-shim';
 import { ApiError, badRequest, methodNotAllowed, siteNotFound } from '@/lib/api-error';
 import { logAudit } from '@/lib/audit';
 import { withTenant } from '@/lib/db/tenant';
+import { isApiKeyRequest } from '@/lib/inbox-decision-policy';
+import { requireCurrentOrgAdminActor, workspaceAdminRequired } from '@/lib/org-admin';
 import { withAuthOrToken } from '@/lib/withAuthOrToken';
 import {
   getWidgetAdminConfig,
@@ -46,6 +48,11 @@ const routeHandler = withAuthOrToken(
             origin,
           });
           return res.status(200).json({ widget });
+        }
+
+        const adminActor = await requireCurrentOrgAdminActor(req);
+        if (!adminActor || isApiKeyRequest(req) || adminActor.source !== 'browser') {
+          return workspaceAdminRequired(res);
         }
 
         const rawBody = parseJsonBody(req.body);

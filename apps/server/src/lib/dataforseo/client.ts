@@ -1,8 +1,12 @@
+import http from 'node:http';
+import https from 'node:https';
 import {
-  assertDeliveryUrlAllowed,
   isNonPublicIpLiteral,
+  resolveValidatedDeliveryUrl,
   type LookupFn,
+  type ValidatedDeliveryTarget,
 } from '@/lib/events/url-guard';
+import { createPinnedLookup } from '@/lib/indexnow';
 import {
   MonidError,
   readMonidApiKey,
@@ -962,7 +966,10 @@ function isAllowedBrokenTargetUrl(rawUrl: string, domain: string): boolean {
   }
 }
 
-async function assertProbeHopAllowed(rawUrl: string, lookup?: LookupFn): Promise<URL> {
+async function assertProbeHopAllowed(
+  rawUrl: string,
+  lookup?: LookupFn,
+): Promise<ValidatedDeliveryTarget> {
   const parsed = new URL(rawUrl);
   if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
     throw new Error('unsupported_protocol');
@@ -974,9 +981,86 @@ async function assertProbeHopAllowed(rawUrl: string, lookup?: LookupFn): Promise
   if (!bareHost || bareHost === 'localhost' || isNonPublicIpLiteral(bareHost)) {
     throw new Error('url_points_to_internal_network');
   }
-  return assertDeliveryUrlAllowed(parsed.toString(), {
+  return resolveValidatedDeliveryUrl(parsed.toString(), {
     allowHttp: true,
     lookup,
+  });
+}
+
+async function pinnedProbeRequest(
+  validated: ValidatedDeliveryTarget,
+  method: 'HEAD' | 'GET',
+  signal: AbortSignal,
+): Promise<{ status: number; headers: Headers }> {
+  const pinnedAddress =
+    validated.addresses.find((entry) => entry.family === 4) ?? validated.addresses[0];
+  if (!pinnedAddress) {
+    throw new Error('url_points_to_internal_network');
+  }
+  const requestImpl = validated.url.protocol === 'http:' ? http.request : https.request;
+  return new Promise((resolve, reject) => {
+    if (signal.aborted) {
+      reject(signal.reason ?? new Error('aborted'));
+      return;
+    }
+    let settled = false;
+    let deadlineTimer: ReturnType<typeof setTimeout> | undefined;
+    const cleanup = () => {
+      if (deadlineTimer !== undefined) {
+        clearTimeout(deadlineTimer);
+        deadlineTimer = undefined;
+      }
+      signal.removeEventListener('abort', onAbort);
+    };
+    const settleResolve = (value: { status: number; headers: Headers }) => {
+      if (settled) return;
+      settled = true;
+      cleanup();
+      resolve(value);
+    };
+    const settleReject = (err: unknown) => {
+      if (settled) return;
+      settled = true;
+      cleanup();
+      reject(err);
+    };
+    const req = requestImpl(
+      validated.url,
+      {
+        method,
+        lookup: createPinnedLookup(pinnedAddress),
+        headers: BROKEN_TARGET_PROBE_HEADERS,
+        timeout: BROKEN_TARGET_PROBE_TIMEOUT_MS,
+      },
+      (res) => {
+        const headers = new Headers();
+        for (const [key, value] of Object.entries(res.headers)) {
+          if (value === undefined) continue;
+          if (Array.isArray(value)) {
+            for (const entry of value) headers.append(key, entry);
+          } else {
+            headers.set(key, value);
+          }
+        }
+        const status = res.statusCode ?? 0;
+        // Destroy the response stream immediately — broken-target probing only
+        // inspects status and diagnostic headers, so never keep downloading body bytes.
+        res.destroy();
+        settleResolve({ status, headers });
+      },
+    );
+    const onAbort = () => {
+      req.destroy(new Error('probe_aborted'));
+    };
+    deadlineTimer = setTimeout(() => {
+      req.destroy(new Error('probe_timeout'));
+    }, BROKEN_TARGET_PROBE_TIMEOUT_MS);
+    signal.addEventListener('abort', onAbort, { once: true });
+    req.on('timeout', () => {
+      req.destroy(new Error('probe_timeout'));
+    });
+    req.on('error', settleReject);
+    req.end();
   });
 }
 
@@ -1006,19 +1090,28 @@ async function fetchWithSafeRedirects(
   traceState.headers = emptyDiagnosticHeaders();
 
   for (let hop = 0; hop <= MAX_BROKEN_TARGET_REDIRECTS; hop += 1) {
-    await assertProbeHopAllowed(currentUrl, lookup);
-    const res = await fetchFn(currentUrl, {
-      method,
-      redirect: 'manual',
-      headers: BROKEN_TARGET_PROBE_HEADERS,
-      signal,
-    });
-    const status = res.status;
-    const headers = extractDiagnosticHeaders(res.headers);
+    const validated = await assertProbeHopAllowed(currentUrl, lookup);
+    let status: number;
+    let rawHeaders: Headers;
+    if (fetchFn === fetch) {
+      const pinned = await pinnedProbeRequest(validated, method, signal);
+      status = pinned.status;
+      rawHeaders = pinned.headers;
+    } else {
+      const res = await fetchFn(currentUrl, {
+        method,
+        redirect: 'manual',
+        headers: BROKEN_TARGET_PROBE_HEADERS,
+        signal,
+      });
+      status = res.status;
+      rawHeaders = res.headers;
+      await Promise.resolve(res.body?.cancel()).catch(() => undefined);
+    }
+    const headers = extractDiagnosticHeaders(rawHeaders);
     traceState.headers = headers;
     if (status >= 300 && status < 400) {
-      const location = res.headers?.get?.('location')?.trim() ?? null;
-      await Promise.resolve(res.body?.cancel()).catch(() => undefined);
+      const location = rawHeaders?.get?.('location')?.trim() ?? null;
       if (!location) {
         redirectChain.push({ url: currentUrl, statusCode: status, location: null });
         return { status, finalUrl: currentUrl, redirectChain, headers };
@@ -1032,7 +1125,6 @@ async function fetchWithSafeRedirects(
       traceState.finalUrl = currentUrl;
       continue;
     }
-    await Promise.resolve(res.body?.cancel()).catch(() => undefined);
     return { status, finalUrl: currentUrl, redirectChain, headers };
   }
   throw new Error('redirect_limit_exceeded');

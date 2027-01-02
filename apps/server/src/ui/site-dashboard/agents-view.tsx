@@ -28,7 +28,7 @@ import {
   WarningCircleIcon,
 } from '@phosphor-icons/react';
 
-import { AGENT_INSTALL_PROMPT, AGENT_ONBOARD_PRODUCT_PROMPT } from '@/lib/agent-install';
+import { buildAgentInstallPrompt, AGENT_ONBOARD_PRODUCT_PROMPT } from '@/lib/agent-install';
 import { copyToClipboard } from '@/lib/clipboard';
 import { DashboardError } from '@/ui/dashboard';
 import { formatCount, formatMoneyCents, formatPercent } from '@/ui/format';
@@ -889,7 +889,7 @@ export function AgentsView({
                       label="Key name"
                       value={codingKeyName}
                       onChange={(event) => setCodingKeyName(event.target.value)}
-                      placeholder="Kai’s Mac · Coding Agent"
+                      placeholder="My Laptop · Coding Agent"
                       maxLength={80}
                       required
                     />
@@ -1022,13 +1022,20 @@ export function AgentsView({
                           size="sm"
                           icon={copiedTarget === 'coding:prompt' ? CheckIcon : CopyIcon}
                           type="button"
-                          onClick={() => void handleCopy(AGENT_INSTALL_PROMPT, 'coding:prompt')}
+                          onClick={() =>
+                            void handleCopy(
+                              buildAgentInstallPrompt(resolvedApiOrigin),
+                              'coding:prompt',
+                            )
+                          }
                         >
                           {copiedTarget === 'coding:prompt' ? 'Prompt copied' : 'Copy prompt'}
                         </Button>
                       </div>
                       <div className="arcops-agents-code-block">
-                        <pre className="arcops-agents-code-pre">{AGENT_INSTALL_PROMPT}</pre>
+                        <pre className="arcops-agents-code-pre">
+                          {buildAgentInstallPrompt(resolvedApiOrigin)}
+                        </pre>
                       </div>
                     </div>
 

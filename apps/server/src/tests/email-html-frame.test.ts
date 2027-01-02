@@ -46,7 +46,7 @@ function runEmailFrameScript({
     appOrigin: 'https://arcops.cc',
     allowRemoteImages: true,
   });
-  const match = srcdoc.match(/<script>([\s\S]*?)<\/script>/);
+  const match = srcdoc.match(/<script(?:\s+nonce="[^"]+")?>([\s\S]*?)<\/script>/);
   if (!match) throw new Error('Expected inline measurement script in srcdoc');
   const script = match[1];
 

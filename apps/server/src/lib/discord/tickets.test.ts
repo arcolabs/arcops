@@ -979,10 +979,18 @@ describe('POST /api/sites/:id/discord/bots/:botId/ticket-panel', () => {
     const { fetchFn, calls } = makeMockFetch();
     const auditLogs: Array<any> = [];
 
+    const mockAdmin = async () => ({
+      baUserId: 'ba-admin-1',
+      actor: 'browser:ba-user:ba-admin-1',
+      source: 'browser' as const,
+      orgId: 'org-1',
+      role: 'owner' as const,
+    });
     const handler = createDiscordBotTicketPanelHandler({
       db,
       clientOpts: { fetchFn },
       verifySiteAccess: async () => 'org-1',
+      requireAdmin: mockAdmin,
       logAuditFn: async (entry) => {
         auditLogs.push(entry);
       },
@@ -1031,6 +1039,13 @@ describe('POST /api/sites/:id/discord/bots/:botId/ticket-panel', () => {
     const handler = createDiscordBotTicketPanelHandler({
       db,
       verifySiteAccess: async () => 'org-other',
+      requireAdmin: async () => ({
+        baUserId: 'ba-admin-1',
+        actor: 'browser:ba-user:ba-admin-1',
+        source: 'browser' as const,
+        orgId: 'org-other',
+        role: 'owner' as const,
+      }),
     });
     const out = mockRes();
     await handler({ method: 'POST', query: { id: '1', botId: '20' }, body: {} }, out.res);

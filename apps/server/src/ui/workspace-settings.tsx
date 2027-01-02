@@ -70,7 +70,8 @@ import { IntegrationStatus } from '@/ui/integration-status';
 import { decideConnectionsLanding } from '@/ui/workspace-connections-landing';
 import { ProviderDetailHeader } from '@/ui/provider-detail';
 import { emailConnectionAccountLabel } from '@/ui/site-dashboard/multi-workspace-oauth-state';
-import { AGENT_INSTALL_PROMPT } from '@/lib/agent-install';
+import { buildAgentInstallPrompt } from '@/lib/agent-install';
+import { resolveRuntimeOrigin } from '@/ui/runtime-origin';
 import { copyToClipboard } from '@/lib/clipboard';
 
 type Scope = 'read' | 'write' | 'send' | 'agent_runtime';
@@ -3051,7 +3052,7 @@ export function ApiKeysSettings({
   const keyList = keys.data?.apiKeys ?? [];
   const activeCount = keyList.filter((key) => key.enabled).length;
   const copySetupPrompt = async () => {
-    if (!(await copyToClipboard(AGENT_INSTALL_PROMPT))) return;
+    if (!(await copyToClipboard(buildAgentInstallPrompt(resolveRuntimeOrigin())))) return;
     setSetupCopied(true);
     window.setTimeout(() => setSetupCopied(false), 1800);
   };
@@ -3341,7 +3342,7 @@ export function ApiKeysSettings({
                 label="Key name"
                 value={name}
                 onChange={(event) => setName(event.target.value)}
-                placeholder="Kai’s Mac · Codex"
+                placeholder="My Laptop · Codex"
                 maxLength={80}
                 autoFocus
                 required

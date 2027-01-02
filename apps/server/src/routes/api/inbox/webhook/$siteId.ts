@@ -6,6 +6,7 @@ import {
   extractInboundShieldHeaders,
   handleInboundWebhook,
   parseEmailHeader,
+  resolveInboundRecipientSiteId,
   type InboundAttachment,
   type ParsedInbound,
 } from '@/lib/inbox';
@@ -47,99 +48,130 @@ function headerValue(req: NextApiRequest, name: string): string | null {
   return null;
 }
 
-const routeHandler = async function handler(req: NextApiRequest, res: NextApiResponse) {
-  if (req.method !== 'POST') {
-    res.setHeader('Allow', 'POST');
-    return res.status(405).json({ error: 'Method not allowed' });
-  }
-  if (isMaintenance()) return res.status(503).json({ error: 'maintenance' });
+export function createResendCompatWebhookHandler(
+  deps: {
+    resolveIntegration?: typeof resolveCompatibilityEmailIntegration;
+    resolveRecipientSiteId?: typeof resolveInboundRecipientSiteId;
+    ingestInbound?: typeof handleInboundWebhook;
+  } = {},
+) {
+  const resolveIntegration = deps.resolveIntegration ?? resolveCompatibilityEmailIntegration;
+  const resolveRecipientSiteId = deps.resolveRecipientSiteId ?? resolveInboundRecipientSiteId;
+  const ingestInbound = deps.ingestInbound ?? handleInboundWebhook;
 
-  const siteId = Number(req.query.siteId);
-  if (!Number.isInteger(siteId) || siteId <= 0) {
-    return res.status(400).json({ error: 'bad_site_id' });
-  }
-
-  const provider = await resolveCompatibilityEmailIntegration(siteId).catch((err: Error) => {
-    // A row that exists but fails decrypt/zod is a 500 (ops problem), not a
-    // 404 — the site IS provisioned, just broken.
-    console.error(`[resend webhook] integration resolve failed site=${siteId}: ${err.message}`);
-    return null;
-  });
-  if (!provider || provider.provider !== 'resend') {
-    return res.status(404).json({ error: 'not_provisioned' });
-  }
-
-  let raw: Buffer;
-  try {
-    raw = await readRawBody(req);
-  } catch {
-    return res.status(413).json({ error: 'payload_too_large' });
-  }
-
-  const headers: Record<string, string> = {};
-  for (const name of ['svix-id', 'svix-timestamp', 'svix-signature']) {
-    const v = headerValue(req, name);
-    if (v) headers[name] = v;
-  }
-
-  let inbound;
-  try {
-    inbound = await provider.parseInboundWebhook(raw, headers);
-  } catch (err) {
-    if (err instanceof VerifyError) {
-      return res.status(401).json({ error: 'invalid_signature' });
+  return async function handler(req: NextApiRequest, res: NextApiResponse) {
+    if (req.method !== 'POST') {
+      res.setHeader('Allow', 'POST');
+      return res.status(405).json({ error: 'Method not allowed' });
     }
-    // Content fetch / parse failures: 5xx so Resend retries.
-    console.error(`[resend webhook] parse failed site=${siteId}: ${(err as Error).message}`);
-    return res.status(502).json({ ok: false, error: (err as Error).message });
-  }
+    if (isMaintenance()) return res.status(503).json({ error: 'maintenance' });
 
-  const from = parseEmailHeader(inbound.from);
-  if (!from.email) return res.status(400).json({ error: 'no_from_address' });
+    const siteId = Number(req.query.siteId);
+    if (!Number.isInteger(siteId) || siteId <= 0) {
+      return res.status(400).json({ error: 'bad_site_id' });
+    }
 
-  const envelopeTo = (inbound.to[0] ?? '').toLowerCase();
-  if (!envelopeTo) return res.status(400).json({ error: 'missing_envelope_to' });
+    const provider = await resolveIntegration(siteId).catch((err: Error) => {
+      // A row that exists but fails decrypt/zod is a 500 (ops problem), not a
+      // 404 — the site IS provisioned, just broken.
+      console.error(`[resend webhook] integration resolve failed site=${siteId}: ${err.message}`);
+      return null;
+    });
+    if (!provider || provider.provider !== 'resend') {
+      return res.status(404).json({ error: 'not_provisioned' });
+    }
 
-  let messageId = inbound.threadKey;
-  if (!messageId.startsWith('<')) messageId = `<${messageId}>`;
+    let raw: Buffer;
+    try {
+      raw = await readRawBody(req);
+    } catch {
+      return res.status(413).json({ error: 'payload_too_large' });
+    }
 
-  const attachments: InboundAttachment[] = (inbound.attachments ?? [])
-    .filter((a) => a.content || a.attachmentError)
-    .map((a) => ({
-      filename: a.filename || null,
-      content_type: a.contentType || null,
-      size: a.content ? a.content.length : null,
-      content_id: a.contentId ? `<${a.contentId.replace(/[<>]/g, '')}>` : null,
-      disposition: a.inline ? ('inline' as const) : ('attachment' as const),
-      storage_key: null,
-      sha256: null,
-      attachment_error: a.attachmentError ?? null,
-      _content: (a.content ?? Buffer.alloc(0)) as Buffer,
-    }));
+    const headers: Record<string, string> = {};
+    for (const name of ['svix-id', 'svix-timestamp', 'svix-signature']) {
+      const v = headerValue(req, name);
+      if (v) headers[name] = v;
+    }
 
-  const parsed: ParsedInbound = {
-    messageId,
-    envelopeTo,
-    from,
-    to: inbound.to.map((e) => e.toLowerCase()),
-    cc: (inbound.cc ?? []).map((e) => e.toLowerCase()),
-    subject: inbound.subject || null,
-    text: inbound.text ?? null,
-    html: inbound.html ?? null,
-    attachments,
-    headers: extractInboundShieldHeaders(inbound.headers),
-    receivedAt: inbound.receivedAt.toISOString(),
+    let inbound;
+    try {
+      inbound = await provider.parseInboundWebhook(raw, headers);
+    } catch (err) {
+      if (err instanceof VerifyError) {
+        return res.status(401).json({ error: 'invalid_signature' });
+      }
+      // Content fetch / parse failures: 5xx so Resend retries.
+      console.error(`[resend webhook] parse failed site=${siteId}: ${(err as Error).message}`);
+      return res.status(502).json({ ok: false, error: 'inbound_parse_failed' });
+    }
+
+    const from = parseEmailHeader(inbound.from);
+    if (!from.email) return res.status(400).json({ error: 'no_from_address' });
+
+    const envelopeTo = (inbound.to[0] ?? '').toLowerCase();
+    if (!envelopeTo) return res.status(400).json({ error: 'missing_envelope_to' });
+
+    let messageId = inbound.threadKey;
+    if (!messageId.startsWith('<')) messageId = `<${messageId}>`;
+
+    const attachments: InboundAttachment[] = (inbound.attachments ?? [])
+      .filter((a) => a.content || a.attachmentError)
+      .map((a) => ({
+        filename: a.filename || null,
+        content_type: a.contentType || null,
+        size: a.content ? a.content.length : null,
+        content_id: a.contentId ? `<${a.contentId.replace(/[<>]/g, '')}>` : null,
+        disposition: a.inline ? ('inline' as const) : ('attachment' as const),
+        storage_key: null,
+        sha256: null,
+        attachment_error: a.attachmentError ?? null,
+        _content: (a.content ?? Buffer.alloc(0)) as Buffer,
+      }));
+
+    const parsed: ParsedInbound = {
+      messageId,
+      envelopeTo,
+      from,
+      to: inbound.to.map((e) => e.toLowerCase()),
+      cc: (inbound.cc ?? []).map((e) => e.toLowerCase()),
+      subject: inbound.subject || null,
+      text: inbound.text ?? null,
+      html: inbound.html ?? null,
+      attachments,
+      headers: extractInboundShieldHeaders(inbound.headers),
+      receivedAt: inbound.receivedAt.toISOString(),
+    };
+
+    try {
+      // Independently verify that `envelopeTo` belongs to the exact URL `siteId`
+      // before pinning delivery: blocks both cross-site injection (Site A secret
+      // targeting Site B) and shared-Resend-account leakage (Site B mail arriving
+      // on Site A's compatibility webhook).
+      const resolvedRecipient = await resolveRecipientSiteId(envelopeTo);
+      if ('skipped' in resolvedRecipient) {
+        return res.status(200).json({ ok: true, result: resolvedRecipient });
+      }
+      if (resolvedRecipient.siteId !== siteId) {
+        return res.status(200).json({
+          ok: true,
+          result: { skipped: true, reason: 'recipient_site_mismatch' },
+        });
+      }
+      const result = await ingestInbound(parsed, {
+        siteId,
+        expectedAddress: envelopeTo,
+      });
+      return res.status(200).json({ ok: true, result });
+    } catch (err) {
+      // 5xx so Resend retries — same contract as the CF route.
+      console.error(`[resend webhook] handler failed site=${siteId}: ${(err as Error).message}`);
+      return res.status(500).json({ ok: false, error: 'inbound_ingest_failed' });
+    }
   };
+}
 
-  try {
-    const result = await handleInboundWebhook(parsed);
-    return res.status(200).json({ ok: true, result });
-  } catch (err) {
-    // 5xx so Resend retries — same contract as the CF route.
-    console.error(`[resend webhook] handler failed site=${siteId}: ${(err as Error).message}`);
-    return res.status(500).json({ ok: false, error: (err as Error).message });
-  }
-};
+const routeHandler = createResendCompatWebhookHandler();
 
 export const Route = createFileRoute('/api/inbox/webhook/$siteId')({
   server: { handlers: allMethods(routeHandler, { maxBodyBytes: 1153433 }) },

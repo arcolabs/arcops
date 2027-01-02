@@ -13,13 +13,19 @@ type WorkspaceReference = {
 export function normalizeAuthReturnTo(value: unknown): string | undefined {
   if (typeof value !== 'string') return undefined;
   const candidate = value.trim();
-  if (!candidate || candidate.length > MAX_RETURN_TO_LENGTH || !candidate.startsWith('/')) {
+  if (
+    !candidate ||
+    candidate.length > MAX_RETURN_TO_LENGTH ||
+    !candidate.startsWith('/') ||
+    candidate.includes('\\')
+  ) {
     return undefined;
   }
 
   try {
     const url = new URL(candidate, AUTH_RETURN_BASE);
     if (url.origin !== AUTH_RETURN_BASE) return undefined;
+    if (!url.pathname.startsWith('/') || url.pathname.startsWith('//')) return undefined;
     const isAuthControlPath = [...AUTH_CONTROL_PATHS].some(
       (path) => url.pathname === path || url.pathname.startsWith(`${path}/`),
     );

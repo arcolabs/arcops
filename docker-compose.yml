@@ -4,7 +4,7 @@ services:
     restart: unless-stopped
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-arcops}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-arcops}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
       POSTGRES_DB: ${POSTGRES_DB:-arcops}
     volumes:
       - postgres_data:/var/lib/postgresql/data
@@ -30,15 +30,15 @@ services:
       - path: .env
         required: false
     ports:
-      - '${PORT:-8080}:8080'
+      - '${BIND_HOST:-127.0.0.1}:${PORT:-8080}:8080'
     environment:
       NODE_ENV: production
       PORT: '8080'
       ARCOPS_SELF_HOSTED: ${ARCOPS_SELF_HOSTED:-1}
-      DATABASE_URL: ${DATABASE_URL:-postgres://${POSTGRES_USER:-arcops}:${POSTGRES_PASSWORD:-arcops}@postgres:5432/${POSTGRES_DB:-arcops}}
+      DATABASE_URL: ${DATABASE_URL:-postgres://${POSTGRES_USER:-arcops}:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}@postgres:5432/${POSTGRES_DB:-arcops}}
       BETTER_AUTH_URL: ${BETTER_AUTH_URL:-http://localhost:8080}
-      BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET:-}
-      ENCRYPTION_KEY: ${ENCRYPTION_KEY:-}
+      BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET:?Set BETTER_AUTH_SECRET in .env}
+      ENCRYPTION_KEY: ${ENCRYPTION_KEY:?Set ENCRYPTION_KEY in .env}
       INVITE_ONLY: ${INVITE_ONLY:-1}
       AUTH_OTP_TRANSPORT: ${AUTH_OTP_TRANSPORT:-}
       AUTH_EMAIL_FROM: ${AUTH_EMAIL_FROM:-Arcops <noreply@localhost>}

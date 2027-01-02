@@ -7,11 +7,41 @@ const MAX_EMAIL_FRAME_HEIGHT = 12_000;
 export const EMAIL_HTML_FRAME_SANDBOX = 'allow-scripts allow-popups allow-popups-to-escape-sandbox';
 
 function sanitizeCssBlock(css: string): string {
-  return css
+  // Drop any HTML-breakout attempt (`</style`, `<script`, `<!--`) outright so
+  // foreign-content `<style>` payloads cannot inject tags or trailing markup.
+  const withoutBreakout = css.replace(/<\/?\s*(?:style|script)\b[\s\S]*$/gi, '');
+  return withoutBreakout
+    .replace(/<!--|-->/g, '')
+    .replace(/[<>]/g, '')
     .replace(/@import\b[^;]*;?/gi, '')
     .replace(/expression\s*\([^)]*\)/gi, '')
     .replace(/url\s*\(\s*['"]?\s*javascript:[^)]*\)/gi, '');
 }
+
+function sanitizeBodyStyle(style: string): string {
+  return sanitizeCssBlock(style).replace(/["']/g, '').trim();
+}
+
+function sanitizeBodyClass(cls: string): string {
+  return cls
+    .split(/\s+/)
+    .filter((token) => /^[a-zA-Z0-9_-]+$/.test(token))
+    .join(' ');
+}
+
+function generateFrameScriptNonce(): string {
+  const bytes = new Uint8Array(16);
+  if (typeof globalThis.crypto?.getRandomValues === 'function') {
+    globalThis.crypto.getRandomValues(bytes);
+  } else {
+    for (let i = 0; i < bytes.length; i += 1) {
+      bytes[i] = Math.floor(Math.random() * 256);
+    }
+  }
+  return Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+const HTML_NAMESPACE = 'http://www.w3.org/1999/xhtml';
 
 function prepareEmailHtml(
   html: string,
@@ -28,13 +58,17 @@ function prepareEmailHtml(
 
   const styleBlocks: string[] = [];
   doc.querySelectorAll('style').forEach((styleEl) => {
-    const css = sanitizeCssBlock(styleEl.textContent || '');
-    if (css.trim()) styleBlocks.push(css);
+    // Only extract native HTML <style> elements; ignore foreign-content
+    // <svg>/<math> <style> nodes where character references decode to literal tags.
+    if (styleEl.namespaceURI === HTML_NAMESPACE) {
+      const css = sanitizeCssBlock(styleEl.textContent || '');
+      if (css.trim()) styleBlocks.push(css);
+    }
     styleEl.remove();
   });
 
-  const bodyStyle = doc.body?.getAttribute('style') || '';
-  const bodyClass = doc.body?.getAttribute('class') || '';
+  const bodyStyle = sanitizeBodyStyle(doc.body?.getAttribute('style') || '');
+  const bodyClass = sanitizeBodyClass(doc.body?.getAttribute('class') || '');
 
   let blockedImages = 0;
   doc.querySelectorAll('img').forEach((image) => {
@@ -100,14 +134,16 @@ export function buildEmailFrameSrcdoc({
   appOrigin: string;
   allowRemoteImages: boolean;
 }): string {
-  const safeBodyStyle = bodyStyle.replace(/"/g, '&quot;');
-  const safeBodyClass = bodyClass.replace(/"/g, '&quot;');
+  const safeHeadStyles = sanitizeCssBlock(headStyles);
+  const safeBodyStyle = sanitizeBodyStyle(bodyStyle);
+  const safeBodyClass = sanitizeBodyClass(bodyClass);
+  const scriptNonce = generateFrameScriptNonce();
   return `<!doctype html>
 <html>
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data: ${appOrigin}${allowRemoteImages ? ' https: http:' : ''}; style-src 'unsafe-inline'; font-src https: data:; script-src 'unsafe-inline';">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data: ${appOrigin}${allowRemoteImages ? ' https: http:' : ''}; style-src 'unsafe-inline'; font-src https: data:; script-src 'nonce-${scriptNonce}';">
   <style>
     html, body { margin: 0; padding: 0; background: transparent; color: #1f2328; }
     body {
@@ -142,11 +178,11 @@ export function buildEmailFrameSrcdoc({
       white-space: inherit;
     }
   </style>
-  ${headStyles ? `<style>${headStyles}</style>` : ''}
+  ${safeHeadStyles ? `<style>${safeHeadStyles}</style>` : ''}
 </head>
 <body${safeBodyClass ? ` class="${safeBodyClass}"` : ''}${safeBodyStyle ? ` style="${safeBodyStyle}"` : ''}>
   <div id="arcops-email-root">${sanitized}</div>
-  <script>
+  <script nonce="${scriptNonce}">
     let reportFrame = 0;
     let lastHeight = -1;
     let lastHorizontalOverflow = null;

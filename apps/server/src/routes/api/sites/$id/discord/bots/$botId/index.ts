@@ -6,6 +6,7 @@ import { ApiError, sendApiError, withApiErrorBoundary } from '@/lib/api-error';
 import { logAudit } from '@/lib/audit';
 import { encryptSlot } from '@/lib/crypto';
 import { systemDb, withTenant } from '@/lib/db/tenant';
+import { requireCurrentOrgAdminActor, workspaceAdminRequired } from '@/lib/org-admin';
 import {
   parseSnowflakeArrayInput,
   parseSnowflakeId,
@@ -25,10 +26,12 @@ export function createDiscordBotItemHandler(
     logAuditFn?: typeof logAudit;
     clientOpts?: DiscordClientOptions;
     verifySiteAccess?: (req: any, res: any, siteId: number) => Promise<string | undefined>;
+    requireAdmin?: typeof requireCurrentOrgAdminActor;
   } = {},
 ) {
   const db = deps.db ?? systemDb;
   const auditFn = deps.logAuditFn ?? logAudit;
+  const requireAdmin = deps.requireAdmin ?? requireCurrentOrgAdminActor;
   const verifySite =
     deps.verifySiteAccess ??
     (async (req: any, res: any, siteId: number) => {
@@ -88,6 +91,12 @@ export function createDiscordBotItemHandler(
 
       if (req.method === 'GET') {
         return res.status(200).json({ bot: serializeDiscordBot(existing) });
+      }
+
+      if (req.method === 'PATCH' || req.method === 'DELETE') {
+        if (!(await requireAdmin(req))) {
+          return workspaceAdminRequired(res);
+        }
       }
 
       if (req.method === 'PATCH') {

@@ -6,6 +6,7 @@ import { ApiError, sendApiError, withApiErrorBoundary } from '@/lib/api-error';
 import { logAudit } from '@/lib/audit';
 import { decrypt } from '@/lib/crypto';
 import { systemDb, withTenant } from '@/lib/db/tenant';
+import { requireCurrentOrgAdminActor, workspaceAdminRequired } from '@/lib/org-admin';
 import {
   resolveTelegramWebhookBaseUrl,
   serializeTelegramBot,
@@ -24,10 +25,12 @@ export function createTelegramBotActivateHandler(
     db?: typeof systemDb;
     logAuditFn?: typeof logAudit;
     verifySiteAccess?: (req: any, res: any, siteId: number) => Promise<string | undefined>;
+    requireAdmin?: typeof requireCurrentOrgAdminActor;
   } = {},
 ) {
   const db = deps.db ?? systemDb;
   const auditFn = deps.logAuditFn ?? logAudit;
+  const requireAdmin = deps.requireAdmin ?? requireCurrentOrgAdminActor;
   const verifySite =
     deps.verifySiteAccess ??
     (async (req: any, res: any, siteId: number) => {
@@ -74,6 +77,10 @@ export function createTelegramBotActivateHandler(
 
       const orgId = await verifySite(req, res, siteId);
       if (!orgId) return;
+
+      if (!(await requireAdmin(req))) {
+        return workspaceAdminRequired(res);
+      }
 
       const [bot] = await db
         .select()
@@ -190,11 +197,25 @@ export function createTelegramBotActivateHandler(
       let registeredWebhookUrl: string | null = null;
       try {
         if (targetMode === 'webhook') {
+          const base = resolveTelegramWebhookBaseUrl(req);
+          if (!base) {
+            return sendApiError(
+              res,
+              new ApiError({
+                code: 'webhook_base_url_missing',
+                httpStatus: 422,
+                message: 'Public URL could not be determined for setWebhook.',
+              }),
+            );
+          }
+          const expectedWebhookUrl = `${base}${telegramWebhookPath(bot.botUid)}`;
           const explicitUrl = typeof body.webhook_url === 'string' ? body.webhook_url.trim() : '';
           if (explicitUrl) {
             let parsedUrl: URL;
+            let expectedParsed: URL;
             try {
               parsedUrl = new URL(explicitUrl);
+              expectedParsed = new URL(expectedWebhookUrl);
             } catch {
               return sendApiError(
                 res,
@@ -205,31 +226,23 @@ export function createTelegramBotActivateHandler(
                 }),
               );
             }
-            if (parsedUrl.protocol !== 'https:') {
+            if (
+              parsedUrl.protocol !== 'https:' ||
+              parsedUrl.origin !== expectedParsed.origin ||
+              parsedUrl.pathname !== expectedParsed.pathname
+            ) {
               return sendApiError(
                 res,
                 new ApiError({
                   code: 'invalid_webhook_url',
                   httpStatus: 422,
-                  message: 'webhook_url must use https://.',
+                  message:
+                    'webhook_url must match this Arcops instance origin and the bot webhook path.',
                 }),
               );
             }
-            registeredWebhookUrl = parsedUrl.toString();
-          } else {
-            const base = resolveTelegramWebhookBaseUrl(req);
-            if (!base) {
-              return sendApiError(
-                res,
-                new ApiError({
-                  code: 'webhook_base_url_missing',
-                  httpStatus: 422,
-                  message: 'Public URL could not be determined for setWebhook.',
-                }),
-              );
-            }
-            registeredWebhookUrl = `${base}${telegramWebhookPath(bot.botUid)}`;
           }
+          registeredWebhookUrl = expectedWebhookUrl;
 
           await setWebhook(token, {
             url: registeredWebhookUrl,

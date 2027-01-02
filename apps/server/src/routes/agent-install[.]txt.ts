@@ -1,12 +1,13 @@
 import { createFileRoute } from '@tanstack/react-router';
 
-import { AGENT_INSTALL_TEXT } from '@/lib/agent-install';
+import { buildAgentInstallText } from '@/lib/agent-install';
+import { resolveRuntimeOrigin } from '@/ui/runtime-origin';
 
 export const Route = createFileRoute('/agent-install.txt')({
   server: {
     handlers: {
       GET: () =>
-        new Response(AGENT_INSTALL_TEXT, {
+        new Response(buildAgentInstallText(resolveRuntimeOrigin()), {
           headers: { 'Content-Type': 'text/plain; charset=utf-8' },
         }),
     },

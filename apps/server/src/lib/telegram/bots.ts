@@ -101,7 +101,8 @@ export function resolveTelegramWebhookBaseUrl(req: {
   const configured =
     process.env.ARCOPS_PUBLIC_URL?.trim() ||
     process.env.PUBLIC_URL?.trim() ||
-    process.env.APP_URL?.trim();
+    process.env.APP_URL?.trim() ||
+    process.env.BETTER_AUTH_URL?.trim();
   if (configured) {
     return configured.replace(/\/+$/, '');
   }

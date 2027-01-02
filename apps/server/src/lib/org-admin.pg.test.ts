@@ -239,6 +239,53 @@ describePg('KEH-197 org-admin wrap - real Postgres', () => {
     expect(baKey).toBeNull();
   });
 
+  test('requireCurrentOrgAdminOrAdminApiKeyActor allows unrestricted owner/admin-minted write keys and rejects others', async () => {
+    const allowed = await lib.requireCurrentOrgAdminOrAdminApiKeyActor({
+      apiKey: { id: 'k-owner', scope: 'write', source: 'ba-key', createdByUserId: ADMIN_ID },
+      org: { orgId: ADMIN_ORG, siteConstraint: null, siteConstraints: null, source: 'ba-key' },
+    });
+    expect(allowed).toMatchObject({
+      baUserId: ADMIN_ID,
+      orgId: ADMIN_ORG,
+      role: 'owner',
+      source: 'ba-key',
+    });
+
+    // Creator is plain member in MEMBER_ORG -> denied.
+    const memberCreator = await lib.requireCurrentOrgAdminOrAdminApiKeyActor({
+      apiKey: { id: 'k-member', scope: 'write', source: 'ba-key', createdByUserId: ADMIN_ID },
+      org: { orgId: MEMBER_ORG, siteConstraint: null, siteConstraints: null, source: 'ba-key' },
+    });
+    expect(memberCreator).toBeNull();
+
+    // Cross-org creator -> denied.
+    const crossOrgCreator = await lib.requireCurrentOrgAdminOrAdminApiKeyActor({
+      apiKey: { id: 'k-cross', scope: 'send', source: 'ba-key', createdByUserId: ADMIN_ID },
+      org: { orgId: OTHER_ORG, siteConstraint: null, siteConstraints: null, source: 'ba-key' },
+    });
+    expect(crossOrgCreator).toBeNull();
+
+    // Unattributed / site-constrained / read-only -> denied.
+    expect(
+      await lib.requireCurrentOrgAdminOrAdminApiKeyActor({
+        apiKey: { id: 'k-unattr', scope: 'write', source: 'ba-key', createdByUserId: null },
+        org: { orgId: ADMIN_ORG, siteConstraint: null, siteConstraints: null, source: 'ba-key' },
+      }),
+    ).toBeNull();
+    expect(
+      await lib.requireCurrentOrgAdminOrAdminApiKeyActor({
+        apiKey: { id: 'k-site', scope: 'write', source: 'ba-key', createdByUserId: ADMIN_ID },
+        org: { orgId: ADMIN_ORG, siteConstraint: 1, siteConstraints: [1], source: 'ba-key' },
+      }),
+    ).toBeNull();
+    expect(
+      await lib.requireCurrentOrgAdminOrAdminApiKeyActor({
+        apiKey: { id: 'k-read', scope: 'read', source: 'ba-key', createdByUserId: ADMIN_ID },
+        org: { orgId: ADMIN_ORG, siteConstraint: null, siteConstraints: null, source: 'ba-key' },
+      }),
+    ).toBeNull();
+  });
+
   test('requirePlatformAdminActor uses the bootstrap admin org, not the active workspace', async () => {
     const platformAdmin = await lib.requirePlatformAdminActor({
       user: { baUserId: ADMIN_ID, userId: null },

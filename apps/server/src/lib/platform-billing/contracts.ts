@@ -115,7 +115,8 @@ function parsePriceIdList(value: string | undefined): string[] {
 export function readPlatformBillingConfig(
   env: NodeJS.ProcessEnv = process.env,
 ): PlatformBillingConfig {
-  const selfHosted = env.ARCOPS_SELF_HOSTED === '1';
+  const selfHostedRaw = env.ARCOPS_SELF_HOSTED?.trim().toLowerCase();
+  const selfHosted = selfHostedRaw === '1' || selfHostedRaw === 'true';
   const billingV2Enabled = readBillingV2Enabled(env);
   return {
     checkoutEnabled: selfHosted ? false : enabled(env.ARCOPS_CHECKOUT_ENABLED),
@@ -1054,7 +1055,8 @@ export interface SelfHostedToolMode {
 export function resolveSelfHostedToolMode(
   env: NodeJS.ProcessEnv = process.env,
 ): SelfHostedToolMode {
-  const selfHosted = env.ARCOPS_SELF_HOSTED === '1';
+  const selfHostedRaw = env.ARCOPS_SELF_HOSTED?.trim().toLowerCase();
+  const selfHosted = selfHostedRaw === '1' || selfHostedRaw === 'true';
   const hasToolKey = Boolean(env.ARCOPS_TOOL_KEY?.trim());
   const toolUrl = (env.ARCOPS_TOOL_URL?.trim() || 'https://arcops.cc').replace(/\/+$/, '');
   return {

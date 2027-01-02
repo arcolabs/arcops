@@ -2,7 +2,12 @@ import { describe, expect, it } from 'bun:test';
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, relative, resolve } from 'node:path';
 
+import { buildAgentInstallPrompt, buildAgentInstallText } from '@/lib/agent-install';
+import { buildLlmsFullTxt, buildLlmsTxt } from '@/lib/docs/llms';
 import { DOCS_PAGES, getDocPage, rewriteDocsMarkdownForOrigin } from '@/lib/docs/pages';
+import { isSelfHosted } from '@/lib/features/contracts';
+import { readPlatformBillingConfig } from '@/lib/platform-billing/contracts';
+import { canonicalHostRedirect } from '@/server/canonical-host';
 import {
   CLOUD_ORIGIN,
   isCloudOrigin,
@@ -64,6 +69,63 @@ describe('self-hosted origin static guard', () => {
     const agentsViewSrc = readFileSync(join(SITE_DASHBOARD_DIR, 'agents-view.tsx'), 'utf8');
     expect(agentsViewSrc).toContain('--api ${resolvedApiOrigin}');
     expect(agentsViewSrc).not.toContain('--cloud');
+    expect(agentsViewSrc).not.toMatch(/Kai[’']s Mac/);
+
+    const workspaceSettingsSrc = readFileSync(
+      join(SERVER_SRC_DIR, 'ui', 'workspace-settings.tsx'),
+      'utf8',
+    );
+    expect(workspaceSettingsSrc).not.toMatch(/Kai[’']s Mac/);
+    expect(workspaceSettingsSrc).toContain('buildAgentInstallPrompt(resolveRuntimeOrigin())');
+  });
+
+  it('rewrites /agent-install.txt, /llms.txt, and /llms-full.txt to self-hosted origins with zero cloud endpoints', () => {
+    const origin = 'https://ops.acme.internal';
+
+    const prompt = buildAgentInstallPrompt(origin);
+    expect(prompt).toContain(`${origin}/agent-install.txt`);
+    expect(prompt).not.toContain('arcops.cc');
+
+    const installTxt = buildAgentInstallText(origin);
+    expect(installTxt).toContain(`arcops auth login --token <key> --api ${origin}`);
+    expect(installTxt).toContain(`"api":"${origin}"`);
+    expect(installTxt).toContain(`Documentation: ${origin}/agent-install.txt`);
+    expect(installTxt).not.toContain('arcops.cc');
+
+    const llmsTxt = buildLlmsTxt(origin);
+    expect(llmsTxt).toContain(`${origin}/api/mcp/connector`);
+    expect(llmsTxt).toContain(`${origin}/api/mcp`);
+    expect(llmsTxt).not.toContain('https://arcops.cc/api/mcp');
+
+    const llmsFullTxt = buildLlmsFullTxt(origin);
+    expect(llmsFullTxt).toContain(`${origin}/t.js`);
+    expect(llmsFullTxt).not.toContain('https://arcops.cc/t.js');
+    expect(llmsFullTxt).not.toContain('https://arcops.cc/api/mcp');
+  });
+
+  it('treats ARCOPS_SELF_HOSTED=true identically to ARCOPS_SELF_HOSTED=1 across gates', () => {
+    expect(isSelfHosted({ ARCOPS_SELF_HOSTED: 'true' })).toBe(true);
+    expect(isSelfHosted({ ARCOPS_SELF_HOSTED: '1' })).toBe(true);
+    expect(
+      readPlatformBillingConfig({
+        ARCOPS_SELF_HOSTED: 'true',
+        ARCOPS_CHECKOUT_ENABLED: '1',
+        ARCOPS_BILLING_ENFORCEMENT_ENABLED: '1',
+      }),
+    ).toMatchObject({ checkoutEnabled: false, enforcementEnabled: false });
+
+    const prevSelfHosted = process.env.ARCOPS_SELF_HOSTED;
+    const prevCanonical = process.env.CANONICAL_HOST;
+    try {
+      process.env.ARCOPS_SELF_HOSTED = 'true';
+      process.env.CANONICAL_HOST = 'arcops.cc';
+      expect(canonicalHostRedirect(new Request('https://www.arcops.cc/'))).toBeNull();
+    } finally {
+      if (prevSelfHosted === undefined) delete process.env.ARCOPS_SELF_HOSTED;
+      else process.env.ARCOPS_SELF_HOSTED = prevSelfHosted;
+      if (prevCanonical === undefined) delete process.env.CANONICAL_HOST;
+      else process.env.CANONICAL_HOST = prevCanonical;
+    }
   });
 });
 

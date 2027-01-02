@@ -5,6 +5,7 @@ import type { DBOrTx } from '@/db/types';
 import { currentCiphertextKeyId, decrypt, encrypt } from '@/lib/crypto';
 import type { NormalizedPaymentEvent, PaymentProviderName } from '@/lib/payments/contracts';
 import { ingestPaymentBatch } from '@/lib/payments/ingest';
+import { resolveRuntimeOrigin } from '@/ui/runtime-origin';
 import type { TenantScope } from './internal';
 
 export type SitePaymentsStoredConfig = {
@@ -103,7 +104,7 @@ export async function getSitePaymentsState(
   baseUrl: string,
 ): Promise<SitePaymentsState> {
   await ctx.assertSiteInOrg(siteId);
-  const cleanBase = baseUrl.replace(/\/+$/, '') || 'https://arcops.cc';
+  const cleanBase = baseUrl.replace(/\/+$/, '') || resolveRuntimeOrigin();
   const webhookUrl = `${cleanBase}/api/payments/webhook/${siteId}`;
   const ingestUrl = `${cleanBase}/api/sites/${siteId}/payments/ingest`;
 

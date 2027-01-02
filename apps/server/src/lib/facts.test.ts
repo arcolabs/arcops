@@ -285,10 +285,18 @@ describe('M3 schema 0113 & Product Fact Sheet APIs', () => {
     const store: FactStore = { nextId: 1, nodes: [], versions: [] };
     const db = createFakeFactsDb(store);
 
+    const mockAdmin = async () => ({
+      baUserId: 'ba-admin-1',
+      actor: 'browser:ba-user:ba-admin-1',
+      source: 'browser' as const,
+      orgId: 'org-1',
+      role: 'owner' as const,
+    });
     const putPolicy = createPutPolicyHandler({
       db: db as any,
       verifySiteAccess: async () => 'org-1',
       logAuditFn: (() => undefined) as any,
+      requireAdmin: mockAdmin,
     });
     const getFacts = createGetFactsHandler({
       db: db as any,
@@ -298,6 +306,7 @@ describe('M3 schema 0113 & Product Fact Sheet APIs', () => {
       db: db as any,
       verifySiteAccess: async () => 'org-1',
       logAuditFn: (() => undefined) as any,
+      requireAdmin: mockAdmin,
     });
 
     // Reject > 4096 chars

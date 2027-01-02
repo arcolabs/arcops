@@ -1,3 +1,5 @@
+import { isSelfHostedMode } from '@/lib/auth-policy';
+
 function normalizeHost(raw: string | undefined): string {
   if (!raw) return '';
   return raw
@@ -14,7 +16,7 @@ function escapeRegex(value: string): string {
 }
 
 export function canonicalHostRedirect(request: Request): Response | null {
-  if (process.env.ARCOPS_SELF_HOSTED === '1') return null;
+  if (isSelfHostedMode()) return null;
 
   const canonicalHost = normalizeHost(process.env.CANONICAL_HOST);
   const configuredRedirectHost = normalizeHost(process.env.CANONICAL_WWW_REDIRECT_HOST);

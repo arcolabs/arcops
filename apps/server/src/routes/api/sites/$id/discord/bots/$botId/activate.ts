@@ -6,6 +6,7 @@ import { ApiError, sendApiError, withApiErrorBoundary } from '@/lib/api-error';
 import { logAudit } from '@/lib/audit';
 import { decrypt } from '@/lib/crypto';
 import { systemDb, withTenant } from '@/lib/db/tenant';
+import { requireCurrentOrgAdminActor, workspaceAdminRequired } from '@/lib/org-admin';
 import { serializeDiscordBot } from '@/lib/discord/bots';
 import {
   DiscordApiError,
@@ -20,10 +21,12 @@ export function createDiscordBotActivateHandler(
     logAuditFn?: typeof logAudit;
     clientOpts?: DiscordClientOptions;
     verifySiteAccess?: (req: any, res: any, siteId: number) => Promise<string | undefined>;
+    requireAdmin?: typeof requireCurrentOrgAdminActor;
   } = {},
 ) {
   const db = deps.db ?? systemDb;
   const auditFn = deps.logAuditFn ?? logAudit;
+  const requireAdmin = deps.requireAdmin ?? requireCurrentOrgAdminActor;
   const verifySite =
     deps.verifySiteAccess ??
     (async (req: any, res: any, siteId: number) => {
@@ -70,6 +73,10 @@ export function createDiscordBotActivateHandler(
 
       const orgId = await verifySite(req, res, siteId);
       if (!orgId) return;
+
+      if (!(await requireAdmin(req))) {
+        return workspaceAdminRequired(res);
+      }
 
       const [bot] = await db
         .select()

@@ -4,6 +4,7 @@ import { withTenant } from '@/lib/db/tenant';
 import { logAudit } from '@/lib/audit';
 import { badRequest, jsonError, methodNotAllowed } from '@/lib/api-error';
 import { encrypt } from '@/lib/crypto';
+import { requireCurrentOrgAdminOrAdminApiKeyActor, workspaceAdminRequired } from '@/lib/org-admin';
 import { allMethods } from '@/server/next-shim';
 import { newWebhookSecret } from '@/lib/events/signature';
 import { assertDeliveryUrlAllowed, urlHost } from '@/lib/events/url-guard';
@@ -31,6 +32,9 @@ async function webhookEndpointHandler(req: any, res: any) {
     }
 
     if (req.method === 'PATCH') {
+      if (!(await requireCurrentOrgAdminOrAdminApiKeyActor(req))) {
+        return workspaceAdminRequired(res);
+      }
       const row = await tdb.getNotificationEndpoint(endpointUid);
       if (!row) return endpointNotFound(res);
 
@@ -132,6 +136,9 @@ async function webhookEndpointHandler(req: any, res: any) {
     }
 
     if (req.method === 'DELETE') {
+      if (!(await requireCurrentOrgAdminOrAdminApiKeyActor(req))) {
+        return workspaceAdminRequired(res);
+      }
       const row = await tdb.getNotificationEndpoint(endpointUid);
       if (!row) return endpointNotFound(res);
       await tdb.deleteNotificationEndpoint(endpointUid);

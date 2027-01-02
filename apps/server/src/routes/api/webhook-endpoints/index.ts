@@ -4,6 +4,7 @@ import { withTenant } from '@/lib/db/tenant';
 import { logAudit } from '@/lib/audit';
 import { badRequest, methodNotAllowed } from '@/lib/api-error';
 import { encrypt } from '@/lib/crypto';
+import { requireCurrentOrgAdminOrAdminApiKeyActor, workspaceAdminRequired } from '@/lib/org-admin';
 import { allMethods } from '@/server/next-shim';
 import { newEndpointUid } from '@/lib/events/ids';
 import { newWebhookSecret } from '@/lib/events/signature';
@@ -23,6 +24,9 @@ async function webhookEndpointsHandler(req: any, res: any) {
     }
 
     if (req.method === 'POST') {
+      if (!(await requireCurrentOrgAdminOrAdminApiKeyActor(req))) {
+        return workspaceAdminRequired(res);
+      }
       const parsed = createEndpointInputSchema.safeParse(req.body ?? {});
       if (!parsed.success) {
         return badRequest(res, {

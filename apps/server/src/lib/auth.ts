@@ -250,6 +250,7 @@ function createAuth() {
       }),
       organization({
         allowUserToCreateOrganization: false,
+        disableOrganizationDeletion: true,
         // Supplying any custom roles replaces the permission lookup table, so
         // owner must be included explicitly alongside admin and member.
         ac: organizationAccessControl,
@@ -269,6 +270,12 @@ function createAuth() {
             enforceOrganizationSlugMutation('create', organization.slug);
           },
           beforeUpdateOrganization: async ({ organization, member }) => {
+            if (organization.metadata !== undefined) {
+              throw new APIError('FORBIDDEN', {
+                code: 'ORGANIZATION_METADATA_IMMUTABLE',
+                message: 'Organization metadata cannot be modified directly.',
+              });
+            }
             if (organization.slug === undefined) return;
             const rows = await db
               .select({ slug: schema.organization.slug })

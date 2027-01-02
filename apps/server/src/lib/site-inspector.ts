@@ -1,4 +1,115 @@
-import { assertDeliveryUrlAllowed } from '@/lib/events/url-guard';
+import https from 'node:https';
+import net from 'node:net';
+import { resolveValidatedDeliveryUrl } from '@/lib/events/url-guard';
+import { createPinnedLookup } from '@/lib/indexnow';
+
+const INSPECT_HOSTNAME_RE =
+  /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+$/i;
+const MAX_INSPECT_HTML_BYTES = 120_000;
+
+export function normalizeInspectDomain(rawDomain: string): string | null {
+  const trimmed = rawDomain
+    .trim()
+    .replace(/^https?:\/\//i, '')
+    .replace(/\/+$/, '');
+  if (!trimmed || trimmed.length > 253) return null;
+  if (/[/?#@:\s\\]/.test(trimmed)) return null;
+  const lower = trimmed.toLowerCase();
+  if (net.isIP(lower) || !INSPECT_HOSTNAME_RE.test(lower)) return null;
+  return lower;
+}
+
+async function fetchPinnedHttpsHtml(
+  url: URL,
+  address: { address: string; family: number },
+  timeoutMs = 4_000,
+): Promise<{ status: number; location: string | null; html: string }> {
+  return new Promise((resolve, reject) => {
+    let settled = false;
+    let deadlineTimer: ReturnType<typeof setTimeout> | undefined;
+    const clearDeadline = () => {
+      if (deadlineTimer !== undefined) {
+        clearTimeout(deadlineTimer);
+        deadlineTimer = undefined;
+      }
+    };
+    const settleResolve = (value: { status: number; location: string | null; html: string }) => {
+      if (settled) return;
+      settled = true;
+      clearDeadline();
+      resolve(value);
+    };
+    const settleReject = (err: unknown) => {
+      if (settled) return;
+      settled = true;
+      clearDeadline();
+      reject(err);
+    };
+
+    const req = https.request(
+      url,
+      {
+        method: 'GET',
+        lookup: createPinnedLookup(address),
+        headers: {
+          'user-agent': 'Mozilla/5.0 (compatible; ArcopsMikaBot/1.0)',
+          accept: 'text/html,application/xhtml+xml',
+        },
+        timeout: timeoutMs,
+      },
+      (res) => {
+        const status = res.statusCode ?? 0;
+        const locationHeader = res.headers.location;
+        const location = Array.isArray(locationHeader)
+          ? (locationHeader[0] ?? null)
+          : (locationHeader ?? null);
+        if (status >= 300 && status < 400) {
+          res.destroy();
+          settleResolve({ status, location, html: '' });
+          return;
+        }
+        if (status < 200 || status >= 300) {
+          res.destroy();
+          settleResolve({ status, location: null, html: '' });
+          return;
+        }
+        const chunks: Buffer[] = [];
+        let total = 0;
+        const finish = () => {
+          settleResolve({
+            status,
+            location: null,
+            html: Buffer.concat(chunks).toString('utf8').slice(0, MAX_INSPECT_HTML_BYTES),
+          });
+        };
+        res.on('data', (chunk: Buffer) => {
+          const buf = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
+          const remaining = MAX_INSPECT_HTML_BYTES - total;
+          if (remaining > 0) {
+            chunks.push(buf.subarray(0, remaining));
+            total += Math.min(buf.length, remaining);
+          }
+          if (total >= MAX_INSPECT_HTML_BYTES) {
+            res.destroy();
+            finish();
+          }
+        });
+        res.on('end', finish);
+        res.on('close', finish);
+        res.on('error', settleReject);
+      },
+    );
+    // Enforce an absolute wall-clock deadline covering connect + headers + body read.
+    deadlineTimer = setTimeout(() => {
+      req.destroy(new Error('inspect_timeout'));
+    }, timeoutMs);
+    req.on('timeout', () => {
+      req.destroy(new Error('inspect_timeout'));
+    });
+    req.on('error', settleReject);
+    req.end();
+  });
+}
 
 export interface InspectedSiteProfile {
   domain: string;
@@ -101,41 +212,42 @@ export async function inspectProductWebsite(
   rawDomain: string,
   preferredName?: string,
 ): Promise<InspectedSiteProfile> {
-  const cleanDomain = rawDomain
-    .trim()
-    .replace(/^https?:\/\//i, '')
-    .replace(/\/+$/, '');
+  const validDomain = normalizeInspectDomain(rawDomain);
+  const cleanDomain =
+    validDomain ??
+    rawDomain
+      .trim()
+      .replace(/^https?:\/\//i, '')
+      .replace(/\/+$/, '');
   const primaryUrl = `https://${cleanDomain}`;
   const defaultBrand = preferredName?.trim() || fallbackBrandName(cleanDomain);
   const defaultLogo = `https://www.google.com/s2/favicons?domain=${encodeURIComponent(cleanDomain)}&sz=128`;
 
   let html = '';
-  try {
-    let currentUrl = primaryUrl;
-    for (let hop = 0; hop <= 3; hop += 1) {
-      await assertDeliveryUrlAllowed(currentUrl, { allowOwnDomain: true });
-      const res = await fetch(currentUrl, {
-        headers: {
-          'user-agent': 'Mozilla/5.0 (compatible; ArcopsMikaBot/1.0; +https://arcops.cc)',
-          accept: 'text/html,application/xhtml+xml',
-        },
-        redirect: 'manual',
-        signal: AbortSignal.timeout(4000),
-      });
-      if (res.status >= 300 && res.status < 400) {
-        const location = res.headers.get('location');
-        await res.body?.cancel().catch(() => undefined);
-        if (!location || hop === 3) break;
-        currentUrl = new URL(location, currentUrl).toString();
-        continue;
+  if (validDomain) {
+    try {
+      let currentUrl = `https://${validDomain}`;
+      for (let hop = 0; hop <= 3; hop += 1) {
+        // Resolve and pin the validated IP per hop (no own-domain bypass) to
+        // prevent DNS-rebinding TOCTOU SSRF.
+        const validated = await resolveValidatedDeliveryUrl(currentUrl);
+        const pinnedAddress =
+          validated.addresses.find((entry) => entry.family === 4) ?? validated.addresses[0];
+        if (!pinnedAddress) break;
+        const res = await fetchPinnedHttpsHtml(validated.url, pinnedAddress);
+        if (res.status >= 300 && res.status < 400) {
+          if (!res.location || hop === 3) break;
+          currentUrl = new URL(res.location, currentUrl).toString();
+          continue;
+        }
+        if (res.status >= 200 && res.status < 300) {
+          html = res.html;
+        }
+        break;
       }
-      if (res.ok) {
-        html = (await res.text()).slice(0, 120_000);
-      }
-      break;
+    } catch {
+      // Unreachable, blocked by SSRF guard, or timed out; fall back to clean domain defaults
     }
-  } catch {
-    // Unreachable, blocked by SSRF guard, or timed out; fall back to clean domain defaults
   }
 
   if (!html) {

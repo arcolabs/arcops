@@ -10,12 +10,31 @@ export const emailReceiveAddressStatusSchema = z.enum([
   'error',
   'disabled',
 ]);
+const EMAIL_RETURN_BASE = 'https://arcops.local';
+
+function normalizeSafeRelativePath(value: string): string | null {
+  const trimmed = value.trim();
+  if (!trimmed || trimmed.length > 2_048 || !trimmed.startsWith('/') || trimmed.includes('\\')) {
+    return null;
+  }
+  try {
+    const url = new URL(trimmed, EMAIL_RETURN_BASE);
+    if (url.origin !== EMAIL_RETURN_BASE) return null;
+    // Reject protocol-relative paths both before and after WHATWG dot-segment
+    // normalization (e.g. `/.//evil.example` -> `//evil.example`).
+    if (!url.pathname.startsWith('/') || url.pathname.startsWith('//')) return null;
+    return `${url.pathname}${url.search}${url.hash}`;
+  } catch {
+    return null;
+  }
+}
+
 export const emailReturnToSchema = z
   .string()
   .trim()
   .min(1)
   .max(2_048)
-  .refine((value) => value.startsWith('/') && !value.startsWith('//'));
+  .refine((value) => normalizeSafeRelativePath(value) !== null);
 
 export type EmailProviderName = z.infer<typeof emailProviderSchema>;
 export type EmailDirection = z.infer<typeof emailDirectionSchema>;
@@ -140,8 +159,8 @@ export function normalizeEmailReturnTo(
   value: unknown,
   fallback = '/settings/integrations',
 ): string {
-  const parsed = emailReturnToSchema.safeParse(value);
-  return parsed.success ? parsed.data : fallback;
+  if (typeof value !== 'string') return fallback;
+  return normalizeSafeRelativePath(value) ?? fallback;
 }
 
 export function domainFromEmail(value: string): string {

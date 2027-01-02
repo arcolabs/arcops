@@ -66,7 +66,7 @@ maybe('url-guard E2E: trailing-dot own-domain rejected at write + delivery time'
       const request = new Request('http://localhost/api/webhook-endpoints', {
         method: 'POST',
         headers: {
-          authorization: `Bearer ${f.orgABaApiKey}`,
+          authorization: `Bearer ${f.orgASendToken}`,
           'content-type': 'application/json',
         },
         body: JSON.stringify({
@@ -93,7 +93,7 @@ maybe('url-guard E2E: trailing-dot own-domain rejected at write + delivery time'
     const request = new Request('http://localhost/api/webhook-endpoints', {
       method: 'POST',
       headers: {
-        authorization: `Bearer ${f.orgABaApiKey}`,
+        authorization: `Bearer ${f.orgASendToken}`,
         'content-type': 'application/json',
       },
       body: JSON.stringify({
@@ -108,6 +108,162 @@ maybe('url-guard E2E: trailing-dot own-domain rejected at write + delivery time'
     const body = await jsonBody(res);
     expect(body.error?.code).toBe('url_not_allowed');
     expect(body.error?.detail?.reason).not.toBe('url_points_to_arcops');
+  });
+
+  test('POST/PATCH/DELETE /api/webhook-endpoints allows owner-minted unrestricted write BA key and rejects unattributed, member-minted, site-scoped, and read-only keys', async () => {
+    const f = fixtures!;
+    const { auth, API_KEY_SCOPES } = await import('@/lib/auth');
+
+    const ownerWriteKey = await auth.api.createApiKey({
+      body: {
+        name: 'webhook-e2e-owner-write',
+        organizationId: f.orgAId,
+        userId: f.orgABaUserId,
+        permissions: { arcops: [...API_KEY_SCOPES.write.arcops] },
+        metadata: { createdByUserId: f.orgABaUserId },
+        rateLimitEnabled: false,
+      },
+    });
+    const memberWriteKey = await auth.api.createApiKey({
+      body: {
+        name: 'webhook-e2e-member-write',
+        organizationId: f.orgAId,
+        userId: f.orgAMemberBaUserId,
+        permissions: { arcops: [...API_KEY_SCOPES.write.arcops] },
+        metadata: { createdByUserId: f.orgAMemberBaUserId },
+        rateLimitEnabled: false,
+      },
+    });
+    const siteScopedOwnerWriteKey = await auth.api.createApiKey({
+      body: {
+        name: 'webhook-e2e-site-scoped-write',
+        organizationId: f.orgAId,
+        userId: f.orgABaUserId,
+        permissions: { arcops: [...API_KEY_SCOPES.write.arcops] },
+        metadata: { createdByUserId: f.orgABaUserId, siteId: f.orgASiteId },
+        rateLimitEnabled: false,
+      },
+    });
+    const ownerReadKey = await auth.api.createApiKey({
+      body: {
+        name: 'webhook-e2e-owner-read',
+        organizationId: f.orgAId,
+        userId: f.orgABaUserId,
+        permissions: { arcops: [...API_KEY_SCOPES.read.arcops] },
+        metadata: { createdByUserId: f.orgABaUserId },
+        rateLimitEnabled: false,
+      },
+    });
+
+    // 1. Authorized owner-minted unrestricted write BA key succeeds on POST, PATCH, and DELETE.
+    const createRes = await invokeRoute(
+      '@/routes/api/webhook-endpoints/index',
+      new Request('http://localhost/api/webhook-endpoints', {
+        method: 'POST',
+        headers: {
+          authorization: `Bearer ${ownerWriteKey.key}`,
+          'content-type': 'application/json',
+        },
+        body: JSON.stringify({
+          transport: 'webhook',
+          name: 'cli-owner-hook',
+          url: 'https://1.1.1.1/hook',
+          enabled_events: ['*'],
+        }),
+      }),
+      {},
+    );
+    expect(createRes.status).toBe(201);
+    const created = await jsonBody(createRes);
+    const endpointUid = created.endpoint?.id as string;
+    expect(endpointUid).toMatch(/^we_/);
+    expect(created.secret).toMatch(/^whsec_/);
+
+    const patchRes = await invokeRoute(
+      '@/routes/api/webhook-endpoints/$id',
+      new Request(`http://localhost/api/webhook-endpoints/${endpointUid}`, {
+        method: 'PATCH',
+        headers: {
+          authorization: `Bearer ${ownerWriteKey.key}`,
+          'content-type': 'application/json',
+        },
+        body: JSON.stringify({ name: 'cli-owner-hook-updated' }),
+      }),
+      { id: endpointUid },
+    );
+    expect(patchRes.status).toBe(200);
+    expect((await jsonBody(patchRes)).endpoint?.name).toBe('cli-owner-hook-updated');
+
+    // 2. Unauthorized keys are rejected across POST, PATCH, and DELETE.
+    const unauthorizedKeys = [
+      { label: 'unattributed', key: f.orgABaApiKey, code: 'workspace_admin_required' },
+      { label: 'member-creator', key: memberWriteKey.key, code: 'workspace_admin_required' },
+      {
+        label: 'site-scoped',
+        key: siteScopedOwnerWriteKey.key,
+        code: 'site_constraint_violation',
+      },
+      { label: 'read-only', key: ownerReadKey.key, code: 'insufficient_scope' },
+    ];
+    for (const entry of unauthorizedKeys) {
+      const postDeny = await invokeRoute(
+        '@/routes/api/webhook-endpoints/index',
+        new Request('http://localhost/api/webhook-endpoints', {
+          method: 'POST',
+          headers: {
+            authorization: `Bearer ${entry.key}`,
+            'content-type': 'application/json',
+          },
+          body: JSON.stringify({
+            transport: 'webhook',
+            name: `deny-${entry.label}`,
+            url: 'https://1.1.1.1/hook',
+            enabled_events: ['*'],
+          }),
+        }),
+        {},
+      );
+      expect(postDeny.status).toBe(403);
+      expect((await jsonBody(postDeny)).error?.code).toBe(entry.code);
+
+      const patchDeny = await invokeRoute(
+        '@/routes/api/webhook-endpoints/$id',
+        new Request(`http://localhost/api/webhook-endpoints/${endpointUid}`, {
+          method: 'PATCH',
+          headers: {
+            authorization: `Bearer ${entry.key}`,
+            'content-type': 'application/json',
+          },
+          body: JSON.stringify({ name: `deny-${entry.label}` }),
+        }),
+        { id: endpointUid },
+      );
+      expect(patchDeny.status).toBe(403);
+      expect((await jsonBody(patchDeny)).error?.code).toBe(entry.code);
+
+      const deleteDeny = await invokeRoute(
+        '@/routes/api/webhook-endpoints/$id',
+        new Request(`http://localhost/api/webhook-endpoints/${endpointUid}`, {
+          method: 'DELETE',
+          headers: { authorization: `Bearer ${entry.key}` },
+        }),
+        { id: endpointUid },
+      );
+      expect(deleteDeny.status).toBe(403);
+      expect((await jsonBody(deleteDeny)).error?.code).toBe(entry.code);
+    }
+
+    // 3. Authorized owner-minted unrestricted write BA key deletes cleanly.
+    const deleteRes = await invokeRoute(
+      '@/routes/api/webhook-endpoints/$id',
+      new Request(`http://localhost/api/webhook-endpoints/${endpointUid}`, {
+        method: 'DELETE',
+        headers: { authorization: `Bearer ${ownerWriteKey.key}` },
+      }),
+      { id: endpointUid },
+    );
+    expect(deleteRes.status).toBe(200);
+    expect((await jsonBody(deleteRes)).deleted).toBe(true);
   });
 
   // ── T12: delivery-time (POST /api/webhook-endpoints/:id/test) ────────────

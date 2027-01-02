@@ -6,6 +6,7 @@ import { ApiError, sendApiError, withApiErrorBoundary } from '@/lib/api-error';
 import { logAudit } from '@/lib/audit';
 import { decrypt, encryptSlot } from '@/lib/crypto';
 import { systemDb, withTenant } from '@/lib/db/tenant';
+import { requireCurrentOrgAdminActor, workspaceAdminRequired } from '@/lib/org-admin';
 import {
   parseIntegerArrayInput,
   parseStringArrayInput,
@@ -66,6 +67,12 @@ export const handler = withApiErrorBoundary(
 
     if (req.method === 'GET') {
       return res.status(200).json({ bot: serializeTelegramBot(existing) });
+    }
+
+    if (req.method === 'PATCH' || req.method === 'DELETE') {
+      if (!(await requireCurrentOrgAdminActor(req))) {
+        return workspaceAdminRequired(res);
+      }
     }
 
     if (req.method === 'PATCH') {

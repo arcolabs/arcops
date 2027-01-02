@@ -11,6 +11,7 @@ import {
   type PaymentProviderName,
 } from '@/lib/payments/contracts';
 import { withAuthOrToken } from '@/lib/withAuthOrToken';
+import { resolveRuntimeOrigin } from '@/ui/runtime-origin';
 
 function positiveSiteId(raw: unknown): number | null {
   const value = Array.isArray(raw) ? raw[0] : raw;
@@ -21,9 +22,12 @@ function positiveSiteId(raw: unknown): number | null {
 function resolveAppBaseUrl(req: any): string {
   const envBase = process.env.BETTER_AUTH_URL?.trim().replace(/\/+$/, '');
   if (envBase && envBase.startsWith('http')) return envBase;
-  const proto = req.headers?.['x-forwarded-proto'] || 'https';
-  const host = req.headers?.['x-forwarded-host'] || req.headers?.host || 'arcops.cc';
-  return `${proto}://${host}`;
+  const host = req.headers?.['x-forwarded-host'] || req.headers?.host;
+  if (host) {
+    const proto = req.headers?.['x-forwarded-proto'] || 'https';
+    return `${proto}://${host}`;
+  }
+  return resolveRuntimeOrigin();
 }
 
 async function paymentsIngestHandler(req: any, res: any) {

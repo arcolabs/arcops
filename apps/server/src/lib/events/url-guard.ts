@@ -19,6 +19,7 @@
 // connecting to the validated address with Host/SNI pinned — out of scope
 // here; the 10s timeout + no-redirect discipline bound the blast radius.
 import { lookup as dnsLookup } from 'node:dns/promises';
+import { isSelfHostedMode } from '@/lib/auth-policy';
 
 const DEFAULT_OWN_DOMAIN_SUFFIXES = ['arcops.cc', 'ops.arco.video'];
 // Configured internal webhook allowlist hosts (e.g. dedicated ingest edge in
@@ -61,7 +62,7 @@ function getInternalWebhookAllowlist(): Set<string> {
   if (process.env.ARCOPS_INTERNAL_WEBHOOK_ALLOWLIST !== undefined) {
     return new Set(parseCsvHosts(process.env.ARCOPS_INTERNAL_WEBHOOK_ALLOWLIST));
   }
-  if (process.env.ARCOPS_SELF_HOSTED === '1') {
+  if (isSelfHostedMode()) {
     return new Set();
   }
   return new Set(DEFAULT_INTERNAL_WEBHOOK_ALLOWLIST);

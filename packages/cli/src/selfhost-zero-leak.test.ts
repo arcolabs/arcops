@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'bun:test';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 
@@ -132,6 +132,12 @@ describe('CLI zero-leak API targeting & self-hosted arcsh_ guard', () => {
       const code = await dispatch(['auth', 'login', '--token', 'tok_cloud_123', '--cloud']);
       expect(code).toBe(0);
       expect(seenUrls).toEqual(['https://arcops.cc/api/sites']);
+      const savedCredPath = join(home, '.arcops', 'credentials.json');
+      expect(existsSync(savedCredPath)).toBe(true);
+      expect(JSON.parse(readFileSync(savedCredPath, 'utf8'))).toEqual({
+        token: 'tok_cloud_123',
+        api: 'https://arcops.cc',
+      });
       // Verify conflict exits 2 without hitting network
       const conflictCode = await dispatch([
         'auth',
@@ -145,8 +151,10 @@ describe('CLI zero-leak API targeting & self-hosted arcsh_ guard', () => {
       expect(conflictCode).toBe(2);
       expect(seenUrls.length).toBe(1);
     } finally {
-      if (prevHome !== undefined) process.env.HOME = prevHome;
-      if (prevApi !== undefined) process.env.ARCOPS_API = prevApi;
+      if (prevHome === undefined) delete process.env.HOME;
+      else process.env.HOME = prevHome;
+      if (prevApi === undefined) delete process.env.ARCOPS_API;
+      else process.env.ARCOPS_API = prevApi;
       rmSync(home, { recursive: true, force: true });
     }
   });

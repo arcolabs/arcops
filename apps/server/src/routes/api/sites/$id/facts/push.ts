@@ -4,6 +4,7 @@ import { allMethods } from '@/server/next-shim';
 import { badRequest, jsonError, methodNotAllowed } from '@/lib/api-error';
 import { logAudit } from '@/lib/audit';
 import { systemDb, withTenant } from '@/lib/db/tenant';
+import { requireCurrentOrgAdminActor, workspaceAdminRequired } from '@/lib/org-admin';
 import {
   MAX_FACT_PUSH_ITEMS,
   normalizeFactSlug,
@@ -35,10 +36,12 @@ export function createPushFactsHandler(
     db?: typeof systemDb;
     verifySiteAccess?: (req: any, res: any, siteId: number) => Promise<string | undefined>;
     logAuditFn?: typeof logAudit;
+    requireAdmin?: typeof requireCurrentOrgAdminActor;
   } = {},
 ) {
   const db = deps.db ?? systemDb;
   const auditFn = deps.logAuditFn ?? logAudit;
+  const requireAdmin = deps.requireAdmin ?? requireCurrentOrgAdminActor;
   const verifySite =
     deps.verifySiteAccess ??
     (async (req: any, res: any, siteId: number) => {
@@ -96,6 +99,10 @@ export function createPushFactsHandler(
 
     const orgId = await verifySite(req, res, siteId);
     if (!orgId) return;
+
+    if (!req.apiKey && !(await requireAdmin(req))) {
+      return workspaceAdminRequired(res);
+    }
 
     const actorRef = req.user?.email ?? (req.apiKey?.id ? `api-key:${req.apiKey.id}` : 'ci_sync');
     const result = await pushDerivedFacts(db, {

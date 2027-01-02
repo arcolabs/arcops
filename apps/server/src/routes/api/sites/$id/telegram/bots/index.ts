@@ -7,6 +7,7 @@ import { ApiError, sendApiError, withApiErrorBoundary } from '@/lib/api-error';
 import { logAudit } from '@/lib/audit';
 import { encryptSlot } from '@/lib/crypto';
 import { systemDb, withTenant } from '@/lib/db/tenant';
+import { requireCurrentOrgAdminActor, workspaceAdminRequired } from '@/lib/org-admin';
 import {
   parseIntegerArrayInput,
   parseStringArrayInput,
@@ -20,10 +21,12 @@ export function createTelegramBotsHandler(
     db?: typeof systemDb;
     logAuditFn?: typeof logAudit;
     verifySiteAccess?: (req: any, res: any, siteId: number) => Promise<string | undefined>;
+    requireAdmin?: typeof requireCurrentOrgAdminActor;
   } = {},
 ) {
   const db = deps.db ?? systemDb;
   const auditFn = deps.logAuditFn ?? logAudit;
+  const requireAdmin = deps.requireAdmin ?? requireCurrentOrgAdminActor;
   const verifySite =
     deps.verifySiteAccess ??
     (async (req: any, res: any, siteId: number) => {
@@ -69,6 +72,9 @@ export function createTelegramBotsHandler(
       }
 
       if (req.method === 'POST') {
+        if (!(await requireAdmin(req))) {
+          return workspaceAdminRequired(res);
+        }
         const body = (req.body ?? {}) as Record<string, unknown>;
         const botToken = typeof body.bot_token === 'string' ? body.bot_token.trim() : '';
         if (!botToken) {

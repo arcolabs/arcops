@@ -18,6 +18,7 @@
     "tracker-budget": "node scripts/check-tracker-budget.mjs",
     "format": "oxfmt && oxfmt",
     "format:check": "oxfmt --check",
+    "deploy": "nous-oracle-arcops --repo . --post-status && nous ship deploy --execute && bash scripts/verify-cron-runtime.sh",
     "ci": "bun run format:check && bun run audit-archive-guard && bun run ui-class-guard && turbo run typecheck lint test build"
   },
   "devDependencies": {
@@ -25,7 +26,7 @@
     "turbo": "^2.5.0"
   },
   "overrides": {
-    "zod": "4.3.6"
+    "zod": "4.6.7"
   },
   "packageManager": "bun@1.3.14"
 }

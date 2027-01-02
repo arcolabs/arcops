@@ -1,7 +1,8 @@
 import type { OutboundEnvelope } from '../types';
+import { resolveRuntimeOrigin } from '@/ui/runtime-origin';
 
 export function getWebBase(): string {
-  return (process.env.BETTER_AUTH_URL ?? 'https://arcops.cc').replace(/\/$/, '');
+  return resolveRuntimeOrigin();
 }
 
 function parsePositiveId(v: unknown): number | null {
